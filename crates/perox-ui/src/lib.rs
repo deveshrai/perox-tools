@@ -5,6 +5,7 @@
 //! - [`msgbox`]: native message boxes (information, warning, error, OK/Cancel, Yes/No).
 //! - [`files`]: the system's Open and Save dialogs.
 //! - [`dialog`]: show a `.slint` `Dialog` over a window and get the button that closed it.
+//! - [`background`]: slow work on another thread, with progress shown in the window.
 //! - [`canvas`]: drawing in Rust (tiny-skia) for the designer's Canvas.
 //! - [`snapshot`]: a picture of the running window (`PEROX_SNAPSHOT=<file.png>`).
 //! - [`data`]: tables as list and table models; SQLite queries (feature `sqlite`).
@@ -28,6 +29,7 @@
 //! }
 //! ```
 
+pub mod background;
 pub mod canvas;
 pub mod data;
 pub mod dialog;

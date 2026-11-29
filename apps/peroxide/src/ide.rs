@@ -1178,7 +1178,14 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let action = inv.str_arg("action")?;
                 let (new, path) = if let Some(w) = inv.args["widget"].as_str() {
                     let path = widget_path(&doc, &comp, w)?;
-                    (perox_designer::actions::use_action(&text, &comp, &path, action).map_err(|e| err(e.to_string()))?, path)
+                    // A project component (a custom button): its parameterless callback.
+                    let file = resolve(s, inv, "path")?;
+                    let custom = doc
+                        .component(&comp)
+                        .and_then(|c| c.at(&path))
+                        .and_then(|el| perox_designer::components::definition(&file, &text, &el.kind))
+                        .and_then(|d| perox_designer::actions::component_trigger(&d));
+                    (perox_designer::actions::use_action_on(&text, &comp, &path, action, custom.as_deref()).map_err(|e| err(e.to_string()))?, path)
                 } else {
                     let parent = widget_path(&doc, &comp, inv.str_arg("parent")?)?;
                     let kind = inv.args["kind"].as_str().unwrap_or("Button");
@@ -1273,7 +1280,13 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if let Some(code) = inv.args["code"].as_str() {
                     let params: Vec<&str> = inv.args["params"].as_array().into_iter().flatten().filter_map(|v| v.as_str()).collect();
                     let edits = perox_slint::edit::set_handler(&text, &comp, &path, event, &params, code).map_err(|e| err(e.to_string()))?;
-                    apply_form_edits(s, id, edits);
+                    let mut work = perox_slint::edit::apply(&text, &edits);
+                    // Code that uses the style's Palette gets its import, as values do.
+                    if code.contains("Palette.") {
+                        let e = perox_slint::edit::ensure_import(&work, "Palette", perox_designer::catalog::STD_WIDGETS);
+                        work = perox_slint::edit::apply(&work, &e);
+                    }
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &work));
                     return Ok(json!({ "ok": true }));
                 }
                 let edits = match inv.args["method"].as_str() {

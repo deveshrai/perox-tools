@@ -2638,9 +2638,15 @@ impl Designer {
                 });
             return;
         }
-        if let Some(event) = actions::trigger(&el.kind)
+        // Built-in buttons and menu items, and project components with a parameterless
+        // callback (a button of the project's own).
+        let custom = (catalog::kind(&el.kind).is_none())
+            .then(|| components::definition(&self.file, source, &el.kind))
+            .flatten()
+            .and_then(|d| actions::component_trigger(&d));
+        if let Some(event) = actions::trigger(&el.kind).or(custom.as_deref())
             && !list.is_empty()
-            && matches!(el.kind.as_str(), "Button" | "MenuItem")
+            && (matches!(el.kind.as_str(), "Button" | "MenuItem") || custom.is_some())
         {
             let current = el
                 .handler(event)
@@ -2661,7 +2667,17 @@ impl Designer {
                                 )
                                 .clicked()
                             {
-                                apply(self, out, actions::use_action(source, &comp, path, &a.name));
+                                apply(
+                                    self,
+                                    out,
+                                    actions::use_action_on(
+                                        source,
+                                        &comp,
+                                        path,
+                                        &a.name,
+                                        custom.as_deref(),
+                                    ),
+                                );
                             }
                         }
                     });

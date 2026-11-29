@@ -56,6 +56,14 @@ impl Canvas {
     }
 }
 
+/// Straight (not premultiplied) RGBA pixels, `width` × `height`, as a Slint image: for
+/// pictures computed in Rust (an `image::RgbaImage`'s `as_raw()`, say).
+pub fn rgba(width: u32, height: u32, pixels: &[u8]) -> slint::Image {
+    let buf =
+        slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(pixels, width, height);
+    slint::Image::from_rgba8(buf)
+}
+
 /// A tiny-skia pixmap (premultiplied RGBA) as a Slint image.
 pub fn image(p: &tiny_skia::Pixmap) -> slint::Image {
     let buf = slint::SharedPixelBuffer::<slint::Rgba8Pixel>::clone_from_slice(

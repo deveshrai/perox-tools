@@ -139,12 +139,37 @@ pub fn use_action(
     path: &[usize],
     action: &str,
 ) -> Result<String, EditError> {
+    use_action_on(src, comp, path, action, None)
+}
+
+/// The event of a project component that runs an action: its first callback without
+/// parameters or return value (`clicked` on a button made of a Rectangle and a
+/// TouchArea, say).
+pub fn component_trigger(definition: &Component) -> Option<String> {
+    definition
+        .callbacks
+        .iter()
+        .find(|cb| cb.params.is_empty() && cb.ret.is_none())
+        .map(|cb| cb.name.clone())
+}
+
+/// [`use_action`], with the event to use when the element isn't a built-in (see
+/// [`component_trigger`]).
+pub fn use_action_on(
+    src: &str,
+    comp: &str,
+    path: &[usize],
+    action: &str,
+    custom_event: Option<&str>,
+) -> Result<String, EditError> {
     let doc = perox_slint::parse(src);
     let c = doc
         .component(comp)
         .ok_or_else(|| EditError::NoSuchComponent(comp.to_owned()))?;
     let el = c.at(path).ok_or(EditError::NoSuchElement)?;
-    let event = trigger(&el.kind).ok_or(EditError::NoSuchElement)?;
+    let event = trigger(&el.kind)
+        .or(custom_event)
+        .ok_or(EditError::NoSuchElement)?;
     let mut work = wire_event(src, comp, path, event, action)?;
     let prop = enabled_name(action);
     let has_enabled = perox_slint::parse(&work)
@@ -276,6 +301,25 @@ mod tests {
         let s = set_can_disable(&s, "Main", "save", false).unwrap();
         assert!(!s.contains("save_enabled"), "{s}");
         ok(&s);
+    }
+
+    #[test]
+    fn a_project_component_runs_an_action_through_its_own_event() {
+        let lib = perox_slint::parse(
+            "export component PopButton inherits Rectangle { in property <string> text; callback picked(index: int); callback clicked(); }",
+        );
+        let ev = component_trigger(&lib.components[0]);
+        assert_eq!(ev.as_deref(), Some("clicked"));
+        let src = SRC.replace(
+            "toolbar := HorizontalBox { }",
+            "toolbar := HorizontalBox { go := PopButton { } }",
+        );
+        let path = ok(&src).find("go").unwrap();
+        // A built-in-only lookup can't wire it…
+        assert!(use_action(&src, "Main", &path, "save").is_err());
+        // …the component's own `clicked` can.
+        let out = use_action_on(&src, "Main", &path, "save", ev.as_deref()).unwrap();
+        assert!(out.contains("clicked => { root.save(); }"), "{out}");
     }
 
     #[test]
