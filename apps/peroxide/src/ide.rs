@@ -672,8 +672,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let comp = component_name(&doc, inv)?;
                 let c = doc.component(&comp).ok_or_else(|| err(format!("No component `{comp}`.")))?;
                 let mut errors: Vec<String> = doc.errors.iter().map(|e| e.message.clone()).collect();
-                if let Some(d) = s.docs.get(id).and_then(|d| d.designer.as_ref()) {
-                    errors.extend(d.preview.diagnostics.iter().cloned());
+                // Compiled now, not the preview's last build: that waits for a pause in edits.
+                if errors.is_empty()
+                    && let Some(d) = s.docs.get(id)
+                {
+                    let style = perox_designer::preview::native_style();
+                    errors.extend(
+                        perox_designer::preview::compile_errors(&text, &d.path, style)
+                            .into_iter()
+                            .map(|(line, m)| format!("{line}: {m}")),
+                    );
                 }
                 let callbacks: Vec<String> = c.callbacks.iter().map(|cb| s_slice(&text, &cb.span)).collect();
                 Ok(json!({
@@ -706,7 +714,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let parent = widget_path(&doc, &comp, inv.str_arg("parent")?)?;
                     let index = opt_usize(inv, "index").unwrap_or(usize::MAX);
                     let edits = perox_slint::edit::add_children_slot(&text, &comp, &parent, index).map_err(|e| err(e.to_string()))?;
-                    apply_form_edits(s, id, edits);
+                    apply_form_edits(s, id, edits)?;
                     return Ok(json!({ "added": "@children", "in": path_key(&parent) }));
                 }
                 // Like the designer: non-visual elements live at the top of the root.
@@ -768,7 +776,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if canvas && let Some(w) = wid {
                     work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
                 }
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 let count = doc.component(&comp).and_then(|c| c.at(&parent)).map_or(0, |p| p.children.len());
                 let mut path = parent;
                 path.push(index.min(count));
@@ -891,7 +899,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let doc = perox_slint::parse(&text);
                 let comp = component_name(&doc, inv)?;
                 let (new, n) = perox_designer::translations::make_translatable(&text, &comp).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                 Ok(json!({ "changed": n }))
             },
         ),
@@ -963,7 +971,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let sql = inv.str_arg("sql")?;
                 let columns = design_db(s, inv).ok().and_then(|db| db.query(sql).ok()).map(|t| t.columns);
                 let new = perox_designer::data::bind(&text, &comp, &wpath, sql, columns.as_deref()).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                 let path = resolve(s, inv, "path")?;
                 let mut cargo = None;
                 if let Some(root) = perox_designer::data::crate_root(path.parent().unwrap_or(std::path::Path::new("."))) {
@@ -1003,7 +1011,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if let (Some(w), Some(m)) = (inv.args["widget"].as_str(), inv.args["move"].as_str()) {
                     let path = widget_path(&doc, &comp, w)?;
                     let (new, _) = perox_designer::taborder::step(&text, &comp, &path, m == "earlier").map_err(err)?;
-                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                     text = new;
                 }
                 if let Some(show) = inv.args["show"].as_bool()
@@ -1098,7 +1106,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let e = perox_slint::edit::ensure_import(&work, n, from);
                     work = perox_slint::edit::apply(&work, &e);
                 }
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "declared": name, "imported": imports.iter().map(|(n, _)| n).collect::<Vec<_>>() }))
             },
         ),
@@ -1122,7 +1130,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     .collect();
                 let decl: Vec<(Option<&str>, &str)> = params.iter().map(|(n, t)| (Some(n.as_str()), t.as_str())).collect();
                 let edits = perox_slint::edit::add_callback(&text, &comp, inv.str_arg("name")?, &decl).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1147,7 +1155,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     return Err(err(format!("`{name}` isn't declared on {comp}.")));
                 }
                 .map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "removed": name }))
             },
         ),
@@ -1166,7 +1174,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
                 let edits = perox_slint::edit::set_header(&text, &comp, &path, inv.args["header"].as_str())
                     .map_err(|_| err("`header` is `for item in model` or `if condition` (or null)."))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1200,7 +1208,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if r::is_font(&file) {
                     let family = r::font_family(&file).ok_or_else(|| err("Not a font file Slint can read."))?;
                     let rel = r::import_file(&file, &dir, "fonts").map_err(|e| err(e.to_string()))?;
-                    apply_form_edits(s, id, perox_slint::edit::ensure_file_import(&text, &rel));
+                    apply_form_edits(s, id, perox_slint::edit::ensure_file_import(&text, &rel))?;
                     Ok(json!({ "file": rel, "family": family }))
                 } else if r::is_image(&file) {
                     let head = std::fs::read(&file).map_err(|e| err(e.to_string()))?;
@@ -1249,7 +1257,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let new = perox_designer::actions::add(&text, &comp, &name, false)
                     .and_then(|t| perox_designer::actions::set_can_disable(&t, &comp, &name, on))
                     .map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                 Ok(json!({ "action": name, "enabled": on.then(|| perox_designer::actions::enabled_name(&name)) }))
             },
         ),
@@ -1283,7 +1291,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let kind = inv.args["kind"].as_str().unwrap_or("Button");
                     perox_designer::actions::add_user(&text, &comp, &parent, kind, action).map_err(|e| err(e.to_string()))?
                 };
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                 Ok(json!({ "widget": path_key(&path) }))
             },
         ),
@@ -1313,7 +1321,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let e = perox_slint::edit::ensure_import(&work, "Palette", perox_designer::catalog::STD_WIDGETS);
                     work = perox_slint::edit::apply(&work, &e);
                 }
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1327,7 +1335,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let comp = component_name(&doc, inv)?;
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
                 let edits = perox_slint::edit::remove_element(&text, &comp, &path).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "removed": path_key(&path) }))
             },
         ),
@@ -1348,7 +1356,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let parent = widget_path(&doc, &comp, inv.str_arg("parent")?)?;
                 let index = opt_usize(inv, "index").unwrap_or(usize::MAX);
                 let edits = perox_slint::edit::move_element(&text, &comp, &from, &parent, index).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1378,7 +1386,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                         let e = perox_slint::edit::ensure_import(&work, "Palette", perox_designer::catalog::STD_WIDGETS);
                         work = perox_slint::edit::apply(&work, &e);
                     }
-                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &work));
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                     return Ok(json!({ "ok": true }));
                 }
                 let edits = match inv.args["method"].as_str() {
@@ -1386,7 +1394,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     None => perox_slint::edit::remove_handler(&text, &comp, &path, event),
                 }
                 .map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1414,7 +1422,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     perox_slint::edit::set_animation(&text, &comp, &path, prop, duration, inv.args["easing"].as_str())
                 }
                 .map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits);
+                apply_form_edits(s, id, edits)?;
                 Ok(json!({ "ok": true }))
             },
         ),
@@ -1436,7 +1444,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let prop = inv.str_arg("name")?;
                 if inv.args["expose"].as_bool() == Some(false) {
                     let new = perox_designer::unexpose_property(&text, &comp, &path, prop).map_err(|e| err(e.to_string()))?;
-                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                     return Ok(json!({ "exposed": false }));
                 }
                 let as_name = inv.args["as"].as_str();
@@ -1449,7 +1457,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     .and_then(|d| d.properties.into_iter().find(|p| p.name == prop && p.visibility != "private"))
                     .and_then(|p| p.ty);
                 let new = perox_designer::expose_property_as(&text, &comp, &path, prop, as_name, custom_ty.as_deref()).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new));
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &new))?;
                 let doc = perox_slint::parse(&new);
                 let name = as_name.map(str::to_owned).or_else(|| doc
                     .component(&comp)
@@ -1481,7 +1489,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let mut opened = Value::Null;
                 for a in actions {
                     match a {
-                        perox_designer::Action::Edit(edits) => apply_form_edits(s, id, edits),
+                        perox_designer::Action::Edit(edits) => apply_form_edits(s, id, edits)?,
                         perox_designer::Action::OpenHandler { form, method, params } => {
                             opened = open_handler(s, &form, &method, &params)?;
                         }
@@ -1951,6 +1959,18 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("edit.undo", "Undo", Access::Edit)
+                .description("Undoes the last edit in a file (default: the active one), whether typed, made by a command, or made in the designer. Not saved.")
+                .params(json!({ "type": "object", "properties": { "path": { "type": "string" } } })),
+            |s, inv| undo_redo(s, inv, true),
+        ),
+        (
+            CommandSpec::new("edit.redo", "Redo", Access::Edit)
+                .description("Redoes the last undone edit in a file (default: the active one).")
+                .params(json!({ "type": "object", "properties": { "path": { "type": "string" } } })),
+            |s, inv| undo_redo(s, inv, false),
+        ),
+        (
             CommandSpec::new("editor.cursor", "Cursor Position", Access::Read)
                 .description("The active editor's file, cursor line and column (1-based) and selected text."),
             |s, _| {
@@ -2347,7 +2367,7 @@ fn relayout_command(
     }
     .map_err(|e| err(e.to_string()))?;
     let edits = perox_slint::edit::diff(&text, &result);
-    apply_form_edits(s, id, edits);
+    apply_form_edits(s, id, edits)?;
     Ok(json!({ "ok": true }))
 }
 
@@ -2413,11 +2433,42 @@ fn s_slice(text: &str, r: &std::ops::Range<usize>) -> String {
     text.get(r.clone()).unwrap_or_default().to_owned()
 }
 
-fn apply_form_edits(s: &mut AppState, id: DocId, edits: Vec<perox_slint::edit::TextEdit>) {
-    if let Some(doc) = s.docs.get_mut(id) {
-        let edits: Vec<_> = edits.into_iter().map(|e| (e.range, e.text)).collect();
-        doc.editor.apply_byte_edits(&edits);
+fn apply_form_edits(
+    s: &mut AppState,
+    id: DocId,
+    edits: Vec<perox_slint::edit::TextEdit>,
+) -> Result<(), CommandError> {
+    let Some(doc) = s.docs.get_mut(id) else {
+        return Ok(());
+    };
+    // Refuse a change that breaks the form: one that brings a compile error it didn't
+    // have (a property the element doesn't have, a value of the wrong type…). Errors it
+    // already had don't count, so a half-made form can still be worked on.
+    let before = doc.editor.core.text();
+    let after = perox_slint::edit::apply(&before, &edits);
+    let style = perox_designer::preview::native_style();
+    let new_errors = perox_designer::preview::compile_errors(&after, &doc.path, style);
+    if !new_errors.is_empty() {
+        let old: std::collections::HashSet<String> =
+            perox_designer::preview::compile_errors(&before, &doc.path, style)
+                .into_iter()
+                .map(|(_, m)| m)
+                .collect();
+        let added: Vec<String> = new_errors
+            .into_iter()
+            .filter(|(_, m)| !old.contains(m))
+            .map(|(line, m)| format!("line {line}: {m}"))
+            .collect();
+        if !added.is_empty() {
+            return Err(err(format!(
+                "Not changed: it would break the form. {}",
+                added.join("; ")
+            )));
+        }
     }
+    let edits: Vec<_> = edits.into_iter().map(|e| (e.range, e.text)).collect();
+    doc.editor.apply_byte_edits(&edits);
+    Ok(())
 }
 
 /// `#0.1` for a path; `#` is the root.
@@ -2535,6 +2586,44 @@ fn open_handler(
         return Ok(json!({ "path": rel(s, &path), "line": line, "added": true }));
     }
     Ok(json!({ "path": rel(s, &path), "added": true }))
+}
+
+/// `edit.undo` / `edit.redo` in the file named, or the active one.
+fn undo_redo(s: &mut AppState, inv: &Invocation, undo: bool) -> Result<Value, CommandError> {
+    let id = match inv.args.get("path").and_then(Value::as_str) {
+        Some(_) => {
+            let path = resolve(s, inv, "path")?;
+            s.docs
+                .list
+                .iter()
+                .find(|d| d.path == path)
+                .map(|d| d.id)
+                .ok_or_else(|| err(format!("{} isn't open.", rel(s, &path))))?
+        }
+        None => s.active_doc.ok_or_else(|| err("No editor is active."))?,
+    };
+    let doc = s.docs.get_mut(id).ok_or_else(|| err("No such editor."))?;
+    let text = &doc.editor.core.doc;
+    let possible = if undo {
+        text.can_undo()
+    } else {
+        text.can_redo()
+    };
+    if !possible {
+        return Err(err(if undo {
+            "Nothing to undo."
+        } else {
+            "Nothing to redo."
+        }));
+    }
+    if undo {
+        doc.editor.undo();
+    } else {
+        doc.editor.redo();
+    }
+    let text = &doc.editor.core.doc;
+    let (can_undo, can_redo, path) = (text.can_undo(), text.can_redo(), doc.path.clone());
+    Ok(json!({ "path": rel(s, &path), "can_undo": can_undo, "can_redo": can_redo }))
 }
 
 /// The terminal, started in the project folder (or home) on first use.

@@ -95,6 +95,10 @@ pub struct Designer {
     /// The component being designed (default: the file's main one).
     pub component: Option<String>,
     pub preview: preview::Preview,
+    /// How long an edit that only changes values waits for a pause before the preview
+    /// compiles it again (0: at once). The IDE sets it; typing in a field otherwise
+    /// compiled the form on every key.
+    pub edit_debounce: std::time::Duration,
     /// The frame (egui pass) the designer was last drawn in, and when it was last seen
     /// to be showing (see [`Designer::release_if_hidden`]).
     shown_pass: u64,
@@ -1649,8 +1653,32 @@ impl Designer {
         drop(setup);
         {
             let _s = prof::scope("canvas: preview.update");
-            self.preview.update(&shown, &path, &c.name, &style, dark);
+            // Only value changes wait for a pause: the elements are the same, so where the
+            // last build drew them still says where each one is.
+            let delay = if !self.edit_debounce.is_zero()
+                && self.preview.built_source() != shown
+                && Self::same_shape(&perox_slint::parse(self.preview.built_source()), &shown_doc)
+            {
+                self.edit_debounce
+            } else {
+                std::time::Duration::ZERO
+            };
+            if let Some(left) = self
+                .preview
+                .update_after(&shown, &path, &c.name, &style, dark, delay)
+            {
+                ui.ctx().request_repaint_after(left);
+            }
         }
+        // While a newer source waits, element offsets come from the one the picture was
+        // built from.
+        let (shown, shown_doc) = if self.preview.is_stale() {
+            let built = self.preview.built_source().to_owned();
+            let doc = perox_slint::parse(&built);
+            (built, doc)
+        } else {
+            (shown, shown_doc)
+        };
         let _paint = prof::scope("canvas: layout + paint");
 
         let size = self.window_size();
@@ -1752,6 +1780,31 @@ impl Designer {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }
+    }
+
+    /// Whether two documents have the same elements (kinds and ids, in the same places):
+    /// only values differ.
+    fn same_shape(a: &Document, b: &Document) -> bool {
+        fn shape(el: &perox_slint::Element, out: &mut Vec<String>) {
+            out.push(format!(
+                "{}:{}:{}",
+                el.kind,
+                el.id.as_deref().unwrap_or(""),
+                el.children.len()
+            ));
+            for c in &el.children {
+                shape(c, out);
+            }
+        }
+        let s = |d: &Document| {
+            let mut out = Vec::new();
+            for c in &d.components {
+                out.push(c.name.clone());
+                shape(&c.root, &mut out);
+            }
+            out
+        };
+        !a.components.is_empty() && s(a) == s(b)
     }
 
     /// Selection, hover, layout outlines and the free-placement grid.

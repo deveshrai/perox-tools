@@ -75,7 +75,12 @@ impl Docs {
             id,
             path: path.to_owned(),
             editor: EditorState::new(&text, Lang::from_path(path)),
-            designer: is_form(path).then(|| Box::new(perox_designer::Designer::new())),
+            designer: is_form(path).then(|| {
+                let mut d = perox_designer::Designer::new();
+                // Typing in an inspector field compiles the form once the typing pauses.
+                d.edit_debounce = std::time::Duration::from_millis(150);
+                Box::new(d)
+            }),
             design_view: is_form(path),
         });
         Ok((id, true))

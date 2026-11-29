@@ -72,6 +72,25 @@ pub fn native_style() -> &'static str {
     }
 }
 
+/// The compile errors of a `.slint` source at `path` (for its imports), as
+/// `(line, message)`: what a change would break, checked before it's made.
+pub fn compile_errors(source: &str, path: &Path, style: &str) -> Vec<(usize, String)> {
+    install_platform();
+    let mut compiler = slint_interpreter::Compiler::default();
+    compiler.set_style(style.to_owned());
+    compiler.set_edition((1, 19));
+    let libs = crate::components::library_paths(path.parent().unwrap_or(Path::new(".")));
+    if !libs.is_empty() {
+        compiler.set_library_paths(libs);
+    }
+    let result = spin_on::spin_on(compiler.build_from_source(source.to_owned(), path.to_owned()));
+    result
+        .diagnostics()
+        .filter(|d| d.level() == slint_interpreter::DiagnosticLevel::Error)
+        .map(|d| (d.line_column().0, d.message().to_owned()))
+        .collect()
+}
+
 /// The alias the preview exports the std-widgets `Palette` under.
 const PALETTE: &str = "PeroxDesignPalette";
 
@@ -105,6 +124,11 @@ pub struct Preview {
     /// Goes up whenever the picture (and so where things are) may have changed: a new
     /// build or a redraw. What's derived from the layout is kept until it does.
     pub generation: u64,
+    /// The source the current build was made from.
+    built_source: String,
+    /// A newer source waiting for a pause in the edits: its key, and when it was first
+    /// seen (see [`Preview::update_after`]).
+    pending: Option<(u64, std::time::Instant)>,
 }
 
 impl std::fmt::Debug for Preview {
@@ -127,6 +151,39 @@ impl Preview {
     /// Rebuilds the component if the source, component or style changed. `path` is the
     /// file's location (for its imports); it needn't exist.
     pub fn update(&mut self, source: &str, path: &Path, component: &str, style: &str, dark: bool) {
+        self.update_after(
+            source,
+            path,
+            component,
+            style,
+            dark,
+            std::time::Duration::ZERO,
+        );
+    }
+
+    /// The source the current build was made from (while a newer one waits, it's older
+    /// than what's being edited).
+    pub fn built_source(&self) -> &str {
+        &self.built_source
+    }
+
+    /// Whether a newer source is waiting to be built.
+    pub fn is_stale(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// [`Preview::update`], but a change waits until the edits pause for `delay` (typing
+    /// in a field would otherwise compile on every key), the last picture staying up
+    /// meanwhile. Returns how long until it builds, while it waits.
+    pub fn update_after(
+        &mut self,
+        source: &str,
+        path: &Path,
+        component: &str,
+        style: &str,
+        dark: bool,
+        delay: std::time::Duration,
+    ) -> Option<std::time::Duration> {
         let scheme = if dark { "dark" } else { "light" };
         let lang_key = self
             .language
@@ -148,8 +205,24 @@ impl Preview {
             }),
         ]);
         if self.built.as_ref().is_some_and(|(k, _)| *k == key) {
-            return;
+            self.pending = None;
+            return None;
         }
+        if !delay.is_zero() && self.instance.is_some() {
+            let since = match self.pending {
+                Some((k, t)) if k == key => t,
+                _ => {
+                    let now = std::time::Instant::now();
+                    self.pending = Some((key, now));
+                    now
+                }
+            };
+            let waited = since.elapsed();
+            if waited < delay {
+                return Some(delay - waited);
+            }
+        }
+        self.pending = None;
         self.built = Some((key, component.to_owned()));
         self.generation += 1;
         install_platform();
@@ -181,16 +254,16 @@ impl Preview {
                 self.diagnostics
                     .push(format!("`{component}` must be exported to show it"));
             }
-            return;
+            return None;
         };
         if !self.diagnostics.is_empty() {
-            return; // keep the last good picture
+            return None; // keep the last good picture
         }
         CREATED.with(|c| c.borrow_mut().take());
         let Ok(instance) = def.create() else {
             self.diagnostics
                 .push("couldn't create the component".into());
-            return;
+            return None;
         };
         let window = CREATED.with(|c| c.borrow_mut().take());
         if let Some(w) = &window {
@@ -212,9 +285,11 @@ impl Preview {
         let _ = slint::select_bundled_translation(lang);
         self.drop_instance();
         self.instance = Some(Shown(instance));
+        self.built_source = source.to_owned();
         self.window = window;
         self.rendered = None;
         self.path = path.to_owned();
+        None
     }
 
     /// A string property of the shown component (for tests and agents).
@@ -490,5 +565,37 @@ mod tests {
         assert!(!p.is_built());
         p.update(&form("two"), path, "Form", "fluent", false);
         assert!(p.is_ready(), "builds again after a release");
+    }
+
+    /// With a delay, a new source waits (the last build stays) until the edits pause.
+    #[test]
+    fn edits_wait_for_a_pause() {
+        let path = Path::new("/tmp/perox-preview-test/form.slint");
+        let mut p = Preview::default();
+        let wait = std::time::Duration::from_millis(80);
+        // The first build doesn't wait.
+        assert_eq!(
+            p.update_after(&form("one"), path, "Form", "fluent", false, wait),
+            None
+        );
+        assert!(p.is_ready());
+        let first = p.instance.as_ref().unwrap().as_weak();
+        assert!(
+            p.update_after(&form("two"), path, "Form", "fluent", false, wait)
+                .is_some()
+        );
+        assert!(p.is_stale());
+        assert_eq!(p.built_source(), form("one"));
+        assert!(
+            first.upgrade().is_some(),
+            "the last picture stays up meanwhile"
+        );
+        std::thread::sleep(wait);
+        assert_eq!(
+            p.update_after(&form("two"), path, "Form", "fluent", false, wait),
+            None
+        );
+        assert!(!p.is_stale());
+        assert_eq!(p.built_source(), form("two"));
     }
 }

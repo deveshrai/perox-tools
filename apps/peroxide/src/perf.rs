@@ -8,6 +8,16 @@ use std::time::{Duration, Instant};
 use eframe::egui;
 use serde_json::{Value, json};
 
+/// When the process started (as near as `main` knows), and how long until the first
+/// frame was drawn and the IDE could be used.
+static STARTED: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+static FIRST_FRAME: std::sync::OnceLock<Duration> = std::sync::OnceLock::new();
+
+/// Call first thing in `main`.
+pub fn started() {
+    STARTED.get_or_init(Instant::now);
+}
+
 /// Frames kept: the last few seconds' worth at most.
 const KEEP: Duration = Duration::from_secs(10);
 
@@ -127,6 +137,9 @@ impl Perf {
     }
 
     pub fn record(&mut self, start: Instant, took: Duration) {
+        if let Some(t) = STARTED.get() {
+            FIRST_FRAME.get_or_init(|| t.elapsed());
+        }
         self.frames.push_back((start, took));
         while self
             .frames
@@ -196,6 +209,7 @@ impl Perf {
             "fps": r(ms.len() as f64 / window.as_secs_f64()),
             "frame_ms": { "mean": r(mean), "p50": r(pct(0.5)), "p95": r(pct(0.95)), "max": r(pct(1.0)) },
             "slowest_since_reset_ms": self.worst.map(|(d, _)| r(d.as_secs_f64() * 1000.0)),
+            "startup_ms": FIRST_FRAME.get().map(|d| r(d.as_secs_f64() * 1000.0)),
             "memory_mb": resident_mb().map(r),
             "helpers_mb": helpers_mb().into_iter().map(|(n, mb)| (n, json!(r(mb)))).collect::<serde_json::Map<_, _>>(),
         })

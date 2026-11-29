@@ -40,6 +40,7 @@ fn app_icon() -> eframe::egui::IconData {
 }
 
 fn main() -> eframe::Result {
+    perf::started();
     // `peroxide <folder or file>` opens that project.
     let open = std::env::args_os()
         .nth(1)

@@ -130,6 +130,7 @@ mod db {
         /// Runs a query and returns its rows as text (NULL is empty, a blob is
         /// `<n bytes>`).
         pub fn query(&self, sql: &str) -> Result<Table, Error> {
+            check(sql)?;
             self.rt.block_on(async {
                 // Queries here are written by the app's author (or bound in the designer),
                 // not built from user input.
@@ -161,6 +162,7 @@ mod db {
         /// Runs a statement that changes data (`INSERT`, `CREATE TABLE`…); returns the
         /// rows it changed.
         pub fn execute(&self, sql: &str) -> Result<u64, Error> {
+            check(sql)?;
             self.rt.block_on(async {
                 let r = sqlx::query(AssertSqlSafe(sql.to_owned()))
                     .execute(&self.pool)
@@ -168,6 +170,15 @@ mod db {
                 Ok(r.rows_affected())
             })
         }
+    }
+
+    /// SQL with a NUL character in it: sqlx's SQLite driver loops forever on it (the
+    /// statement after the NUL never ends), so it's refused here.
+    fn check(sql: &str) -> Result<(), Error> {
+        if sql.contains('\0') {
+            return Err(Error::Protocol("the SQL has a NUL character in it".into()));
+        }
+        Ok(())
     }
 
     fn cell(r: &sqlx::sqlite::SqliteRow, i: usize) -> Result<String, Error> {
@@ -226,6 +237,9 @@ mod tests {
         assert_eq!(t.columns, vec!["name", "age", "score", "photo"]);
         assert_eq!(t.rows[0], vec!["Ada", "36", "9.5", "<2 bytes>"]);
         assert_eq!(t.rows[1], vec!["Alan", "", "7", ""]);
+        // A NUL in the SQL is refused (sqlx's SQLite driver would never return).
+        assert!(db.execute("SELECT 1;\0SELECT 2").is_err());
+        assert!(db.query("\0").is_err());
         let empty = db.query("SELECT name FROM people WHERE age > 100").unwrap();
         assert!(empty.is_empty());
         assert_eq!(empty.columns, vec!["name"]);
