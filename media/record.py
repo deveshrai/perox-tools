@@ -19,20 +19,65 @@ PORT = 27895
 
 # ── speech ────────────────────────────────────────────────────────────────────────
 
-def speak(segments, out, voice, speed, models):
+# Silence after punctuation, in seconds: the model's own pauses are short, and a calm
+# explanation needs room to land.
+GAPS = {".": 0.55, "!": 0.55, "?": 0.6, ":": 0.32, ";": 0.3, ",": 0.2, "…": 0.6}
+
+
+def pieces(text):
+    """Splits narration after each . ! ? : ; , and … (keeping the mark, so each piece is
+    spoken with the right intonation), with the pause that follows it."""
+    out, cur = [], ""
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        cur += ch
+        nxt = text[i + 1] if i + 1 < len(text) else " "
+        # A mark followed by a space ends a piece (not 1.68, not e.g).
+        mark = "…" if text.startswith("...", i - 2) and ch == "." else ch
+        if mark in GAPS and nxt == " " and cur.strip():
+            out.append((cur.strip(), GAPS[mark]))
+            cur = ""
+        i += 1
+    if cur.strip():
+        out.append((cur.strip(), GAPS["."]))
+    return out
+
+
+def spoken(seg, say_as):
+    """What's said: the segment's `spoken` text, else its text with `SAY_AS` applied."""
+    text = seg.get("spoken", seg["say"])
+    if "spoken" not in seg:
+        for word, sound in say_as.items():
+            text = text.replace(word, sound)
+    return text
+
+
+def speak(segments, out, voice, speed, models, say_as):
+    import numpy as np
     import soundfile as sf
     from kokoro_onnx import Kokoro
     os.makedirs(f"{out}/audio", exist_ok=True)
     k = None
     durations = []
     for i, seg in enumerate(segments):
-        text = seg["say"]
-        key = hashlib.sha1(f"{voice}|{speed}|{text}".encode()).hexdigest()[:12]
+        text = spoken(seg, say_as)
+        key = hashlib.sha1(f"{voice}|{speed}|{GAPS}|{text}".encode()).hexdigest()[:12]
         path = f"{out}/audio/seg-{i:02d}-{key}.wav"
         if not os.path.exists(path):
             k = k or Kokoro(f"{models}/kokoro-v1.0.onnx", f"{models}/voices-v1.0.bin")
-            samples, sr = k.create(text, voice=voice, speed=speed, lang="en-gb")
-            sf.write(path, samples, sr)
+            parts, sr = [], 24000
+            ps = pieces(text)
+            for j, (piece, gap) in enumerate(ps):
+                samples, sr = k.create(piece, voice=voice, speed=speed, lang="en-gb")
+                # Trim the model's own silence at the ends, then add ours.
+                loud = np.flatnonzero(np.abs(samples) > 0.01)
+                if len(loud):
+                    samples = samples[max(0, loud[0] - int(0.02 * sr)): loud[-1] + int(0.08 * sr)]
+                parts.append(samples)
+                if j + 1 < len(ps):
+                    parts.append(np.zeros(int(gap * sr), dtype=samples.dtype))
+            sf.write(path, np.concatenate(parts), sr)
         info = sf.info(path)
         durations.append((path, info.frames / info.samplerate))
     return durations
@@ -153,7 +198,7 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
 
-    audio = speak(ep.SEGMENTS, out, a.voice, a.speed, a.models)
+    audio = speak(ep.SEGMENTS, out, a.voice, a.speed, a.models, getattr(ep, "SAY_AS", {}))
     total = sum(d for _, d in audio)
     print(f"narration: {len(audio)} segments, {total / 60:.1f} min", flush=True)
     if a.only_audio:
@@ -180,7 +225,8 @@ def main():
             # The narration finishes, then a breath before the next.
             while elapsed() - start < dur + seg.get("pause", 0.7):
                 time.sleep(0.02)
-            timeline.append({"start": start, "audio": path, "duration": dur, "say": seg["say"]})
+            timeline.append({"start": start, "audio": path, "duration": dur, "say": seg["say"],
+                             "chapter": seg.get("chapter")})
         time.sleep(1.0)
         end = elapsed()
         ide.x("record.stop")
@@ -189,6 +235,7 @@ def main():
         proc.terminate()
         proc.wait()
     json.dump({"title": ep.TITLE, "part": ep.PART, "next": getattr(ep, "NEXT", ""), "end": end,
+               "youtube": getattr(ep, "YOUTUBE", {}), "download": getattr(ep, "DOWNLOAD", ""),
                "segments": timeline}, open(f"{out}/timeline.json", "w"), indent=1)
     print(f"recorded {end:.0f} s into {out}", flush=True)
 

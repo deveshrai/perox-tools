@@ -90,22 +90,22 @@ def intro(out, anim, title, part, seconds):
     card(f"{out}/intro-frames", int(seconds * FPS), draw)
 
 
-def outro(out, anim, next_up, seconds):
+def outro(out, anim, next_up, seconds, download=""):
     bg = backdrop()
     frames = sorted(f for f in os.listdir(anim) if f.endswith(".png"))
-    icon = Image.open(f"{anim}/{frames[-1]}").convert("RGBA").resize((420, 420), Image.LANCZOS)
-    words = text_layer([
-        (next_up, font(64, True), CHROME, 0, 0),
-        ("Made with PeroxIDE  ·  deveshrai.github.io/perox-tools", font(32), WEAK, 0, 0),
-    ])
-    # Centre each line.
+    icon = Image.open(f"{anim}/{frames[-1]}").convert("RGBA").resize((380, 380), Image.LANCZOS)
     d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    lines = [(next_up, font(64, True), CHROME, 700), ("Made with PeroxIDE  ·  deveshrai.github.io/perox-tools", font(32), WEAK, 800)]
+    lines = [(next_up, font(64, True), CHROME, 640)]
+    if download:
+        lines.append(("Download PeroxIDE free", font(38, True), RUST, 750))
+        lines.append((download, font(36), CHROME, 805))
+    else:
+        lines.append(("Made with PeroxIDE", font(32), WEAK, 750))
     words = text_layer([(t, f, c, (W - d.textlength(t, font=f)) / 2, y) for t, f, c, y in lines])
 
     def draw(t):
         img = bg.copy().convert("RGBA")
-        img.paste(icon, ((W - 420) // 2, 200), icon)
+        img.paste(icon, ((W - 380) // 2, 190), icon)
         a = ease((t - 0.4) / 0.9)
         layer = words.copy()
         layer.putalpha(layer.getchannel("A").point(lambda v: int(v * a)))
@@ -113,6 +113,28 @@ def outro(out, anim, next_up, seconds):
         return fade(img, t, seconds)
 
     card(f"{out}/outro-frames", int(seconds * FPS), draw)
+
+
+def description(out, tl, offset):
+    """A YouTube description: summary, download link, chapters (from 0:00), tags."""
+    yt = tl.get("youtube") or {}
+    def mmss(t):
+        t = int(t)
+        return f"{t // 60}:{t % 60:02d}"
+    chapters = ["0:00 Intro"]
+    for s in tl["segments"]:
+        if s.get("chapter"):
+            chapters.append(f"{mmss(offset + s['start'])} {s['chapter']}")
+    parts = [yt.get("title", f"{tl['title']}: {tl['part']}"), ""]
+    if yt.get("summary"):
+        parts += [yt["summary"], ""]
+    if tl.get("download"):
+        parts += [f"Download PeroxIDE (free, macOS, Windows, Linux): https://{tl['download']}", ""]
+    parts += ["Chapters", *chapters, "",
+              "PeroxIDE on GitHub: https://github.com/deveshrai/perox-tools", ""]
+    if yt.get("tags"):
+        parts += ["Tags: " + ", ".join(yt["tags"])]
+    open(f"{out}/youtube.txt", "w").write("\n".join(parts) + "\n")
 
 
 def fade(img, t, seconds, length=0.5):
@@ -164,7 +186,7 @@ def main():
 
     print("intro and outro…", flush=True)
     intro(out, a.anim, tl["title"], tl["part"], intro_s)
-    outro(out, a.anim, tl["next"], outro_s)
+    outro(out, a.anim, tl["next"], outro_s, tl.get("download", ""))
     enc = ["-c:v", "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p", "-r", str(FPS)]
     aud = ["-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2"]
     ff("-framerate", str(FPS), "-i", f"{out}/intro-frames/f-%04d.png", "-i", f"{a.jingles}/jingle-intro.wav",
@@ -189,6 +211,7 @@ def main():
        "-filter_complex", "[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]",
        "-map", "[v]", "-map", "[a]", *enc, *aud, "-movflags", "+faststart", f"{out}/episode.mp4")
     srt(out, tl, intro_s)
+    description(out, tl, intro_s)
     print(f"done: {out}/episode.mp4 and subtitles.srt", flush=True)
 
 

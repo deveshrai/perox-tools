@@ -28,7 +28,7 @@ jobs:
       - name: Put the site together
         run: |
           mkdir -p _site/img
-          cp site/index.html _site/
+          cp -R site/. _site/
           cp assets/brand/icon-64.png assets/brand/icon-256.png _site/img/
           cp docs/screenshots/designer.png docs/screenshots/debugger.png docs/screenshots/templates.png _site/img/
           cp examples/pop-stencil/docs/app-father.png _site/img/pop-stencil.png
