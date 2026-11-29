@@ -3,7 +3,7 @@
 # own toolchain builds it with no network (cargo --offline) and an empty cargo home.
 # Run after perox-package; used by .github/workflows/release.yml on each OS.
 set -euo pipefail
-OUT=target/peroxide/package
+OUT="$(pwd)/target/peroxide/package"
 WORK="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/peroxide-smoke"
 rm -rf "$WORK"
 mkdir -p "$WORK/home"

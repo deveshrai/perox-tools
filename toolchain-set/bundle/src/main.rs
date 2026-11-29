@@ -19,14 +19,15 @@ type Step = fn(&Path, &Path) -> Res<()>;
 
 fn main() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
-    let root = root.canonicalize().unwrap_or(root);
+    let root = perox_build::canonical(&root);
     let out = std::env::args_os()
         .nth(1)
         .map(PathBuf::from)
         .unwrap_or_else(|| root.join("target/bundle"));
     // Absolute: the steps write paths into manifests elsewhere.
     let _ = std::fs::create_dir_all(&out);
-    let out = out.canonicalize().unwrap_or(out);
+    // Without Windows' `\\?\` prefix, which TOML paths and cargo don't take.
+    let out = perox_build::canonical(&out);
     let steps: [(&str, Step); 3] = [("sdk", sdk), ("toolchain", toolchain), ("crates", crates)];
     for (name, step) in steps {
         println!("bundle: {name}…");
