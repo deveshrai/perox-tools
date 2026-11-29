@@ -52,6 +52,20 @@ programs it started, by name), and `forms_open` / `form_previews_live`; the Perf
 Overlay shows the IDE's and the helpers' memory. `PEROXIDE_RA_OPTIONS` (JSON) is merged
 over the rust-analyzer options, for measuring others.
 
+## Start-up and a new app (2026-11-29)
+
+| | |
+|---|---|
+| Start to first frame, no project | 80–105 ms (71 MB) |
+| Start to first frame, reopening a project with a form | 96–114 ms (113 MB) |
+| New App → add a button → wire its handler → write code | 0.1 s each, over MCP |
+| A new app's first build and run (debug, Slint compiled from scratch) | 49 s |
+| Its tests | 13 s |
+| Its first Package App (release build from scratch, then .app and .dmg) | about 60 s |
+
+`perf.stats` reports `startup_ms`. Builds measured with the Mac awake: with the screen
+locked it can pause, and a build then looks many times slower than it is.
+
 ## Still to do
 
 - **GPU textures after closing a form** (to check with the screen unlocked): opening and
@@ -59,11 +73,11 @@ over the rust-analyzer options, for measuring others.
   and the preview), 18 MB a time, though egui had freed them. Measured with the screen
   locked, when frames aren't presented, which may be why they weren't reclaimed.
 
-- **Designer edits recompile the preview on the UI thread**: one frame of about 55 ms per
-  edit (Stock Dashboard's form). Typing in an inspector field compiles on every key.
-  Wait for a pause (about 150 ms) before compiling, and when only a value changed, set it
-  on the running preview instead of recompiling.
-- **Start-up**: measure time to the first frame and to a usable editor.
+- **A designer edit still compiles the form on the UI thread**: one frame of 30–50 ms
+  (Slint's interpreter can't compile on another thread). Typing in a field now waits for
+  a 150 ms pause; setting a changed value on the running preview, instead of
+  recompiling, would remove the rest. An edit made over MCP compiles once more, to
+  refuse one that would break the form.
 - **Scripted scenarios in CI**: idle, typing, scrolling, designer edits, against the
   budgets above, so slowdowns are caught when they're made.
 - **Mouse-driven scenarios** (dragging in the designer, resizing panels, scrolling the
