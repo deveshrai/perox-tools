@@ -120,11 +120,14 @@ fn installed_files(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<Vec<Entr
             Err(e) => log(&format!("No icon: {e}")),
         }
     }
-    files.push(Entry {
-        path: format!("usr/share/applications/{}.desktop", info.identifier),
-        data: desktop_entry(info, &info.bin, icon).into_bytes(),
-        exec: false,
-    });
+    // A console program is started from a shell: no entry in the desktop's app list.
+    if !info.console {
+        files.push(Entry {
+            path: format!("usr/share/applications/{}.desktop", info.identifier),
+            data: desktop_entry(info, &info.bin, icon).into_bytes(),
+            exec: false,
+        });
+    }
     Ok(files)
 }
 
@@ -410,6 +413,21 @@ mod tests {
                 .any(|(p, m)| p.trim_end_matches('/') == "usr/share" && *m == 0o755),
             "{data:?}"
         );
+    }
+
+    #[test]
+    fn a_console_program_has_no_desktop_entry() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-deb-con-{}", std::process::id()));
+        let mut info = crate::info::sample(&dir);
+        info.console = true;
+        let files = installed_files(&info, &mut |_| {}).unwrap();
+        let paths: Vec<&str> = files.iter().map(|f| f.path.as_str()).collect();
+        assert_eq!(paths, ["usr/bin/stock-dashboard"]);
+        // And no app bundle or AppImage for it.
+        let out = dir.join("out");
+        let e = crate::package(&info, &out, &[crate::Format::AppImage], &mut |_| {}).unwrap_err();
+        assert!(e.contains("console program"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

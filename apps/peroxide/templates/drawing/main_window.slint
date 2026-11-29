@@ -1,0 +1,83 @@
+import { Button, HorizontalBox, Slider, VerticalBox } from "std-widgets.slint";
+
+// A sketch pad: pick a colour and a brush size, draw with the mouse. The drawing is a
+// Canvas (an image drawn in Rust); the strokes are kept in src/main.rs.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 820px;
+    preferred-height: 560px;
+
+    in-out property <color> ink: #1f6feb;
+    in-out property <float> brush: 6;
+    in property <bool> can_undo: false;
+    in property <image> canvas_image;
+    out property <length> canvas_width: canvas.width;
+    out property <length> canvas_height: canvas.height;
+
+    callback canvas_resized();
+    callback stroke_start(length, length);
+    callback stroke_to(length, length);
+    callback undo_clicked();
+    callback clear_clicked();
+    callback save_clicked();
+
+    VerticalBox {
+        HorizontalBox {
+            padding: 0px;
+            for c in [#1f2328, #1f6feb, #2da44e, #d29922, #cf222e, #8250df]: Rectangle {
+                width: 28px;
+                height: 28px;
+                border-radius: 14px;
+                background: c;
+                // Every swatch outlined (the darkest is near the dark theme's background);
+                // the picked one more.
+                border-width: root.ink == c ? 3px : 1px;
+                border-color: #9a9a9a;
+                TouchArea { clicked => { root.ink = c; } }
+            }
+            Text { text: "Brush"; vertical-alignment: center; }
+            brush_slider := Slider {
+                minimum: 1;
+                maximum: 40;
+                value <=> root.brush;
+                width: 160px;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            undo_button := Button {
+                text: "Undo";
+                enabled: root.can_undo;
+                clicked => { root.undo_clicked(); }
+            }
+            clear_button := Button {
+                text: "Clear";
+                enabled: root.can_undo;
+                clicked => { root.clear_clicked(); }
+            }
+            save_button := Button {
+                text: "Save PNG…";
+                primary: true;
+                clicked => { root.save_clicked(); }
+            }
+        }
+        canvas := Image {
+            source: root.canvas_image;
+            image-fit: fill;
+            vertical-stretch: 1;
+            changed width => { root.canvas_resized(); }
+            changed height => { root.canvas_resized(); }
+            TouchArea {
+                mouse-cursor: crosshair;
+                pointer-event(event) => {
+                    if event.kind == PointerEventKind.down {
+                        root.stroke_start(self.mouse-x, self.mouse-y);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.stroke_to(self.mouse-x, self.mouse-y);
+                    }
+                }
+            }
+        }
+    }
+}

@@ -4,6 +4,7 @@
 //! let js = [("JavaScript", &["js", "mjs"][..])];
 //! if let Some(path) = perox_ui::files::open(&ui, "Open", &js) { … }
 //! if let Some(path) = perox_ui::files::save(&ui, "Save As", "untitled.js", &js) { … }
+//! if let Some(dir) = perox_ui::files::folder(&ui, "Choose a folder") { … }
 //! ```
 
 use std::path::PathBuf;
@@ -24,6 +25,11 @@ fn dialog(parent: &impl ComponentHandle, title: &str, filters: &Filters) -> rfd:
 /// Asks for a file to open; `None` if cancelled.
 pub fn open(parent: &impl ComponentHandle, title: &str, filters: &Filters) -> Option<PathBuf> {
     dialog(parent, title, filters).pick_file()
+}
+
+/// Asks for a folder; `None` if cancelled.
+pub fn folder(parent: &impl ComponentHandle, title: &str) -> Option<PathBuf> {
+    dialog(parent, title, &[]).pick_folder()
 }
 
 /// Asks where to save, suggesting `name`; `None` if cancelled.

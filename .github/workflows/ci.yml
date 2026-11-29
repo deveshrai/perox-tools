@@ -29,5 +29,8 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      # Every File › New App template, made fresh: rustfmt, clippy and its own tests.
+      - name: App templates
+        run: cargo test -p peroxide templates_build -- --ignored
       - name: Toolchain Set check
         run: cargo run -p perox-set-check

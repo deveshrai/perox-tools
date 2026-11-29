@@ -13,9 +13,9 @@ the device.
 
 > Status: **Phases 1 to 4 are done; forms use [Slint](https://slint.dev)** ([ADR 0011](docs/adr/0011-slint-for-user-apps.md)).
 > A real Rust IDE with rust-analyzer, a form designer for `.slint` files, a debugger, a
-> Test Explorer, full git, and clippy and rustfmt built in. **File → New GUI App** gives
-> you a native-looking window to design, a button wired to Rust code, an About dialog,
-> and Run. Agents can drive all of it over MCP, down to screenshotting forms
+> Test Explorer, full git, and clippy and rustfmt built in. **File → New App** starts
+> from one of six GUI templates (a window to design, wired to Rust code) or a console
+> program, and Run. Agents can drive all of it over MCP, down to screenshotting forms
 > (`designer.screenshot`). See [docs/roadmap.md](docs/roadmap.md).
 
 ## Screenshots
@@ -188,6 +188,23 @@ icon = "ui/images/app-icon.png"     # square PNG, 512 px or more
 Packages are unsigned unless you give your certificates: on macOS set
 `PEROX_MACOS_SIGN_IDENTITY` (a Developer ID) and, to notarize, `PEROX_MACOS_NOTARY_PROFILE`.
 Unsigned apps still run; the OS asks once.
+
+**New App** (File menu, or `project.new` over MCP) starts from a template. Each builds,
+passes clippy and runs its own tests as created:
+
+| Template | What you get |
+|---|---|
+| Starter | A window with a text field and a button, and an About dialog. |
+| Document Editor | A menu bar, a text area and a status line: New, Open, Save, Save As, and a question before unsaved changes are lost. |
+| List and Details | A searchable list and the picked record's fields, with Add and Delete. |
+| Dashboard | Figures on cards (a reusable part) and a chart drawn in Rust. |
+| Drawing | A canvas to draw on with the mouse: colours, brush size, Undo, Save PNG. |
+| Folder Report | Slow work on another thread with progress (`perox_ui::background`), into a table. |
+| Console Program | No window: Run builds it, then starts it in the terminal panel, where you can type to it. |
+
+A project is a **console program** when it has no GUI toolkit among its dependencies
+(or `[package.metadata.peroxide] kind = "console"`). Package App makes a zip of it (a
+.deb on Linux; on Windows an .msi that puts it on PATH), not an app bundle.
 
 **The icon and opening animation** are drawn in code (`crates/perox-brand`), so every size
 and frame comes from one drawing: a rusted anvil, a chrome bottle pouring liquid chrome

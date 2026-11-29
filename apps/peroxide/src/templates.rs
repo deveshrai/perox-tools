@@ -1,5 +1,6 @@
-//! New projects. The GUI app template is a Slint window and an About dialog, their
-//! code-behind, and a `build.rs` that compiles them (ADR 0011).
+//! New projects, from templates: six GUI apps (a Slint window and an About dialog,
+//! their code-behind, and a `build.rs` that compiles them; ADR 0011) and a console
+//! program. The templates' own files are in `apps/peroxide/templates/`.
 
 use std::path::Path;
 
@@ -44,21 +45,173 @@ fn toml_path(p: &Path) -> String {
     p.display().to_string().replace('\\', "/")
 }
 
-/// Writes a GUI app into `dir`, which must not exist or be empty. Returns the main
-/// window's `.slint` file.
-pub fn create_gui_app(dir: &Path, sdk: &Path) -> Result<std::path::PathBuf, String> {
+/// A starting point for a new app.
+#[derive(Debug, Clone, Copy)]
+pub struct Template {
+    pub id: &'static str,
+    pub title: &'static str,
+    pub summary: &'static str,
+    /// A console program (no window): no Slint, no forms.
+    pub console: bool,
+    /// Its own files: (path in the project, text with `{{TITLE}}` and `{{NAME}}`).
+    files: &'static [(&'static str, &'static str)],
+    /// The file to open first.
+    pub open: &'static str,
+}
+
+macro_rules! file {
+    ($dir:literal, $file:literal) => {
+        include_str!(concat!("../templates/", $dir, "/", $file))
+    };
+}
+
+/// Every template, the plain window first. Each builds as it is (a test checks).
+pub const TEMPLATES: &[Template] = &[
+    Template {
+        id: "starter",
+        title: "Starter",
+        summary: "A window with a text field and a button, and an About dialog: the smallest app to build on.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("starter", "main_window.slint"),
+            ),
+            ("src/main.rs", file!("starter", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "document",
+        title: "Document Editor",
+        summary: "A menu bar, a text area and a status line: New, Open, Save and Save As, with a question before unsaved changes are lost.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("document", "main_window.slint"),
+            ),
+            ("src/main.rs", file!("document", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "records",
+        title: "List and Details",
+        summary: "A searchable list on the left and the picked record's fields on the right, with Add and Delete.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("records", "main_window.slint"),
+            ),
+            ("src/main.rs", file!("records", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "dashboard",
+        title: "Dashboard",
+        summary: "Figures on cards (a reusable part) and a chart drawn in Rust, with a range picker and Refresh.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("dashboard", "main_window.slint"),
+            ),
+            (
+                "ui/parts/stat_card.slint",
+                file!("dashboard", "parts/stat_card.slint"),
+            ),
+            ("src/main.rs", file!("dashboard", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "drawing",
+        title: "Drawing",
+        summary: "A canvas you draw on with the mouse: colours, brush size, Undo, Clear and Save PNG.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("drawing", "main_window.slint"),
+            ),
+            ("src/main.rs", file!("drawing", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "folder-report",
+        title: "Folder Report",
+        summary: "Slow work done on another thread with progress: counts a folder's files by kind into a table.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("folder-report", "main_window.slint"),
+            ),
+            ("src/main.rs", file!("folder-report", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "console",
+        title: "Console Program",
+        summary: "A command-line program with no window: Run starts it in the terminal panel, where you can type to it.",
+        console: true,
+        files: &[("src/main.rs", file!("console", "main.rs"))],
+        open: "src/main.rs",
+    },
+];
+
+/// The template with this id.
+pub fn template(id: &str) -> Option<&'static Template> {
+    TEMPLATES.iter().find(|t| t.id == id)
+}
+
+/// Writes a new app from `t` into `dir`, which must not exist or be empty. Returns the
+/// file to open first.
+pub fn create_app(dir: &Path, sdk: &Path, t: &Template) -> Result<std::path::PathBuf, String> {
     if dir.exists() && dir.read_dir().map_err(|e| e.to_string())?.next().is_some() {
         return Err(format!("{} isn't empty.", dir.display()));
     }
     let name = package_name(dir);
-    let ui = toml_path(&sdk.join("perox-ui"));
-    let slint_tools = toml_path(&sdk.join("perox-slint"));
     let title = title(&name);
-    let files: Vec<(&str, String)> = vec![
-        (
+    let fill = |text: &str| text.replace("{{TITLE}}", &title).replace("{{NAME}}", &name);
+    let toolchain = format!(
+        "[toolchain]\nchannel = \"{}\"\n",
+        perox_build::tools::RUST_VERSION
+    );
+    let mut files: Vec<(&str, String)> = vec![
+        ("rust-toolchain.toml", toolchain),
+        (".gitignore", "/target\n".into()),
+    ];
+    if t.console {
+        files.push((
             "Cargo.toml",
             format!(
                 r#"[package]
+name = "{name}"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+
+# A console program: PeroxIDE runs it in its terminal panel.
+[package.metadata.peroxide]
+kind = "console"
+"#
+            ),
+        ));
+    } else {
+        let ui = toml_path(&sdk.join("perox-ui"));
+        let slint_tools = toml_path(&sdk.join("perox-slint"));
+        files.extend([
+            (
+                "Cargo.toml",
+                format!(
+                    r#"[package]
 name = "{name}"
 version = "0.1.0"
 edition = "2024"
@@ -70,122 +223,24 @@ slint = "=1.19.0"
 [build-dependencies]
 perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
 "#
+                ),
             ),
-        ),
-        (
-            "rust-toolchain.toml",
-            format!(
-                "[toolchain]\nchannel = \"{}\"\n",
-                perox_build::tools::RUST_VERSION
+            (
+                "build.rs",
+                "fn main() {\n    // Compiles ui/ (see ui/slint-project.json) and writes the MainWindowHandlers glue.\n    perox_slint::build::compile(\"ui\");\n}\n".into(),
             ),
-        ),
-        (".gitignore", "/target\n".into()),
-        (
-            "build.rs",
-            "fn main() {\n    // Compiles ui/ (see ui/slint-project.json) and writes the MainWindowHandlers glue.\n    perox_slint::build::compile(\"ui\");\n}\n".into(),
-        ),
-        (
-            "ui/slint-project.json",
-            "{ \"edition\": \"1.19\", \"main\": \"app.slint\" }\n".into(),
-        ),
-        (
-            "ui/app.slint",
-            "// Every window the app uses. Rust sees what this file exports.\nexport { MainWindow } from \"main_window.slint\";\nexport { AboutDialog } from \"about_dialog.slint\";\n".into(),
-        ),
-        (
-            "ui/main_window.slint",
-            format!(
-                r#"import {{ Button, HorizontalBox, LineEdit, VerticalBox }} from "std-widgets.slint";
-
-// The main window. Design it in PeroxIDE (Design tab) or edit it here.
-export component MainWindow inherits Window {{
-    title: "{title}";
-    preferred-width: 480px;
-    preferred-height: 240px;
-    // Typing goes to the name field as the window opens.
-    forward-focus: name_edit;
-
-    // What the Rust code reads and writes.
-    in-out property <string> name <=> name_edit.text;
-    in-out property <string> greeting: "";
-
-    callback greet_clicked();
-    callback about_clicked();
-
-    VerticalBox {{
-        alignment: start;
-        Text {{ text: "What's your name?"; }}
-        HorizontalBox {{
-            padding: 0px;
-            name_edit := LineEdit {{ placeholder-text: "Name"; accepted(text) => {{ root.greet_clicked(); }} }}
-            greet := Button {{ text: "Greet"; primary: true; clicked => {{ root.greet_clicked(); }} }}
-        }}
-        Text {{ text: root.greeting; font-size: 20px; font-weight: 700; }}
-        HorizontalBox {{
-            padding: 0px;
-            alignment: end;
-            about := Button {{ text: "About"; clicked => {{ root.about_clicked(); }} }}
-        }}
-    }}
-}}
-"#
+            (
+                "ui/slint-project.json",
+                "{ \"edition\": \"1.19\", \"main\": \"app.slint\" }\n".into(),
             ),
-        ),
-        (
-            "ui/about_dialog.slint",
-            format!(
-                r#"import {{ AboutSlint, StandardButton, VerticalBox }} from "std-widgets.slint";
-
-// Shown from the About button. `AboutSlint` credits Slint, as its royalty-free
-// license asks; keep it (or buy a Slint license) when you ship.
-export component AboutDialog inherits Dialog {{
-    title: "About {title}";
-
-    VerticalBox {{
-        Text {{ text: "{title}"; font-size: 18px; font-weight: 700; }}
-        Text {{ text: "Version 0.1.0"; }}
-        AboutSlint {{ }}
-    }}
-    StandardButton {{ kind: ok; }}
-}}
-"#
+            (
+                "ui/app.slint",
+                "// Every window the app uses. Rust sees what this file exports.\nexport { MainWindow } from \"main_window.slint\";\nexport { AboutDialog } from \"about_dialog.slint\";\n".into(),
             ),
-        ),
-        (
-            "src/main.rs",
-            r#"//! The code-behind for `ui/main_window.slint`. Each `callback` the window declares is
-//! a method of `MainWindowHandlers`; implement the ones you need.
-
-perox_ui::include_ui!();
-
-use slint::ComponentHandle;
-
-#[derive(Default)]
-struct App;
-
-impl MainWindowHandlers for App {
-    fn greet_clicked(&mut self, ui: &MainWindow) {
-        let name = ui.get_name();
-        let name = if name.trim().is_empty() { "world" } else { name.trim() };
-        ui.set_greeting(format!("Hello, {name}!").into());
+            ("ui/about_dialog.slint", fill(ABOUT_DIALOG)),
+        ]);
     }
-
-    fn about_clicked(&mut self, ui: &MainWindow) {
-        if let Ok(about) = AboutDialog::new() {
-            let _ = about.exec(Some(ui.window()), |_| {});
-        }
-    }
-}
-
-fn main() -> Result<(), slint::PlatformError> {
-    let ui = MainWindow::new()?;
-    ui.connect(App);
-    ui.run()
-}
-"#
-            .into(),
-        ),
-    ];
+    files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
     for (rel, text) in files {
         let path = dir.join(rel);
         if let Some(parent) = path.parent() {
@@ -193,8 +248,25 @@ fn main() -> Result<(), slint::PlatformError> {
         }
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
-    Ok(dir.join("ui/main_window.slint"))
+    Ok(dir.join(t.open))
 }
+
+/// Every GUI template's About dialog.
+const ABOUT_DIALOG: &str = r#"import { AboutSlint, StandardButton, VerticalBox } from "std-widgets.slint";
+
+// Shown from the About command. `AboutSlint` credits Slint, as its royalty-free
+// license asks; keep it (or buy a Slint license) when you ship.
+export component AboutDialog inherits Dialog {
+    title: "About {{TITLE}}";
+
+    VerticalBox {
+        Text { text: "{{TITLE}}"; font-size: 18px; font-weight: 700; }
+        Text { text: "Version 0.1.0"; }
+        AboutSlint { }
+    }
+    StandardButton { kind: ok; }
+}
+"#;
 
 /// What a new form is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -501,7 +573,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let app = dir.join("app");
         let sdk = Path::new("/nowhere");
-        create_gui_app(&app, sdk).unwrap();
+        create_app(&app, sdk, template("starter").unwrap()).unwrap();
         let name = add_form(&app.join("ui/settings_dialog.slint"), FormKind::Dialog).unwrap();
         assert_eq!(name, "SettingsDialog");
         let main = std::fs::read_to_string(app.join("ui/app.slint")).unwrap();
@@ -554,26 +626,44 @@ mod tests {
         assert_eq!(title("my-cool-app"), "My Cool App");
     }
 
-    /// The template builds and its handler works (runs `cargo check` against this tree).
+    /// Every template is rustfmt-clean, builds, passes clippy and its own tests (runs cargo against this
+    /// tree; slow, so ignored by default: `cargo test -p peroxide templates_build --
+    /// --ignored`).
     #[test]
     #[ignore]
-    fn gui_template_builds() {
-        let dir = std::env::temp_dir().join(format!("perox-template-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
+    fn templates_build() {
+        let base = std::env::temp_dir().join(format!("perox-templates-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
         let sdk = perox_build::tools::sdk_dir().expect("sdk");
-        let form = create_gui_app(&dir, &sdk).unwrap();
-        assert!(form.exists());
-        let status = std::process::Command::new(perox_build::tools::cargo().unwrap())
-            .arg("build")
-            .current_dir(&dir)
-            .envs(perox_build::tools::env())
-            .env(
-                "CARGO_TARGET_DIR",
-                std::env::temp_dir().join("perox-template-target"),
-            )
-            .status()
-            .unwrap();
-        assert!(status.success());
-        let _ = std::fs::remove_dir_all(&dir);
+        let cargo = perox_build::tools::cargo().unwrap();
+        for t in TEMPLATES {
+            let dir = base.join(format!("my {}", t.id));
+            let first = create_app(&dir, &sdk, t).unwrap();
+            assert!(first.exists(), "{}", t.id);
+            if !t.console {
+                let src = std::fs::read_to_string(dir.join("ui/main_window.slint")).unwrap();
+                assert!(!src.contains("{{"), "{}: a placeholder is left", t.id);
+                let doc = perox_slint::parse(&src);
+                assert!(doc.errors.is_empty(), "{}: {:?}", t.id, doc.errors);
+            }
+            for cmd in [
+                &["fmt", "--check"][..],
+                &["clippy", "--all-targets", "--", "-D", "warnings"][..],
+                &["test"][..],
+            ] {
+                let status = std::process::Command::new(&cargo)
+                    .args(cmd)
+                    .current_dir(&dir)
+                    .envs(perox_build::tools::env())
+                    .env(
+                        "CARGO_TARGET_DIR",
+                        std::env::temp_dir().join("perox-template-target"),
+                    )
+                    .status()
+                    .unwrap();
+                assert!(status.success(), "{}: cargo {cmd:?} failed", t.id);
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

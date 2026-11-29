@@ -162,7 +162,7 @@ templates, examples, user docs.
 | App icon and opening animation: a chrome anvil, a bottle pouring liquid metal, rust spreading (two shades only: chrome and rust; concept in `assets/brand/concept`) | ✅ drawn in code (`perox-brand`); window icon, About, opening animation |
 | PeroxIDE's own installers, built for all three OSes by a release workflow | |
 | The Toolchain Set in the installer: the pinned Rust toolchain, used without rustup | |
-| Templates: more starting points in File › New GUI App | |
+| Templates: six GUI starting points and a console program in File › New App; console programs run in the terminal panel and package as a zip / .deb / .msi | ✅ |
 | User guide | |
 | 1.0 | |
 

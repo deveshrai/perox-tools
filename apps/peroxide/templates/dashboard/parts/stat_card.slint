@@ -1,0 +1,23 @@
+import { Palette } from "std-widgets.slint";
+
+// One figure on the dashboard: what it is, its value, and how it changed. A part:
+// it's in the designer's palette for any form in this project.
+export component StatCard inherits Rectangle {
+    in property <string> label: "Label";
+    in property <string> value: "0";
+    in property <string> change: "";
+    in property <bool> up: true;
+
+    min-width: 150px;
+    min-height: 88px;
+    border-radius: 10px;
+    background: Palette.alternate-background;
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Text { text: root.label; color: Palette.foreground; opacity: 0.65; }
+        Text { text: root.value; font-size: 26px; font-weight: 700; color: Palette.foreground; }
+        Text { text: root.change; color: root.up ? #2e9e5b : #d0453a; }
+    }
+}

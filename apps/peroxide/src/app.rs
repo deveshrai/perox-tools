@@ -39,6 +39,8 @@ pub struct PeroxApp {
     intro: Option<crate::intro::Intro>,
     /// The icon, for the About box.
     about_icon: Option<egui::TextureHandle>,
+    /// File › New App…: the template picked, while the picker is open.
+    new_app: Option<usize>,
 }
 
 impl PeroxApp {
@@ -73,6 +75,7 @@ impl PeroxApp {
             mcp_page: McpPage::default(),
             intro: None,
             about_icon: None,
+            new_app: None,
         };
         if !app.state.settings.skip_intro && std::env::var_os("PEROXIDE_NO_INTRO").is_none() {
             app.intro = Some(crate::intro::Intro::new(ctx, 560.0));
@@ -554,6 +557,7 @@ impl PeroxApp {
         if let Some((kind, ok)) = self.state.build.poll() {
             crate::debug::build_finished(&mut self.state, ok);
             crate::ide::package_built(&mut self.state, ok);
+            crate::ide::run_built(&mut self.state, ok);
             if kind == perox_build::Kind::Test
                 && let Some(root) = self.state.project.as_ref().map(|p| p.root.clone())
             {
@@ -777,14 +781,10 @@ impl PeroxApp {
         {
             self.run_user(id, args);
         }
-        if std::mem::take(&mut self.state.new_dialog_requested)
-            && let Some(dir) = rfd::FileDialog::new()
-                .set_title("New GUI app: choose its folder name and location")
-                .set_file_name("my_app")
-                .save_file()
-        {
-            self.run_user("project.new", json!({ "path": dir }));
+        if std::mem::take(&mut self.state.new_dialog_requested) {
+            self.new_app = Some(0);
         }
+        self.new_app_picker(&ctx);
         if let Some(forms) = self.state.inherit_picker.clone() {
             let mut open = true;
             let mut picked = None;
@@ -898,6 +898,68 @@ impl PeroxApp {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
         self.handle_quit(&ctx);
+    }
+}
+
+impl PeroxApp {
+    /// File › New App…: pick a template, then the new app's folder.
+    fn new_app_picker(&mut self, ctx: &egui::Context) {
+        let Some(mut picked) = self.new_app else {
+            return;
+        };
+        let templates = crate::templates::TEMPLATES;
+        let mut open = true;
+        let mut create = false;
+        egui::Window::new("New App")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .default_width(460.0)
+            .anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO)
+            .show(ctx, |ui| {
+                ui.label("Start from:");
+                ui.add_space(4.0);
+                for (i, t) in templates.iter().enumerate() {
+                    let selected = picked == i;
+                    let r = egui::Frame::group(ui.style())
+                        .fill(if selected {
+                            ui.visuals().selection.bg_fill.gamma_multiply(0.35)
+                        } else {
+                            egui::Color32::TRANSPARENT
+                        })
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.strong(t.title);
+                            ui.label(t.summary);
+                        })
+                        .response
+                        .interact(egui::Sense::click());
+                    if r.clicked() {
+                        picked = i;
+                    }
+                    if r.double_clicked() {
+                        create = true;
+                    }
+                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.button("Choose Folder and Create…").clicked() {
+                        create = true;
+                    }
+                });
+            });
+        self.new_app = open.then_some(picked);
+        if create {
+            self.new_app = None;
+            let t = &templates[picked];
+            if let Some(dir) = rfd::FileDialog::new()
+                .set_title(format!("New {} app: its folder name and location", t.title))
+                .set_file_name("my_app")
+                .save_file()
+            {
+                self.run_user("project.new", json!({ "path": dir, "template": t.id }));
+            }
+        }
     }
 }
 

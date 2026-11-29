@@ -42,6 +42,9 @@ pub struct BuildState {
     pub artifacts: Vec<perox_build::Artifact>,
     /// Package these once the release build that's running succeeds (Build › Package App).
     pub package_after: Option<(PathBuf, Vec<perox_package::Format>)>,
+    /// Run of a console program: the build is going, then this binary (and its
+    /// arguments) starts in the terminal panel (see [`run_built`]).
+    pub run_in_terminal: Option<(String, Vec<String>)>,
     /// Packaging running on a thread: its log lines, then the result.
     pub packaging: Option<std::sync::mpsc::Receiver<PackMsg>>,
     /// What the last packaging made, or why it failed.
@@ -350,7 +353,7 @@ fn package_args(s: &AppState) -> Vec<String> {
 }
 
 /// Run: the app being edited, in a workspace; says so when it can't tell which.
-fn start_run(s: &mut AppState) -> Result<Value, CommandError> {
+fn start_run(s: &mut AppState, program_args: &[String]) -> Result<Value, CommandError> {
     let args = package_args(s);
     let workspace = s.project.as_ref().is_some_and(|p| !has_package(&p.root));
     if workspace && args.is_empty() {
@@ -358,11 +361,94 @@ fn start_run(s: &mut AppState) -> Result<Value, CommandError> {
         s.status = msg.into();
         return Err(err(msg));
     }
+    // A console program reads what's typed and may draw with colours: it runs in the
+    // terminal panel, after a build that reports its errors as usual.
+    if let Some(info) = run_target(s).filter(|i| i.console) {
+        let mut build_args = args.clone();
+        build_args.extend(["--bin".to_owned(), info.bin.clone()]);
+        let mut r = start_build_with(s, Kind::Build, &build_args)?;
+        s.build.run_in_terminal = Some((info.bin.clone(), program_args.to_vec()));
+        r["console"] = json!(true);
+        r["hint"] = json!(
+            "A console program: when the build is done it starts in the terminal panel (terminal.read shows it; terminal.run types to it)."
+        );
+        return Ok(r);
+    }
+    let mut args = args;
+    if !program_args.is_empty() {
+        args.push("--".into());
+        args.extend(program_args.iter().cloned());
+    }
     let mut r = start_build_with(s, Kind::Run, &args)?;
     if let Some(p) = args.get(1) {
         r["package"] = json!(p);
     }
     Ok(r)
+}
+
+/// The app Run starts: in a workspace, the one being edited; else the project's own.
+fn run_target(s: &AppState) -> Option<perox_package::AppInfo> {
+    if let Some((_, info)) = active_app(s) {
+        return Some(info);
+    }
+    let root = &s.project.as_ref()?.root;
+    has_package(root)
+        .then(|| perox_package::AppInfo::load(root, &root.join("target")).ok())
+        .flatten()
+}
+
+/// A command line for the terminal's shell that starts `exe` with `args`.
+fn shell_line(exe: &Path, args: &[String]) -> String {
+    let words = std::iter::once(exe.to_string_lossy().into_owned()).chain(args.iter().cloned());
+    if cfg!(windows) {
+        // PowerShell: `&` runs a quoted path.
+        let q: Vec<String> = words
+            .map(|w| format!("\"{}\"", w.replace('"', "`\"")))
+            .collect();
+        format!("& {}", q.join(" "))
+    } else {
+        let q: Vec<String> = words
+            .map(|w| format!("'{}'", w.replace('\'', "'\\''")))
+            .collect();
+        q.join(" ")
+    }
+}
+
+/// Called when a build finishes: if it was Run's build of a console program, starts it
+/// in the terminal panel.
+pub fn run_built(s: &mut AppState, ok: bool) {
+    let Some((bin, args)) = s.build.run_in_terminal.take() else {
+        return;
+    };
+    if !ok {
+        return;
+    }
+    let Some(exe) = s
+        .build
+        .artifacts
+        .iter()
+        .find(|a| a.kind == "bin" && !a.test && a.target == bin)
+        .map(|a| a.executable.clone())
+    else {
+        s.status = format!("The build made no program named {bin}.");
+        return;
+    };
+    let line = shell_line(&exe, &args);
+    let was_open = s.terminal.as_ref().is_some_and(|t| !t.exited);
+    match terminal(s) {
+        Ok(t) => {
+            // In a terminal already open: Ctrl+C first, which stops the last run if it's
+            // still going and clears a half-typed line. Not in a new one: there Ctrl+C
+            // arrives while the shell starts and throws away what follows it.
+            if was_open {
+                t.write(b"\x03".to_vec());
+            }
+            t.write(format!("{line}\r").into_bytes());
+            s.layout_requests.push(LayoutRequest::ShowTerminal);
+            s.status = format!("Running {bin} in the terminal");
+        }
+        Err(e) => s.status = e.to_string(),
+    }
 }
 
 /// Build › Package App: a release build, then the packages (see [`package_built`]).
@@ -389,6 +475,12 @@ fn start_package(
     };
     // Fail early on an app that can't be packaged.
     let info = perox_package::AppInfo::load(&app, &root.join("target")).map_err(err)?;
+    // None asked for: what this OS makes for this kind of app.
+    let formats = if formats.is_empty() {
+        perox_package::host_formats_for(&info)
+    } else {
+        formats
+    };
     let mut args: Vec<String> = vec!["--release".into()];
     if app != root {
         args.extend(["-p".into(), info.name.clone()]);
@@ -1450,20 +1542,37 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             |s, inv| open_project(s, Path::new(inv.str_arg("path")?)),
         ),
         (
-            CommandSpec::new("project.new", "New GUI App", Access::Edit)
-                .description("Creates a GUI app (a window form, its code-behind and build.rs) in a new folder, opens it, and shows the form in the designer. `path` is the new folder (absolute); its name becomes the package name.")
-                .params(json!({ "type": "object", "required": ["path"], "properties": { "path": { "type": "string", "description": "Absolute path of a folder that doesn't exist yet (or is empty)" } } })),
+            CommandSpec::new("project.new", "New App", Access::Edit)
+                .description("Creates an app from a template in a new folder and opens it: a GUI app shows its main window in the designer, a console program its main.rs. `path` is the new folder (absolute); its name becomes the package name. `template` is one of project.templates (default: starter).")
+                .params(json!({ "type": "object", "required": ["path"], "properties": {
+                    "path": { "type": "string", "description": "Absolute path of a folder that doesn't exist yet (or is empty)" },
+                    "template": { "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
+                } })),
             |s, inv| {
                 let dir = PathBuf::from(inv.str_arg("path")?);
                 if !dir.is_absolute() {
                     return Err(err("Give an absolute path for the new app's folder."));
                 }
+                let id = inv.args["template"].as_str().unwrap_or("starter");
+                let t = crate::templates::template(id).ok_or_else(|| {
+                    let ids: Vec<&str> = crate::templates::TEMPLATES.iter().map(|t| t.id).collect();
+                    err(format!("No template `{id}`. There are: {}.", ids.join(", ")))
+                })?;
                 let sdk = perox_build::tools::sdk_dir()
                     .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui). Reinstall, or set PEROXIDE_SDK."))?;
-                let form = crate::templates::create_gui_app(&dir, &sdk).map_err(err)?;
+                let first = crate::templates::create_app(&dir, &sdk, t).map_err(err)?;
                 open_project(s, &dir)?;
-                open_file(s, &form, None, None)?;
-                Ok(json!({ "created": dir, "form": form }))
+                open_file(s, &first, None, None)?;
+                Ok(json!({ "created": dir, "template": t.id, "opened": first }))
+            },
+        ),
+        (
+            CommandSpec::new("project.templates", "App Templates", Access::Read)
+                .description("The templates project.new can start an app from: id, title, what it is, and whether it's a console program."),
+            |_, _| {
+                Ok(json!(crate::templates::TEMPLATES.iter().map(|t| json!({
+                    "id": t.id, "title": t.title, "summary": t.summary, "console": t.console
+                })).collect::<Vec<_>>()))
             },
         ),
         (
@@ -1520,7 +1629,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             s.new_form_requested = Some(crate::templates::FormKind::Dialog);
             Ok(Value::Null)
         }),
-        (CommandSpec::new("project.new_dialog", "New GUI App…", Access::Edit).ui_only(), |s, _| {
+        (CommandSpec::new("project.new_dialog", "New App…", Access::Edit).ui_only(), |s, _| {
             s.new_dialog_requested = true;
             Ok(Value::Null)
         }),
@@ -1910,7 +2019,14 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         // ── build ──
         (build("build.check", "Check", "Runs `cargo check`: fast type checking without building."), |s, _| start_build(s, Kind::Check)),
         (build("build.build", "Build", "Runs `cargo build`."), |s, _| start_build(s, Kind::Build)),
-        (build("build.run", "Run", "Runs `cargo run`: builds and starts the program. Its output appears in Output. In a workspace, the app of the file being edited (`-p`)."), |s, _| start_run(s)),
+        (
+            build("build.run", "Run", "Runs `cargo run`: builds and starts the program. A GUI app's output appears in Output; a console program (no GUI toolkit among its dependencies, or `[package.metadata.peroxide] kind = \"console\"`) starts in the terminal panel, where it can be typed to. In a workspace, the app of the file being edited (`-p`).")
+                .params(json!({ "type": "object", "properties": { "args": { "type": "array", "items": { "type": "string" }, "description": "Arguments for the program" } } })),
+            |s, inv| {
+                let args: Vec<String> = inv.args.get("args").and_then(Value::as_array).map(|a| a.iter().filter_map(|v| v.as_str().map(str::to_owned)).collect()).unwrap_or_default();
+                start_run(s, &args)
+            },
+        ),
         (build("build.test", "Run Tests", "Runs `cargo test`; results also go to the Test Explorer (test.results)."), |s, _| crate::testing::run(s, crate::testing::Scope::All)),
         (build("build.clippy", "Clippy", "Runs `cargo clippy` for lints."), |s, _| start_build(s, Kind::Clippy)),
         (
@@ -1947,7 +2063,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("build.package", "Package App…", Access::Execute)
-                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
+                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
                 .params(json!({ "type": "object", "properties": {
                     "formats": { "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip"] } },
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
@@ -1962,7 +2078,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                                 .ok_or_else(|| err(format!("Unknown package format {f}")))
                         })
                         .collect::<Result<Vec<_>, _>>()?,
-                    None => perox_package::host_formats(),
+                    None => Vec::new(),
                 };
                 let app = match inv.args.get("path") {
                     Some(_) => Some(resolve(s, inv, "path")?),

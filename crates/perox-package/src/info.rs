@@ -148,7 +148,7 @@ pub(crate) fn sample(dir: &Path) -> AppInfo {
     std::fs::create_dir_all(dir.join("target/release")).unwrap();
     std::fs::write(
         dir.join("Cargo.toml"),
-        "[package]\nname = \"stock-dashboard\"\nversion = \"1.2.3\"\ndescription = \"Stocks at a glance\"\n\n[package.metadata.peroxide]\npublisher = \"Example Ltd\"\n",
+        "[package]\nname = \"stock-dashboard\"\nversion = \"1.2.3\"\ndescription = \"Stocks at a glance\"\n\n[dependencies]\nslint = \"1\"\n\n[package.metadata.peroxide]\npublisher = \"Example Ltd\"\n",
     )
     .unwrap();
     let exe = if cfg!(windows) {
@@ -181,8 +181,8 @@ mod tests {
         assert!(i.binary.is_file());
         assert_eq!(i.icon, None);
         assert_eq!(words("my_cool-app"), "My Cool App");
-        // No GUI toolkit among its dependencies: a console program.
-        assert!(i.console);
+        // Slint among its dependencies: a windowed app.
+        assert!(!i.console);
 
         // A workspace member that inherits its version.
         let ws = dir.join("ws");

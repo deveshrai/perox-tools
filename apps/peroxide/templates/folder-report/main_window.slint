@@ -1,0 +1,54 @@
+import { Button, HorizontalBox, Palette, ProgressIndicator, StandardTableView, VerticalBox } from "std-widgets.slint";
+
+// Pick a folder; what takes up its space is counted on another thread (so the window
+// stays responsive) and shown by kind of file.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 720px;
+    preferred-height: 480px;
+
+    in property <string> folder: "No folder chosen";
+    in property <bool> busy: false;
+    in property <bool> has_folder: false;
+    in property <string> status: "Choose a folder to see what's taking up its space.";
+    in property <[TableColumn]> columns;
+    in property <[[StandardListViewItem]]> rows;
+
+    callback choose_clicked();
+    callback rescan_clicked();
+
+    VerticalBox {
+        HorizontalBox {
+            padding: 0px;
+            choose_button := Button {
+                text: "Choose Folder…";
+                primary: true;
+                enabled: !root.busy;
+                clicked => { root.choose_clicked(); }
+            }
+            rescan_button := Button {
+                text: "Scan Again";
+                enabled: !root.busy && root.has_folder;
+                clicked => { root.rescan_clicked(); }
+            }
+            Text {
+                text: root.folder;
+                vertical-alignment: center;
+                overflow: elide;
+                horizontal-stretch: 1;
+            }
+        }
+        progress := ProgressIndicator {
+            height: 4px;
+            indeterminate: root.busy;
+            // Shown only while counting.
+            opacity: root.busy ? 1 : 0;
+        }
+        table := StandardTableView {
+            columns: root.columns;
+            rows: root.rows;
+            vertical-stretch: 1;
+        }
+        Text { text: root.status; color: Palette.foreground; opacity: 0.6; }
+    }
+}

@@ -67,7 +67,22 @@ impl Format {
     }
 }
 
-/// What can be made on this computer, by default: each OS packages for itself.
+/// What can be made on this computer, by default: each OS packages for itself. A
+/// console program gets a zip of the program (a .deb on Linux), not an app bundle.
+pub fn host_formats_for(info: &AppInfo) -> Vec<Format> {
+    if !info.console {
+        return host_formats();
+    }
+    if cfg!(target_os = "linux") {
+        vec![Format::Deb, Format::Zip]
+    } else if cfg!(target_os = "windows") && windows::wix_available() {
+        vec![Format::Msi, Format::Zip]
+    } else {
+        vec![Format::Zip]
+    }
+}
+
+/// What a windowed app is packaged as on this computer, by default.
 pub fn host_formats() -> Vec<Format> {
     if cfg!(target_os = "macos") {
         vec![Format::MacApp, Format::Dmg]
@@ -105,6 +120,18 @@ pub fn package(
     let mut app: Option<PathBuf> = None;
     for f in formats {
         match f {
+            Format::MacApp | Format::Dmg | Format::AppImage if info.console => {
+                return Err(format!(
+                    "{} is a console program: a .{} is for windowed apps. Make a zip{} instead.",
+                    info.display_name,
+                    f.name(),
+                    if cfg!(target_os = "linux") {
+                        " or a .deb"
+                    } else {
+                        ""
+                    }
+                ));
+            }
             Format::MacApp | Format::Dmg => {
                 let bundle = match &app {
                     Some(a) => a.clone(),

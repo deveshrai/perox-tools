@@ -1,0 +1,68 @@
+import { HorizontalBox, TextEdit, VerticalBox } from "std-widgets.slint";
+
+// A document editor: a menu, the text, and a status line. Opening, saving and asking
+// about unsaved changes are in src/main.rs.
+export component MainWindow inherits Window {
+    title: root.file_name + (root.modified ? " (edited)" : "") + " - {{TITLE}}";
+    preferred-width: 720px;
+    preferred-height: 480px;
+    forward-focus: editor;
+
+    in-out property <string> text <=> editor.text;
+    in property <string> file_name: "Untitled";
+    in property <bool> modified: false;
+    in property <string> status: "";
+
+    callback new_file();
+    callback open_file();
+    callback save_file();
+    callback save_as();
+    callback about_clicked();
+    callback text_edited();
+
+    MenuBar {
+        Menu {
+            title: "File";
+            new_item := MenuItem {
+                title: "New";
+                shortcut: @keys(Control + N);
+                activated => { root.new_file(); }
+            }
+            open_item := MenuItem {
+                title: "Open…";
+                shortcut: @keys(Control + O);
+                activated => { root.open_file(); }
+            }
+            save_item := MenuItem {
+                title: "Save";
+                shortcut: @keys(Control + S);
+                activated => { root.save_file(); }
+            }
+            save_as_item := MenuItem {
+                title: "Save As…";
+                shortcut: @keys(Control + Shift + S);
+                activated => { root.save_as(); }
+            }
+        }
+        Menu {
+            title: "Help";
+            about_item := MenuItem {
+                title: "About {{TITLE}}";
+                activated => { root.about_clicked(); }
+            }
+        }
+    }
+
+    VerticalLayout {
+        editor := TextEdit {
+            font-size: 14px;
+            wrap: word-wrap;
+            edited(text) => { root.text_edited(); }
+        }
+        HorizontalBox {
+            padding-top: 4px;
+            padding-bottom: 4px;
+            Text { text: root.status; color: #888888; }
+        }
+    }
+}

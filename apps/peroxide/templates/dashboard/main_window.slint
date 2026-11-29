@@ -1,0 +1,59 @@
+import { Button, ComboBox, HorizontalBox, Palette, VerticalBox } from "std-widgets.slint";
+import { StatCard } from "parts/stat_card.slint";
+
+// One figure: shown by a StatCard.
+export struct Stat { label: string, value: string, change: string, up: bool }
+
+// Figures across the top, a chart below. The numbers and the chart come from
+// src/main.rs; the chart is a Canvas (drawn in Rust).
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 860px;
+    preferred-height: 540px;
+
+    in property <[Stat]> stats;
+    in property <string> updated: "";
+    in-out property <int> range: 1;
+    in property <image> chart_image;
+    out property <length> chart_width: chart.width;
+    out property <length> chart_height: chart.height;
+
+    callback chart_resized();
+    callback refresh_clicked();
+    callback range_changed();
+
+    VerticalBox {
+        HorizontalBox {
+            padding: 0px;
+            Text { text: "Overview"; font-size: 22px; font-weight: 700; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            range_box := ComboBox {
+                width: 140px;
+                model: ["7 days", "30 days", "90 days"];
+                current-index <=> root.range;
+                selected(value) => { root.range_changed(); }
+            }
+            refresh_button := Button {
+                text: "Refresh";
+                clicked => { root.refresh_clicked(); }
+            }
+        }
+        HorizontalBox {
+            padding: 0px;
+            for s in root.stats: StatCard {
+                label: s.label;
+                value: s.value;
+                change: s.change;
+                up: s.up;
+            }
+        }
+        chart := Image {
+            source: root.chart_image;
+            image-fit: fill;
+            vertical-stretch: 1;
+            changed width => { root.chart_resized(); }
+            changed height => { root.chart_resized(); }
+        }
+        Text { text: root.updated; color: Palette.foreground; opacity: 0.6; }
+    }
+}

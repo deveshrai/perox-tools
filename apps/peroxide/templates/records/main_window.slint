@@ -1,0 +1,68 @@
+import { Button, GroupBox, HorizontalBox, LineEdit, StandardListView, TextEdit, VerticalBox } from "std-widgets.slint";
+
+// A list of records on the left, the one picked on the right. The records live in
+// src/main.rs; the window shows them.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 760px;
+    preferred-height: 460px;
+
+    in property <[StandardListViewItem]> names;
+    in property <string> count: "";
+    in-out property <int> current: -1;
+    in-out property <string> search <=> search_edit.text;
+    in-out property <string> name <=> name_edit.text;
+    in-out property <string> email <=> email_edit.text;
+    in-out property <string> notes <=> notes_edit.text;
+
+    callback search_changed();
+    callback picked();
+    callback add_clicked();
+    callback delete_clicked();
+    callback field_edited();
+
+    HorizontalBox {
+        VerticalBox {
+            width: 260px;
+            padding: 0px;
+            search_edit := LineEdit {
+                placeholder-text: "Search";
+                edited(text) => { root.search_changed(); }
+            }
+            list := StandardListView {
+                model: root.names;
+                current-item <=> root.current;
+                current-item-changed(index) => { root.picked(); }
+            }
+            HorizontalBox {
+                padding: 0px;
+                add_button := Button {
+                    text: "Add";
+                    clicked => { root.add_clicked(); }
+                }
+                delete_button := Button {
+                    text: "Delete";
+                    enabled: root.current >= 0;
+                    clicked => { root.delete_clicked(); }
+                }
+            }
+            Text { text: root.count; color: #888888; }
+        }
+        details := GroupBox {
+            title: "Details";
+            enabled: root.current >= 0;
+            VerticalBox {
+                alignment: start;
+                Text { text: "Name"; }
+                name_edit := LineEdit { edited(text) => { root.field_edited(); } }
+                Text { text: "Email"; }
+                email_edit := LineEdit { edited(text) => { root.field_edited(); } }
+                Text { text: "Notes"; }
+                notes_edit := TextEdit {
+                    height: 120px;
+                    edited(text) => { root.field_edited(); }
+                }
+            }
+        }
+    }
+}

@@ -84,19 +84,27 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
 {icon}{arp}    <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="{name}">
         <Component>
-          <File Source="{exe}" KeyPath="yes">
-            <Shortcut Name="{name}" Directory="ProgramMenuFolder" Advertise="yes"{shortcut_icon} />
-          </File>
-        </Component>
+{files}        </Component>
       </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
   </Package>
 </Wix>
 "#,
+        files = if info.console {
+            // A console program: on PATH, so it runs from any shell; no Start menu entry.
+            format!(
+                "          <File Source=\"{exe}\" KeyPath=\"yes\" />\n          <Environment Id=\"PATH\" Name=\"PATH\" Value=\"[INSTALLFOLDER]\" Permanent=\"no\" Part=\"last\" Action=\"set\" System=\"yes\" />\n",
+                exe = esc(&exe.to_string_lossy())
+            )
+        } else {
+            format!(
+                "          <File Source=\"{exe}\" KeyPath=\"yes\">\n            <Shortcut Name=\"{name}\" Directory=\"ProgramMenuFolder\" Advertise=\"yes\"{shortcut_icon} />\n          </File>\n",
+                exe = esc(&exe.to_string_lossy())
+            )
+        },
         version = msi_version(&info.version),
         upgrade = stable_guid(&info.identifier),
-        exe = esc(&exe.to_string_lossy()),
     )
 }
 
@@ -181,7 +189,14 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 
 /// Makes `out/<name>-<version>-windows.zip`: a folder with the app (and its icon).
 pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let file = out.join(format!("{}-windows.zip", info.file_stem()));
+    let os = if cfg!(windows) {
+        "windows"
+    } else if cfg!(target_os = "macos") {
+        "macos"
+    } else {
+        "linux"
+    };
+    let file = out.join(format!("{}-{os}.zip", info.file_stem()));
     let f = std::fs::File::create(&file)
         .map_err(|e| format!("Couldn't write {}: {e}", file.display()))?;
     let mut z = zip::ZipWriter::new(f);
@@ -191,10 +206,14 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     let folder = &info.display_name;
     let err = |e: zip::result::ZipError| e.to_string();
     let exe = std::fs::read(&info.binary).map_err(|e| e.to_string())?;
-    z.start_file(format!("{folder}/{}.exe", info.bin), opts)
+    let exe_name = info
+        .binary
+        .file_name()
+        .map_or_else(|| info.bin.clone(), |n| n.to_string_lossy().into_owned());
+    z.start_file(format!("{folder}/{exe_name}"), opts)
         .map_err(err)?;
     z.write_all(&exe).map_err(|e| e.to_string())?;
-    if let Some(png) = &info.icon {
+    if let Some(png) = info.icon.as_ref().filter(|_| cfg!(windows)) {
         let tmp = out.join(format!("{}.ico.tmp", info.name));
         if ico(png, &tmp).is_ok() {
             z.start_file(format!("{folder}/{}.ico", info.bin), opts)
@@ -257,6 +276,11 @@ mod tests {
         let names: Vec<String> = (0..z.len())
             .map(|i| z.by_index(i).unwrap().name().unwrap().into_owned())
             .collect();
+        if !cfg!(windows) {
+            // Elsewhere: the program as built, no .ico (a Windows icon).
+            assert_eq!(names, ["Stock Dashboard/stock-dashboard"]);
+            return;
+        }
         assert_eq!(
             names,
             [
@@ -274,5 +298,17 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ico.width(), 256);
+    }
+
+    #[test]
+    fn a_console_program_goes_on_path() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-wxs-con-{}", std::process::id()));
+        let mut info = crate::info::sample(&dir);
+        info.console = true;
+        let s = wxs(&info, Path::new("C:\\stage\\tool.exe"), None);
+        assert!(s.contains("<Environment Id=\"PATH\""), "{s}");
+        assert!(!s.contains("<Shortcut"), "{s}");
+        info.console = false;
+        assert!(wxs(&info, Path::new("a.exe"), None).contains("<Shortcut"));
     }
 }

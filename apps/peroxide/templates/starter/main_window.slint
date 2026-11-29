@@ -1,0 +1,33 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox } from "std-widgets.slint";
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 480px;
+    preferred-height: 240px;
+    // Typing goes to the name field as the window opens.
+    forward-focus: name_edit;
+
+    // What the Rust code reads and writes.
+    in-out property <string> name <=> name_edit.text;
+    in-out property <string> greeting: "";
+
+    callback greet_clicked();
+    callback about_clicked();
+
+    VerticalBox {
+        alignment: start;
+        Text { text: "What's your name?"; }
+        HorizontalBox {
+            padding: 0px;
+            name_edit := LineEdit { placeholder-text: "Name"; accepted(text) => { root.greet_clicked(); } }
+            greet := Button { text: "Greet"; primary: true; clicked => { root.greet_clicked(); } }
+        }
+        Text { text: root.greeting; font-size: 20px; font-weight: 700; }
+        HorizontalBox {
+            padding: 0px;
+            alignment: end;
+            about := Button { text: "About"; clicked => { root.about_clicked(); } }
+        }
+    }
+}
