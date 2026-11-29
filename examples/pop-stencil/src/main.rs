@@ -169,7 +169,9 @@ impl App {
                 let cut = (ui.get_sensitivity() * 255.0) as u8;
                 let inside = p.mask.pixels().filter(|v| v[0] > cut).count() as f32;
                 let share = inside / (p.mask.width() * p.mask.height()).max(1) as f32;
-                if share < 0.08 || m.layers.first().is_some_and(|l| l.paths.len() > 4) {
+                // (A slender subject in one piece, a dancer say, is small but clear.)
+                let pieces = m.layers.first().map_or(0, |l| l.paths.len());
+                if (share < 0.08 && pieces > 1) || pieces > 4 {
                     ui.set_info(
                         "The subject isn't clear in this picture: try turning off Cut out the subject"
                             .into(),

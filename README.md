@@ -11,7 +11,9 @@ Targets: **milestone 1 is desktop: macOS, Linux and Windows.** Android comes lat
 At that point the IDE itself will run on Android tablets and build installable APKs on
 the device.
 
-> Status: **Phases 1 to 4 are done; forms use [Slint](https://slint.dev)** ([ADR 0011](docs/adr/0011-slint-for-user-apps.md)).
+> Status: **preview releases on the way to 1.0** (Phase 5: packaging and installers);
+> forms use [Slint](https://slint.dev) ([ADR 0011](docs/adr/0011-slint-for-user-apps.md)).
+> The installer carries the Rust toolchain and the crates new apps use.
 > A real Rust IDE with rust-analyzer, a form designer for `.slint` files, a debugger, a
 > Test Explorer, full git, and clippy and rustfmt built in. **File → New App** starts
 > from one of six GUI templates (a window to design, wired to Rust code) or a console
@@ -308,6 +310,10 @@ nested layers you can cut and spray. Building it added background work with prog
 computed pictures to perox-ui, and actions on the project's own buttons to the designer.
 [BUILDING.md](examples/pop-stencil/BUILDING.md) has the record.
 
+| Pop art | Stencils, one per spray layer |
+|---|---|
+| ![A father and his newborn in the Electric palette](examples/pop-stencil/docs/app-father.png) | ![A ballerina as four stencil sheets](examples/pop-stencil/docs/app-ballerina-stencils.png) |
+
 ```sh
 cargo run -p pop-stencil -- photo.jpg --grid
 ```
@@ -345,6 +351,7 @@ The toolchain is pinned in `rust-toolchain.toml`. Each platform also needs:
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit together; one page. |
 | [docs/adr/](docs/adr/) | Why things are the way they are: one page per decision. |
+| [docs/guide.md](docs/guide.md) | Using PeroxIDE: from New App to Package App. |
 | [docs/roadmap.md](docs/roadmap.md) | What's being built, in which order, and what "done" means for each phase. |
 | [docs/mcp.md](docs/mcp.md) | Connecting Claude Code (or any MCP client) to PeroxIDE. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on the code, plus the CLA. |
@@ -367,7 +374,8 @@ crates/perox-ui/    the runtime in your app: handlers, message boxes, dialogs (M
 crates/perox-icons/, perox-terminal/  icons and the terminal
 examples/           apps built with PeroxIDE
 docs/               ADRs, roadmap, spikes
-toolchain-set/      the pinned toolchain + bundled crates, and the check that proves them
+toolchain-set/      the pinned toolchain: its manifest, the check that proves it, and
+                    perox-bundle, which puts together what installs with the IDE
 ```
 
 ## License

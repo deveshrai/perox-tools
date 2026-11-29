@@ -4,7 +4,7 @@ A PeroxIDE sample: give it a picture and it finds the subject (a person, a pet, 
 building, a burger), turns it into pop art, and traces it into an SVG and a set of
 stencils you can cut and spray.
 
-![Pop Stencil, designed in PeroxIDE](docs/designed-form.png)
+![Pop Stencil: a photo as pop art, in the Electric palette](docs/app-father.png)
 
 - **Finds the subject** with U²-Net-p, a small salient-object model (4.6 MB), run in pure
   Rust (tract). It isn't in the app: it's downloaded the first time it's needed, checked
@@ -25,6 +25,13 @@ It was built inside PeroxIDE by an AI agent (Claude Code) driving the IDE over M
 parts and the window in the form designer, the code written, tested, run, linted and
 formatted through the IDE. [BUILDING.md](BUILDING.md) is the record, with the gaps it found
 in PeroxIDE and how they were fixed.
+
+| | |
+|---|---|
+| ![A burger in the Comic palette](docs/app-burger.png) | ![A ballerina as four stencil sheets, in spraying order](docs/app-ballerina-stencils.png) |
+| The window, designed in PeroxIDE: | ![Pop Stencil in the form designer](docs/designed-form.png) |
+
+The photos are royalty-free stock.
 
 ## Run it
 
