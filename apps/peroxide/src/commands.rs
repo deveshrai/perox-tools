@@ -60,6 +60,8 @@ pub struct AppState {
     pub layout_requests: Vec<LayoutRequest>,
     pub open_dialog_requested: bool,
     pub new_dialog_requested: bool,
+    /// Tools › Set Up: what building needs, and whether it's there.
+    pub setup: crate::setup_ui::Setup,
     /// File > New Window… / New Dialog…: ask where to save it.
     pub new_form_requested: Option<crate::templates::FormKind>,
     /// New Inherited Form…: the forms to pick a base from, while the picker is open.
@@ -90,6 +92,7 @@ impl AppState {
             layout_requests: Vec::new(),
             open_dialog_requested: false,
             new_dialog_requested: false,
+            setup: Default::default(),
             new_form_requested: None,
             inherit_picker: None,
             ctx,

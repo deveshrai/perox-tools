@@ -118,7 +118,7 @@ fn start(s: &mut AppState, launch: Launch) -> Result<Value, CommandError> {
     if s.project.is_none() {
         return Err(err("No project is open."));
     }
-    if adapter::find(s.settings.debugger_adapter.as_deref()).is_none() {
+    if find_adapter(s).is_none() {
         let msg = format!(
             "No debugger (lldb-dap) was found. {}",
             adapter::install_hint()
@@ -160,6 +160,26 @@ fn start(s: &mut AppState, launch: Launch) -> Result<Value, CommandError> {
     }))
 }
 
+/// lldb-dap: the one set in Settings, else one installed with the IDE's toolchain, else
+/// the system's.
+pub fn find_adapter(s: &AppState) -> Option<std::path::PathBuf> {
+    let bundled = perox_build::tools::toolchain_dir()
+        .map(|d| {
+            d.join("bin").join(if cfg!(windows) {
+                "lldb-dap.exe"
+            } else {
+                "lldb-dap"
+            })
+        })
+        .filter(|p| p.is_file());
+    adapter::find(
+        s.settings
+            .debugger_adapter
+            .as_deref()
+            .or(bundled.as_deref()),
+    )
+}
+
 /// A cargo job ended: launch if it was building for the debugger.
 pub fn build_finished(s: &mut AppState, ok: bool) {
     let Some(launch) = s.debug.pending.take() else {
@@ -182,7 +202,7 @@ fn launch_now(s: &mut AppState, launch: Launch) -> Result<(), String> {
         .as_ref()
         .map(|p| p.root.clone())
         .ok_or("No project is open.")?;
-    let adapter = adapter::find(s.settings.debugger_adapter.as_deref()).ok_or_else(|| {
+    let adapter = find_adapter(s).ok_or_else(|| {
         format!(
             "No debugger (lldb-dap) was found. {}",
             adapter::install_hint()

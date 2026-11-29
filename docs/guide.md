@@ -3,6 +3,14 @@
 From a new app to an installer, in the order you'll need it. Shortcuts are shown for
 macOS (⌘); on Windows and Linux use Ctrl.
 
+## 0. Set up
+
+The installer brings the Rust toolchain, the runtime SDK and the crates new apps use.
+What the OS must supply (its C compiler and linker; on Linux, Slint's window and font
+libraries) **Tools › Set Up…** checks, and installs with one button, **Install What's
+Missing**, through the OS's own installer. It opens by itself the first time if
+something is missing.
+
 ## 1. Start an app
 
 **File › New App…** and pick a template, then a folder for it (its name becomes the

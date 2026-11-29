@@ -67,6 +67,97 @@ impl Format {
     }
 }
 
+/// Every file of the app's resources: (path inside the package, e.g. `sdk/perox-ui/
+/// Cargo.toml`, with `/` separators; the file; whether it's executable).
+pub fn resource_files(info: &AppInfo) -> Result<Vec<(String, PathBuf, bool)>, String> {
+    fn walk(dir: &Path, rel: &str, out: &mut Vec<(String, PathBuf, bool)>) -> Result<(), String> {
+        let mut entries: Vec<_> = std::fs::read_dir(dir)
+            .map_err(|e| format!("Couldn't read {}: {e}", dir.display()))?
+            .flatten()
+            .collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let path = e.path();
+            let r = format!("{rel}/{name}");
+            // Follows links: a package holds plain files.
+            let meta = std::fs::metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+            if meta.is_dir() {
+                walk(&path, &r, out)?;
+            } else {
+                #[cfg(unix)]
+                let exec = {
+                    use std::os::unix::fs::PermissionsExt;
+                    meta.permissions().mode() & 0o111 != 0
+                };
+                #[cfg(not(unix))]
+                let exec = path.extension().is_some_and(|x| x == "exe" || x == "dll");
+                out.push((r, path, exec));
+            }
+        }
+        Ok(())
+    }
+    let mut out = Vec::new();
+    for (name, dir) in &info.resources {
+        if !dir.is_dir() {
+            return Err(format!(
+                "The resource `{name}` ({}) isn't there{}.",
+                dir.display(),
+                if info.before_package.is_empty() {
+                    String::new()
+                } else {
+                    format!(": `{}` should have made it", info.before_package.join(" "))
+                }
+            ));
+        }
+        walk(dir, name, &mut out)?;
+    }
+    Ok(out)
+}
+
+/// Copies the resources into `dest` (`dest/<name>/…`), keeping executables executable.
+pub fn copy_resources(info: &AppInfo, dest: &Path) -> Result<usize, String> {
+    let files = resource_files(info)?;
+    for (rel, src, exec) in &files {
+        let to = dest.join(rel);
+        if let Some(parent) = to.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", parent.display()))?;
+        }
+        std::fs::copy(src, &to).map_err(|e| format!("Couldn't copy {}: {e}", src.display()))?;
+        #[cfg(unix)]
+        if *exec {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&to, std::fs::Permissions::from_mode(0o755));
+        }
+        let _ = exec;
+    }
+    Ok(files.len())
+}
+
+/// Runs the app's `before-package` command, if it has one, logging what it prints.
+pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), String> {
+    let Some((program, args)) = info.before_package.split_first() else {
+        return Ok(());
+    };
+    log(&format!("Running {}", info.before_package.join(" ")));
+    let out = std::process::Command::new(program)
+        .args(args)
+        .current_dir(&info.project)
+        .output()
+        .map_err(|e| format!("Couldn't run {program}: {e}"))?;
+    for line in String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .chain(String::from_utf8_lossy(&out.stderr).lines())
+    {
+        log(line);
+    }
+    if out.status.success() {
+        Ok(())
+    } else {
+        Err(format!("`{}` failed.", info.before_package.join(" ")))
+    }
+}
+
 /// What can be made on this computer, by default: each OS packages for itself. A
 /// console program gets a zip of the program (a .deb on Linux), not an app bundle.
 pub fn host_formats_for(info: &AppInfo) -> Vec<Format> {
@@ -115,6 +206,12 @@ pub fn package(
             "There's no release build at {}: build it first (cargo build --release).",
             info.binary.display()
         ));
+    }
+    before_package(info, log)?;
+    // Missing resources stop it here, before anything is made.
+    let n = resource_files(info)?.len();
+    if n > 0 {
+        log(&format!("{n} resource files to install with it"));
     }
     let mut made = Vec::new();
     let mut app: Option<PathBuf> = None;

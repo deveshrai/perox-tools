@@ -85,7 +85,7 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
       <Directory Id="INSTALLFOLDER" Name="{name}">
         <Component>
 {files}        </Component>
-      </Directory>
+{resources}      </Directory>
     </StandardDirectory>
     <StandardDirectory Id="ProgramMenuFolder" />
   </Package>
@@ -103,6 +103,17 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
                 exe = esc(&exe.to_string_lossy())
             )
         },
+        // Each resource folder, every file in it (WiX's Files harvests them).
+        resources = info
+            .resources
+            .iter()
+            .map(|(name, dir)| format!(
+                "        <Directory Id=\"res_{id}\" Name=\"{name}\">\n          <Files Include=\"{src}\\**\" />\n        </Directory>\n",
+                id = name.replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
+                name = esc(name),
+                src = esc(&dir.to_string_lossy()),
+            ))
+            .collect::<String>(),
         version = msi_version(&info.version),
         upgrade = stable_guid(&info.identifier),
     )
@@ -213,6 +224,16 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     z.start_file(format!("{folder}/{exe_name}"), opts)
         .map_err(err)?;
     z.write_all(&exe).map_err(|e| e.to_string())?;
+    for (rel, src, exec) in crate::resource_files(info)? {
+        let o = if exec {
+            opts
+        } else {
+            opts.unix_permissions(0o644)
+        };
+        z.start_file(format!("{folder}/{rel}"), o).map_err(err)?;
+        let data = std::fs::read(&src).map_err(|e| e.to_string())?;
+        z.write_all(&data).map_err(|e| e.to_string())?;
+    }
     if let Some(png) = info.icon.as_ref().filter(|_| cfg!(windows)) {
         let tmp = out.join(format!("{}.ico.tmp", info.name));
         if ico(png, &tmp).is_ok() {

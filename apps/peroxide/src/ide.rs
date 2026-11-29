@@ -2220,9 +2220,38 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 .params(json!({ "type": "object", "required": ["command"], "properties": { "command": { "type": "string" } } })),
             |s, inv| {
                 let command = inv.str_arg("command")?.replace('\n', " ");
-                terminal(s)?.write(format!("{command}\r").into_bytes());
-                s.layout_requests.push(LayoutRequest::ShowTerminal);
+                type_in_terminal(s, &command)?;
                 Ok(json!({ "sent": command }))
+            },
+        ),
+        (
+            CommandSpec::new("setup.show", "Set Up…", Access::Read).ui_only(),
+            |s, _| {
+                s.setup.open = true;
+                if s.setup.checks.is_none() {
+                    let ctx = s.ctx.clone();
+                    s.setup.refresh(&ctx);
+                }
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("setup.status", "Set Up Status", Access::Read)
+                .description("What building apps needs on this computer (Rust, rust-analyzer, the C compiler and linker, on Linux the window and font libraries, the debugger, the crates installed with PeroxIDE), whether each is there, and how a missing one would be installed. Checks again first.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |s, _| {
+                s.setup.checks = Some(perox_build::setup::checks());
+                Ok(s.setup.status_json())
+            },
+        ),
+        (
+            CommandSpec::new("setup.install", "Install What's Missing", Access::Execute)
+                .description("Installs what setup.status says is missing: copies the crates installed with PeroxIDE into cargo's cache, starts Apple's command line tools installer, or types the install command (winget, apt, dnf…) into the terminal panel, where it may ask for a password. Call setup.status again when it's done.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |s, _| {
+                s.setup.checks = Some(perox_build::setup::checks());
+                let did = crate::setup_ui::install(s).map_err(err)?;
+                Ok(json!({ "did": did }))
             },
         ),
         (
@@ -2624,6 +2653,13 @@ fn undo_redo(s: &mut AppState, inv: &Invocation, undo: bool) -> Result<Value, Co
     let text = &doc.editor.core.doc;
     let (can_undo, can_redo, path) = (text.can_undo(), text.can_redo(), doc.path.clone());
     Ok(json!({ "path": rel(s, &path), "can_undo": can_undo, "can_redo": can_redo }))
+}
+
+/// Types a command line into the terminal panel and presses Enter, showing the panel.
+pub fn type_in_terminal(s: &mut AppState, line: &str) -> Result<(), CommandError> {
+    terminal(s)?.write(format!("{line}\r").into_bytes());
+    s.layout_requests.push(LayoutRequest::ShowTerminal);
+    Ok(())
 }
 
 /// The terminal, started in the project folder (or home) on first use.

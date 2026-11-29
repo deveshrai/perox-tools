@@ -1,0 +1,15 @@
+[package]
+name = "perox-bundle"
+description = "Puts together what installs with PeroxIDE: the SDK, the Toolchain Set's Rust, and the crates new apps use, so a new app builds without downloading anything."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+toml = "=1.2.1"
+perox-build.workspace = true
+
+[lints]
+workspace = true

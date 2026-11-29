@@ -120,6 +120,16 @@ fn installed_files(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<Vec<Entr
             Err(e) => log(&format!("No icon: {e}")),
         }
     }
+    // Resources: /usr/lib/<package>/<name>/…
+    for (rel, src, exec) in crate::resource_files(info)? {
+        let data =
+            std::fs::read(&src).map_err(|e| format!("Couldn't read {}: {e}", src.display()))?;
+        files.push(Entry {
+            path: format!("usr/lib/{}/{rel}", info.name),
+            data,
+            exec,
+        });
+    }
     // A console program is started from a shell: no entry in the desktop's app list.
     if !info.console {
         files.push(Entry {
@@ -413,6 +423,60 @@ mod tests {
                 .any(|(p, m)| p.trim_end_matches('/') == "usr/share" && *m == 0o755),
             "{data:?}"
         );
+    }
+
+    #[test]
+    fn resources_go_with_the_app() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-res-{}", std::process::id()));
+        let mut info = crate::info::sample(&dir);
+        let res = dir.join("bundle/tools");
+        std::fs::create_dir_all(res.join("bin")).unwrap();
+        std::fs::write(res.join("README"), "hi").unwrap();
+        std::fs::write(res.join("bin/tool"), "#!/bin/sh\n").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(res.join("bin/tool"), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+        }
+        info.resources = vec![("tools".into(), res.clone())];
+        let files = crate::resource_files(&info).unwrap();
+        let rels: Vec<(&str, bool)> = files.iter().map(|(r, _, x)| (r.as_str(), *x)).collect();
+        assert_eq!(
+            rels,
+            [("tools/README", false), ("tools/bin/tool", cfg!(unix))]
+        );
+        // Linux: under /usr/lib/<package>/.
+        let paths: Vec<String> = installed_files(&info, &mut |_| {})
+            .unwrap()
+            .into_iter()
+            .map(|e| e.path)
+            .collect();
+        assert!(
+            paths.contains(&"usr/lib/stock-dashboard/tools/bin/tool".to_owned()),
+            "{paths:?}"
+        );
+        // A zip: beside the program.
+        let out = dir.join("out");
+        std::fs::create_dir_all(&out).unwrap();
+        let z = crate::windows::zip(&info, &out, &mut |_| {}).unwrap();
+        let z = zip::ZipArchive::new(std::fs::File::open(z).unwrap()).unwrap();
+        assert!(
+            z.file_names()
+                .any(|n| n.is_ok_and(|n| n == "Stock Dashboard/tools/bin/tool"))
+        );
+        // macOS: in Contents/Resources.
+        #[cfg(target_os = "macos")]
+        {
+            let app = crate::macos::app_bundle(&info, &out, &mut |_| {}).unwrap();
+            assert!(app.join("Contents/Resources/tools/README").is_file());
+        }
+        // Missing: said plainly, before anything is made.
+        info.resources = vec![("nope".into(), dir.join("missing"))];
+        info.before_package = vec!["make-it".into()];
+        let e = crate::resource_files(&info).unwrap_err();
+        assert!(e.contains("`nope`") && e.contains("make-it"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

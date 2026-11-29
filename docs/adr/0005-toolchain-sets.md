@@ -30,3 +30,21 @@ resolve first.
 ## Alternatives considered
 - Installing through rustup on first run: smaller download, but not "everything in one
   install", and versions drift.
+
+## Implementation (2026-11-29)
+
+- `toolchain-set/bundle` (`perox-bundle`) puts together what installs with the IDE:
+  the runtime SDK, rustup's install of the pinned Rust (minus its docs), and the
+  `.crate` files, index entries and lockfile for everything a new app builds with.
+  PeroxIDE's Package App runs it (`before-package`) and installs the folders with the
+  IDE (`[package.metadata.peroxide.resources]`). macOS: 752 MB installed, a 364 MB DMG.
+- The IDE uses the bundled toolchain before rustup or `PATH`, and copies the bundled
+  crates into cargo's cache when it makes an app, whose lockfile pins them: a new app's
+  first build needs no network (checked offline, from a clean home folder).
+- **Tools › Set Up** checks what can't be shipped (the C compiler and linker; on Linux
+  Slint's window and font libraries; the debugger) and installs it with the OS's own
+  installer. It opens by itself when something required is missing.
+- Not done: a pre-warmed build cache (new apps share one build folder instead, so only
+  the first app compiles the libraries); lldb-dap on Linux and Windows still comes from
+  the system's LLVM.
+

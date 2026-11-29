@@ -77,6 +77,9 @@ impl PeroxApp {
             about_icon: None,
             new_app: None,
         };
+        // What building needs: checked in the background; Set Up opens if something
+        // required is missing.
+        app.state.setup.start(ctx);
         if !app.state.settings.skip_intro && std::env::var_os("PEROXIDE_NO_INTRO").is_none() {
             app.intro = Some(crate::intro::Intro::new(ctx, 560.0));
         }
@@ -423,6 +426,7 @@ impl PeroxApp {
                 }
                 ui.separator();
                 item(ui, actions, "lsp.restart");
+                item(ui, actions, "setup.show");
             });
             ui.menu_button("Help", |ui| item(ui, actions, "help.about"));
         });
@@ -785,6 +789,7 @@ impl PeroxApp {
             self.new_app = Some(0);
         }
         self.new_app_picker(&ctx);
+        crate::setup_ui::show(&ctx, &mut self.state);
         if let Some(forms) = self.state.inherit_picker.clone() {
             let mut open = true;
             let mut picked = None;

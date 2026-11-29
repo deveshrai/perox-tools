@@ -69,6 +69,7 @@ pub fn app_bundle(
         None => false,
     };
     std::fs::write(contents.join("Info.plist"), info_plist(info, has_icon)).map_err(io)?;
+    crate::copy_resources(info, &contents.join("Resources"))?;
     log(&format!("Made {}", app.display()));
     Ok(app)
 }
@@ -133,10 +134,28 @@ pub fn sign(app: &Path, log: &mut dyn FnMut(&str)) -> Result<(), String> {
     if !cfg!(target_os = "macos") {
         return Ok(());
     }
-    match std::env::var("PEROX_MACOS_SIGN_IDENTITY")
+    let identity = std::env::var("PEROX_MACOS_SIGN_IDENTITY")
         .ok()
-        .filter(|s| !s.is_empty())
-    {
+        .filter(|s| !s.is_empty());
+    // Programs and libraries installed with the app (a toolchain, say): `--deep` doesn't
+    // reach into Resources, and each must be signed for the app to be.
+    let nested = nested_code(&app.join("Contents/Resources"));
+    if !nested.is_empty() {
+        let id = identity.clone().unwrap_or_else(|| "-".into());
+        for chunk in nested.chunks(200) {
+            let mut cmd = Command::new("codesign");
+            cmd.args(["--force", "--sign", &id]);
+            if identity.is_some() {
+                cmd.args(["--options", "runtime", "--timestamp"]);
+            }
+            run(cmd.args(chunk), "codesign")?;
+        }
+        log(&format!(
+            "Signed {} programs and libraries inside it",
+            nested.len()
+        ));
+    }
+    match identity {
         Some(id) => {
             run(
                 Command::new("codesign")
@@ -167,6 +186,39 @@ pub fn sign(app: &Path, log: &mut dyn FnMut(&str)) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+/// Mach-O files under `dir`: executables and dynamic libraries (by their first bytes).
+fn nested_code(dir: &Path) -> Vec<PathBuf> {
+    fn walk(d: &Path, out: &mut Vec<PathBuf>) {
+        let Ok(entries) = std::fs::read_dir(d) else {
+            return;
+        };
+        for e in entries.flatten() {
+            let p = e.path();
+            let Ok(meta) = std::fs::symlink_metadata(&p) else {
+                continue;
+            };
+            if meta.is_dir() {
+                walk(&p, out);
+            } else if meta.is_file() && meta.len() >= 4 {
+                let mut magic = [0u8; 4];
+                if std::fs::File::open(&p)
+                    .and_then(|mut f| std::io::Read::read_exact(&mut f, &mut magic))
+                    .is_ok()
+                    && matches!(
+                        u32::from_be_bytes(magic),
+                        0xfeedfacf | 0xcffaedfe | 0xfeedface | 0xcefaedfe | 0xcafebabe | 0xbebafeca
+                    )
+                {
+                    out.push(p);
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, &mut out);
+    out
 }
 
 /// A compressed disk image with the app and a link to Applications; notarized and

@@ -1,5 +1,5 @@
-//! Finding the toolchain's programs. Order: the bundled Toolchain Set
-//! (`PEROXIDE_TOOLCHAIN/bin`), then rustup's pinned toolchain, then `PATH`.
+//! Finding the toolchain's programs. Order: `PEROXIDE_TOOLCHAIN/bin`, the Toolchain Set
+//! installed with the IDE (see [`bundled`]), rustup's pinned toolchain, then `PATH`.
 
 use std::path::PathBuf;
 use std::process::Command;
@@ -16,9 +16,49 @@ fn exe(name: &str) -> String {
     }
 }
 
+/// A folder installed with the IDE: beside its executable, in a macOS bundle's
+/// `Contents/Resources`, or in `/usr/lib/peroxide` (Linux packages, the AppImage).
+pub fn bundled(name: &str) -> Option<PathBuf> {
+    let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    [
+        exe_dir.join(name),
+        exe_dir.join("../Resources").join(name),
+        exe_dir.join("../lib/peroxide").join(name),
+    ]
+    .into_iter()
+    .find(|d| d.is_dir())
+    .map(|d| crate::canonical(&d))
+}
+
+/// The toolchain's folder (with `bin/cargo` in it), if one was set or installed with
+/// the IDE.
+pub fn toolchain_dir() -> Option<PathBuf> {
+    static P: OnceLock<Option<PathBuf>> = OnceLock::new();
+    P.get_or_init(|| {
+        let has_cargo = |d: &std::path::Path| d.join("bin").join(exe("cargo")).is_file();
+        std::env::var_os("PEROXIDE_TOOLCHAIN")
+            .map(PathBuf::from)
+            .filter(|d| has_cargo(d))
+            .or_else(|| {
+                let d = bundled("toolchain").filter(|d| has_cargo(d))?;
+                // Downloaded apps carry the quarantine flag onto every file in them, and
+                // macOS may refuse to run a flagged program the IDE starts (cargo, rustc).
+                // The person has already chosen to open the app; its own tools follow.
+                if cfg!(target_os = "macos") {
+                    let _ = Command::new("xattr")
+                        .args(["-dr", "com.apple.quarantine"])
+                        .arg(&d)
+                        .output();
+                }
+                Some(d)
+            })
+    })
+    .clone()
+}
+
 fn locate(name: &str) -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os("PEROXIDE_TOOLCHAIN") {
-        let p = PathBuf::from(dir).join("bin").join(exe(name));
+    if let Some(dir) = toolchain_dir() {
+        let p = dir.join("bin").join(exe(name));
         if p.exists() {
             return Some(p);
         }
@@ -55,16 +95,23 @@ pub fn rust_analyzer() -> Option<PathBuf> {
 /// rustc and rustfmt), so they all use the pinned toolchain, never whatever the user's
 /// rustup default happens to be.
 pub fn env() -> Vec<(String, String)> {
-    if let Some(dir) = std::env::var_os("PEROXIDE_TOOLCHAIN") {
-        let bin = PathBuf::from(dir).join("bin");
-        let mut paths = vec![bin];
+    if let Some(dir) = toolchain_dir() {
+        let bin = dir.join("bin");
+        let mut paths = vec![bin.clone()];
         if let Some(old) = std::env::var_os("PATH") {
             paths.extend(std::env::split_paths(&old));
         }
         let path = std::env::join_paths(paths)
             .map(|p| p.to_string_lossy().into_owned())
             .unwrap_or_default();
-        return vec![("PATH".into(), path)];
+        // rustc and rustdoc by path too: a rustup proxy further along PATH mustn't pick
+        // another version.
+        let tool = |n: &str| bin.join(exe(n)).to_string_lossy().into_owned();
+        return vec![
+            ("PATH".into(), path),
+            ("RUSTC".into(), tool("rustc")),
+            ("RUSTDOC".into(), tool("rustdoc")),
+        ];
     }
     if cargo().is_some_and(|c| c.components().any(|p| p.as_os_str() == ".rustup")) {
         return vec![("RUSTUP_TOOLCHAIN".into(), RUST_VERSION.into())];
@@ -73,9 +120,8 @@ pub fn env() -> Vec<(String, String)> {
 }
 
 /// The folder holding the runtime crates new apps depend on (`perox-ui`,
-/// `perox-slint`). Order: `PEROXIDE_SDK`; the install's `sdk` folder (next to the
-/// executable, or `Contents/Resources/sdk` in a macOS bundle); this source tree's
-/// `crates/` (development builds).
+/// `perox-slint`). Order: `PEROXIDE_SDK`; the `sdk` folder installed with the IDE (see
+/// [`bundled`]); this source tree's `crates/` (development builds).
 pub fn sdk_dir() -> Option<PathBuf> {
     let has_runtime = |d: &std::path::Path| d.join("perox-ui").join("Cargo.toml").exists();
     if let Some(d) = std::env::var_os("PEROXIDE_SDK").map(PathBuf::from)
@@ -83,15 +129,8 @@ pub fn sdk_dir() -> Option<PathBuf> {
     {
         return Some(d);
     }
-    if let Some(exe_dir) = std::env::current_exe()
-        .ok()
-        .and_then(|e| e.parent().map(PathBuf::from))
-    {
-        for d in [exe_dir.join("sdk"), exe_dir.join("../Resources/sdk")] {
-            if has_runtime(&d) {
-                return Some(crate::canonical(&d));
-            }
-        }
+    if let Some(d) = bundled("sdk").filter(|d| has_runtime(d)) {
+        return Some(d);
     }
     let dev = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("..");
     has_runtime(&dev).then(|| crate::canonical(&dev))

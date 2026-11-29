@@ -27,6 +27,15 @@ pub struct AppInfo {
     /// `[package.metadata.peroxide] kind = "console"` (or `"gui"`) says so; otherwise
     /// an app without a GUI toolkit among its dependencies is a console program.
     pub console: bool,
+    /// Folders installed with the app, by the name it finds them under: macOS
+    /// `Contents/Resources/<name>`, beside the executable on Windows, and
+    /// `/usr/lib/<package>/<name>` on Linux. `[package.metadata.peroxide.resources]`:
+    /// `sdk = "target/bundle/sdk"` (relative to the project).
+    pub resources: Vec<(String, PathBuf)>,
+    /// A command run in the project folder after the release build and before
+    /// packaging (`before-package = ["cargo", "run", "-p", "make-bundle"]`), to put the
+    /// resources together.
+    pub before_package: Vec<String>,
 }
 
 /// Dependencies that make a program windowed.
@@ -120,7 +129,27 @@ impl AppInfo {
             Some(_) => false,
             None => !windowed,
         };
+        let resources = meta
+            .get("resources")
+            .and_then(|r| r.as_table())
+            .map(|t| {
+                t.iter()
+                    .filter_map(|(k, v)| Some((k.clone(), project.join(v.as_str()?))))
+                    .collect()
+            })
+            .unwrap_or_default();
+        let before_package = meta
+            .get("before-package")
+            .and_then(|b| b.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
         Ok(Self {
+            resources,
+            before_package,
             console,
             display_name: s(&meta, "display-name").unwrap_or_else(|| words(&name)),
             identifier: s(&meta, "identifier")

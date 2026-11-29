@@ -6,6 +6,7 @@ pub fn for_command(id: &str) -> Icon {
     match id {
         "project.open_dialog" | "project.open" => Icon::FolderOpen,
         "project.new_dialog" | "project.new" => Icon::AppWindow,
+        "setup.show" | "setup.status" | "setup.install" => Icon::Hammer,
         "form.new_window_dialog" | "form.new_inherited_dialog" => Icon::AppWindow,
         "form.new_component_dialog" => Icon::Puzzle,
         "form.new_dialog_dialog" | "form.new" => Icon::MessageSquareWarning,

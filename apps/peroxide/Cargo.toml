@@ -14,6 +14,14 @@ display-name = "PeroxIDE"
 identifier = "dev.perox.peroxide"
 publisher = "PeroxIDE contributors"
 icon = "../../assets/brand/icon-1024.png"
+# What installs with the IDE, put together by toolchain-set/bundle: the runtime SDK new
+# apps depend on, the Toolchain Set's Rust, and the crates new apps build with.
+before-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "../../target/bundle"]
+
+[package.metadata.peroxide.resources]
+sdk = "../../target/bundle/sdk"
+toolchain = "../../target/bundle/toolchain"
+crates = "../../target/bundle/crates"
 
 [dependencies]
 perox-icons.workspace = true

@@ -5555,6 +5555,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "perox-bundle"
+version = "0.6.0"
+dependencies = [
+ "perox-build",
+ "toml",
+]
+
+[[package]]
 name = "perox-core"
 version = "0.6.0"
 dependencies = [

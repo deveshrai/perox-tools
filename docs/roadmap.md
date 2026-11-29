@@ -161,7 +161,7 @@ templates, examples, user docs.
 | Packaging user apps: Build › Package App makes a macOS .app and DMG, a Linux .deb and AppImage, a Windows installer; `build.package` over MCP | ✅ (MSI needs WiX, AppImage needs appimagetool) |
 | App icon and opening animation: a chrome anvil, a bottle pouring liquid metal, rust spreading (two shades only: chrome and rust; concept in `assets/brand/concept`) | ✅ drawn in code (`perox-brand`); window icon, About, opening animation |
 | PeroxIDE's own installers, built for all three OSes by a release workflow | |
-| The Toolchain Set in the installer: the pinned Rust toolchain, used without rustup | |
+| The Toolchain Set in the installer: the pinned Rust toolchain, used without rustup; the SDK; the crates new apps build with (offline first build); Tools › Set Up for what can't be shipped | ✅ |
 | Templates: six GUI starting points and a console program in File › New App; console programs run in the terminal panel and package as a zip / .deb / .msi | ✅ |
 | User guide | |
 | 1.0 | |

@@ -242,6 +242,14 @@ perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
         ]);
     }
     files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
+    // With the crates installed with PeroxIDE: pin them, and put them in cargo's cache,
+    // so the first build downloads nothing.
+    if !t.console
+        && let Some(lock) = perox_build::setup::gui_lock(&name)
+    {
+        files.push(("Cargo.lock", lock));
+        let _ = perox_build::setup::seed_crates();
+    }
     for (rel, text) in files {
         let path = dir.join(rel);
         if let Some(parent) = path.parent() {

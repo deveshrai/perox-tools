@@ -17,6 +17,7 @@ mod mcp_page;
 mod palette;
 mod perf;
 mod settings;
+mod setup_ui;
 mod templates;
 mod testing;
 mod watcher;

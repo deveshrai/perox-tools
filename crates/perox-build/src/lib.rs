@@ -2,6 +2,7 @@
 //! command and turns its JSON output into diagnostics and Output-panel lines.
 
 pub mod job;
+pub mod setup;
 pub mod testing;
 pub mod tools;
 

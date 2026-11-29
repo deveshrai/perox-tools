@@ -312,6 +312,17 @@ computed pictures to perox-ui, and actions on the project's own buttons to the d
 cargo run -p pop-stencil -- photo.jpg --grid
 ```
 
+## Install
+
+Download the installer for your OS from the [releases](https://github.com/deveshrai/perox-tools/releases).
+It carries everything an app needs except the system's own C compiler and linker:
+the pinned Rust (compiler, cargo, rustfmt, clippy, rust-analyzer), the runtime SDK,
+and the crates new apps build with, so the first app builds without downloading
+anything. **Tools › Set Up…** shows what's there and installs what isn't, with the OS's
+own installer (Apple's command line tools on macOS, Microsoft's C++ build tools on
+Windows, a C compiler and Slint's window and font libraries on Linux). It opens by
+itself when something builds need is missing.
+
 ## Build and run
 
 ```sh
