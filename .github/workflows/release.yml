@@ -58,11 +58,26 @@ jobs:
         continue-on-error: true
         shell: bash
         run: ./target/release/perox-package apps/peroxide --formats msi
+      - name: The MSI carries the toolchain
+        id: msicheck
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $msi = Get-ChildItem target/peroxide/package/*.msi | Select-Object -First 1
+          if (-not $msi) { throw "no MSI was made" }
+          $to = Join-Path $env:RUNNER_TEMP "msi-x"
+          Start-Process msiexec -ArgumentList "/a `"$($msi.FullName)`" /qn TARGETDIR=`"$to`"" -Wait
+          $cargo = Get-ChildItem -Recurse $to -Filter cargo.exe | Select-Object -First 1
+          if (-not $cargo) { throw "the MSI has no cargo.exe" }
+          Write-Host "The MSI has $($cargo.FullName)"
       - name: The installed IDE makes an app and builds it offline
         shell: bash
         run: scripts/release-smoke.sh
       - name: Name the files
         shell: bash
+        env:
+          MSI_OK: ${{ steps.msicheck.outcome == 'success' }}
         run: |
           V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           P=target/peroxide/package
@@ -75,7 +90,8 @@ jobs:
               cp "$P"/peroxide_*.deb dist/ ;;
             Windows)
               cp "$P"/*-windows.zip "dist/PeroxIDE-$V-windows-x64.zip"
-              if ls "$P"/*.msi >/dev/null 2>&1; then cp "$P"/*.msi "dist/PeroxIDE-$V-windows-x64.msi"; fi ;;
+              # Only an MSI that was checked to carry the toolchain.
+              if [ "$MSI_OK" = "true" ]; then cp "$P"/*.msi "dist/PeroxIDE-$V-windows-x64.msi"; fi ;;
           esac
           ls -la dist
       - uses: actions/upload-artifact@v4

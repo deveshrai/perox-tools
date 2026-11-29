@@ -103,20 +103,52 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
                 exe = esc(&exe.to_string_lossy())
             )
         },
-        // Each resource folder, every file in it (WiX's Files harvests them).
-        resources = info
-            .resources
-            .iter()
-            .map(|(name, dir)| format!(
-                "        <Directory Id=\"res_{id}\" Name=\"{name}\">\n          <Files Include=\"{src}\\**\" />\n        </Directory>\n",
-                id = name.replace(|c: char| !c.is_ascii_alphanumeric(), "_"),
-                name = esc(name),
-                src = esc(&dir.to_string_lossy()),
-            ))
-            .collect::<String>(),
+        // Every resource file, listed: folders as Directory elements, a component per
+        // file. (WiX's own wildcard harvesting quietly took nothing.)
+        resources = resource_xml(info),
         version = msi_version(&info.version),
         upgrade = stable_guid(&info.identifier),
     )
+}
+
+/// The resources as WiX elements: nested `Directory` elements, and a `Component` with
+/// one `File` for each file.
+fn resource_xml(info: &AppInfo) -> String {
+    #[derive(Default)]
+    struct Dir {
+        dirs: std::collections::BTreeMap<String, Dir>,
+        files: Vec<PathBuf>,
+    }
+    let mut root = Dir::default();
+    for (rel, src, _) in crate::resource_files(info).unwrap_or_default() {
+        let parts: Vec<&str> = rel.split('/').collect();
+        let mut d = &mut root;
+        for part in &parts[..parts.len() - 1] {
+            d = d.dirs.entry((*part).to_owned()).or_default();
+        }
+        d.files.push(src);
+    }
+    fn emit(d: &Dir, depth: usize, next: &mut usize, out: &mut String) {
+        let pad = "  ".repeat(depth);
+        for f in &d.files {
+            out.push_str(&format!(
+                "{pad}<Component><File Source=\"{}\" /></Component>\n",
+                esc(&f.to_string_lossy())
+            ));
+        }
+        for (name, sub) in &d.dirs {
+            *next += 1;
+            out.push_str(&format!(
+                "{pad}<Directory Id=\"res{next}\" Name=\"{}\">\n",
+                esc(name)
+            ));
+            emit(sub, depth + 1, next, out);
+            out.push_str(&format!("{pad}</Directory>\n"));
+        }
+    }
+    let mut out = String::new();
+    emit(&root, 4, &mut 0, &mut out);
+    out
 }
 
 /// The icon as a Windows `.ico` (16 to 256 px).
@@ -319,6 +351,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(ico.width(), 256);
+    }
+
+    #[test]
+    fn the_msi_lists_every_resource_file() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-wxs-res-{}", std::process::id()));
+        let mut info = crate::info::sample(&dir);
+        let res = dir.join("bundle/tools");
+        std::fs::create_dir_all(res.join("bin")).unwrap();
+        std::fs::write(res.join("README"), "hi").unwrap();
+        std::fs::write(res.join("bin/tool.exe"), "x").unwrap();
+        info.resources = vec![("tools".into(), res.clone())];
+        let s = wxs(&info, Path::new("a.exe"), None);
+        let at = |needle: &str| {
+            s.find(needle)
+                .unwrap_or_else(|| panic!("{needle} not in {s}"))
+        };
+        let tools = at("Name=\"tools\"");
+        let bin = at("Name=\"bin\"");
+        let tool = at("tool.exe\" /></Component>");
+        assert!(tools < bin && bin < tool, "{s}");
+        assert!(s.contains("README\" /></Component>"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
