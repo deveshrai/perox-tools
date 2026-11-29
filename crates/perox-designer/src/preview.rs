@@ -82,6 +82,9 @@ pub struct Preview {
     pub design_data: Vec<(String, String, Vec<Vec<String>>)>,
     /// Component libraries for `@name` imports (`library-paths`).
     pub library_paths: std::collections::HashMap<String, PathBuf>,
+    /// Goes up whenever the picture (and so where things are) may have changed: a new
+    /// build or a redraw. What's derived from the layout is kept until it does.
+    pub generation: u64,
 }
 
 impl std::fmt::Debug for Preview {
@@ -128,6 +131,7 @@ impl Preview {
             return;
         }
         self.built = Some((key, component.to_owned()));
+        self.generation += 1;
         install_platform();
         let mut compiler = slint_interpreter::Compiler::default();
         compiler.set_style(style.to_owned());
@@ -247,6 +251,9 @@ impl Preview {
             pixels = vec![PremultipliedRgbaColor::background(); w * h];
             renderer.render(&mut pixels, w);
         });
+        if drew {
+            self.generation += 1;
+        }
         if drew || self.texture.is_none() {
             if pixels.len() == w * h {
                 let mut bytes = Vec::with_capacity(w * h * 4);

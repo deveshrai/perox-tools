@@ -684,7 +684,7 @@ pub fn show(ui: &mut egui::Ui, g: &mut Git, message: &mut String) -> Vec<(&'stat
             }
         }
         if let Some(op) = g.remote_busy() {
-            ui.spinner();
+            crate::perf::spinner(ui);
             ui.weak(format!("{op}…"));
         }
     });

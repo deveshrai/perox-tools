@@ -265,7 +265,7 @@ impl Lsp {
             let wake_ctx = ctx.clone();
             let env = perox_build::tools::env();
             let result = perox_lsp::rust_analyzer::start(&program, &root, &env, check, move || {
-                wake_ctx.request_repaint()
+                wake_ctx.request_repaint_after(crate::perf::WAKE)
             });
             let _ = tx.send(result);
             ctx.request_repaint();

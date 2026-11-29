@@ -17,6 +17,7 @@ pub mod drop;
 pub mod free;
 pub mod keys;
 pub mod preview;
+pub mod prof;
 pub mod resources;
 pub mod taborder;
 pub mod translations;
@@ -156,7 +157,14 @@ pub struct Designer {
     pub error: Option<String>,
     /// Where things were drawn last frame (for tests and agents).
     pub layout: DrawnLayout,
+    /// Where each element is in the preview (relative to the form's top left), and what
+    /// that was worked out for: asking the interpreter for every element on every frame
+    /// took most of the designer's frame time.
+    element_rects: Option<(u64, ElementRects)>,
 }
+
+/// Each element's path and where it was drawn.
+type ElementRects = Vec<(Vec<usize>, Rect)>;
 
 /// Screen rects from the last frame.
 #[derive(Debug, Default, Clone)]
@@ -280,7 +288,11 @@ impl Designer {
     /// Draw the whole designer (palette, canvas, tree, inspector) for `source`, the text
     /// of the `.slint` file at `path` (used to resolve its imports).
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, path: &Path) -> Vec<Action> {
-        self.sync(source);
+        let _whole = prof::scope("designer (all)");
+        {
+            let _s = prof::scope("sync (parse when changed)");
+            self.sync(source);
+        }
         if self.file != path {
             self.file = path.to_owned();
             self.images = None;
@@ -296,7 +308,10 @@ impl Designer {
         egui::Panel::left(base.with("palette"))
             .resizable(true)
             .default_size(160.0)
-            .show(ui, |ui| self.palette(ui, source, &mut actions));
+            .show(ui, |ui| {
+                let _s = prof::scope("palette");
+                self.palette(ui, source, &mut actions)
+            });
         egui::Panel::right(base.with("inspector"))
             .resizable(true)
             .default_size(300.0)
@@ -307,16 +322,26 @@ impl Designer {
                     .id_salt("objects")
                     .max_height(ui.available_height() * 0.45)
                     .auto_shrink([false, true])
-                    .show(ui, |ui| self.object_tree(ui));
+                    .show(ui, |ui| {
+                        let _s = prof::scope("object tree");
+                        self.object_tree(ui)
+                    });
                 ui.separator();
                 egui::ScrollArea::vertical()
                     .id_salt("inspector")
                     .auto_shrink(false)
-                    .show(ui, |ui| self.inspector(ui, source, &mut actions));
+                    .show(ui, |ui| {
+                        let _s = prof::scope("inspector");
+                        self.inspector(ui, source, &mut actions)
+                    });
             });
         egui::CentralPanel::default().show(ui, |ui| {
-            self.toolbar(ui, source, &mut actions);
-            self.tray(ui, base);
+            {
+                let _s = prof::scope("toolbar + tray");
+                self.toolbar(ui, source, &mut actions);
+                self.tray(ui, base);
+            }
+            let _s = prof::scope("canvas (all)");
             self.canvas(ui, source, path, &mut actions);
         });
         self.translations.show(ui.ctx());
@@ -1561,6 +1586,7 @@ impl Designer {
     }
 
     fn canvas(&mut self, ui: &mut egui::Ui, source: &str, path: &Path, actions: &mut Vec<Action>) {
+        let setup = prof::scope("canvas: setup");
         let Some(c) = self.current().cloned() else {
             ui.weak("This file has no component to design. Add `export component Name inherits Window { }`.");
             return;
@@ -1586,7 +1612,12 @@ impl Designer {
             let (dir, domain) = translations::location(&self.form_dir());
             (dir.join(perox_slint::i18n::DIR), domain, l.clone())
         });
-        self.preview.update(&shown, &path, &c.name, &style, dark);
+        drop(setup);
+        {
+            let _s = prof::scope("canvas: preview.update");
+            self.preview.update(&shown, &path, &c.name, &style, dark);
+        }
+        let _paint = prof::scope("canvas: layout + paint");
 
         let size = self.window_size();
         // A form inheriting a window is a window too.
@@ -1614,7 +1645,10 @@ impl Designer {
             );
 
             let scale = ui.ctx().pixels_per_point();
-            if let Some(tex) = self.preview.texture(ui.ctx(), size, scale) {
+            let tex_scope = prof::scope("canvas: preview texture");
+            let tex = self.preview.texture(ui.ctx(), size, scale).cloned();
+            drop(tex_scope);
+            if let Some(tex) = tex {
                 ui.painter().image(
                     tex.id(),
                     content,
@@ -1631,17 +1665,38 @@ impl Designer {
                 .component(&c.name)
                 .cloned()
                 .unwrap_or_else(|| c.clone());
+            let rects_scope = prof::scope("canvas: element rects");
+            let key = hash(&format!(
+                "{}|{}|{:?}|{}",
+                self.preview.generation,
+                hash(&shown),
+                size,
+                scale
+            ));
+            if self.element_rects.as_ref().is_none_or(|(k, _)| *k != key) {
+                let mut found = Vec::new();
+                shown_c.root.walk(&mut Vec::new(), &mut |el, p| {
+                    if p.is_empty() || !catalog::has_geometry(&el.kind) {
+                        return;
+                    }
+                    if let Some(r) = self.preview.rect_at_offset(el.kind_span.start) {
+                        found.push((p.to_vec(), r));
+                    }
+                });
+                self.element_rects = Some((key, found));
+            }
             let mut rects: Vec<(Vec<usize>, Rect)> = vec![(Vec::new(), content)];
-            shown_c.root.walk(&mut Vec::new(), &mut |el, p| {
-                if p.is_empty() || !catalog::has_geometry(&el.kind) {
-                    return;
-                }
-                if let Some(r) = self.preview.rect_at_offset(el.kind_span.start) {
-                    rects.push((p.to_vec(), r.translate(content.min.to_vec2())));
-                }
-            });
+            if let Some((_, found)) = &self.element_rects {
+                rects.extend(
+                    found
+                        .iter()
+                        .map(|(p, r)| (p.clone(), r.translate(content.min.to_vec2()))),
+                );
+            }
+            drop(rects_scope);
             self.layout.elements = rects.clone();
             self.layout.window = Some(window);
+            let _overlay = prof::scope("canvas: overlays + pointer");
 
             self.overlays(ui, content, &c, &rects);
             if self.show_tab_order {
@@ -1652,8 +1707,14 @@ impl Designer {
             self.resize_widget(ui, source, actions);
             self.resize_handle(ui, window, size, source, actions);
         });
-        // Keep animations (spinners, indeterminate progress) moving.
-        if self.preview.is_ready() {
+        // Keep a spinner or an indeterminate progress bar moving, if the form has one
+        // (and only then: this would otherwise redraw ten times a second for nothing).
+        let mut moving = false;
+        c.root.walk(&mut Vec::new(), &mut |el, _| {
+            moving |= el.kind == "Spinner"
+                || (el.kind == "ProgressIndicator" && el.prop("indeterminate").is_some());
+        });
+        if moving && self.preview.is_ready() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(100));
         }

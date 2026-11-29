@@ -637,7 +637,7 @@ impl PaneUi<'_> {
     fn output(&mut self, ui: &mut egui::Ui) {
         ui.horizontal(|ui| match self.build.running() {
             Some(k) => {
-                ui.spinner();
+                crate::perf::spinner(ui);
                 ui.label(format!("cargo {}", k.verb()));
                 if ui
                     .add(egui::Button::image_and_text(

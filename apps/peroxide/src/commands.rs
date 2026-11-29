@@ -25,6 +25,8 @@ pub struct AppState {
     pub status: String,
     pub quit_requested: bool,
     pub show_about: bool,
+    /// Frame timings (View → Performance Overlay, `perf.stats`).
+    pub perf: crate::perf::Perf,
     pub show_settings: bool,
     pub show_palette: bool,
     /// Open the palette in this mode on the next frame.
@@ -82,6 +84,7 @@ impl AppState {
                 lsp
             },
             build: BuildState::default(),
+            perf: Default::default(),
             debug: Default::default(),
             recency: Recency::default(),
             layout_requests: Vec::new(),

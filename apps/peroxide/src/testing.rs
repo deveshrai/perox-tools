@@ -70,7 +70,7 @@ impl Tests {
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let _ = tx.send(perox_build::testing::discover(&cargo, &root));
-            ctx.request_repaint();
+            ctx.request_repaint_after(crate::perf::WAKE);
         });
         self.discovering = Some(rx);
     }
@@ -555,7 +555,7 @@ pub fn show(ui: &mut egui::Ui, t: &mut Tests, project_open: bool) -> Vec<PaneAct
             out.push(PaneAction::Discover);
         }
         if busy {
-            ui.spinner();
+            crate::perf::spinner(ui);
             ui.weak("Finding tests…");
         }
         ui.add(

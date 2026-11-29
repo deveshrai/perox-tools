@@ -15,6 +15,7 @@ mod lsp;
 mod mcp_host;
 mod mcp_page;
 mod palette;
+mod perf;
 mod settings;
 mod templates;
 mod testing;

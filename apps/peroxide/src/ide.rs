@@ -304,7 +304,7 @@ pub fn start_build_env(
     s.build.tests.finish(); // a test run that was going on has ended
     let ctx = s.ctx.clone();
     let job = Job::start_env(&cargo, &root, kind, args, env, move || {
-        ctx.request_repaint()
+        ctx.request_repaint_after(crate::perf::WAKE)
     })
     .map_err(|e| err(e.to_string()))?;
     s.build.job = Some(job);
@@ -1757,6 +1757,46 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let (id, _, _) = active(s)?;
                 lsp_request(s, id, Request::Format)?;
                 Ok(json!({ "requested": true }))
+            },
+        ),
+        (
+            CommandSpec::new("view.toggle_perf", "Performance Overlay", Access::Read)
+                .description("Shows or hides the frame-time overlay (top right)."),
+            |s, _| {
+                s.perf.overlay = !s.perf.overlay;
+                Ok(json!({ "overlay": s.perf.overlay }))
+            },
+        ),
+        (
+            CommandSpec::new("perf.bench", "Performance Benchmark", Access::Read)
+                .description("Forces `frames` frames in a row (default 120) and clears the history first, so perf.stats then says what drawing the window as it is now costs. Wait about frames/60 seconds before reading perf.stats.")
+                .params(json!({ "type": "object", "properties": { "frames": { "type": "integer", "minimum": 1, "maximum": 1000 } } })),
+            |s, inv| {
+                s.perf.reset();
+                s.perf.bench_left = inv.args["frames"].as_u64().unwrap_or(120) as u32;
+                s.ctx.request_repaint();
+                Ok(json!({ "frames": s.perf.bench_left }))
+            },
+        ),
+        (
+            CommandSpec::new("perf.stats", "Performance Stats", Access::Read)
+                .description("How fast the IDE draws: frames in the last `window_s` seconds (default 5), frames per second, frame build time (mean, p50, p95, max ms), the slowest frame since the last reset, and resident memory. With nothing happening, fps should be about 0 (it only draws when something changes). `reset: true` clears the history first (then wait, do something, and ask again).")
+                .params(json!({ "type": "object", "properties": { "window_s": { "type": "number" }, "reset": { "type": "boolean" } } })),
+            |s, inv| {
+                if inv.args["reset"].as_bool() == Some(true) {
+                    s.perf.reset();
+                }
+                let w = inv.args["window_s"].as_f64().unwrap_or(5.0).clamp(0.5, 10.0);
+                let mut out = s.perf.stats(std::time::Duration::from_secs_f64(w));
+                // Where the designer's time went since the last read: mean ms per run.
+                let scopes: serde_json::Map<String, Value> = perox_designer::prof::take()
+                    .into_iter()
+                    .map(|(k, ms, n)| (k.to_owned(), json!({ "mean_ms": (ms * 100.0).round() / 100.0, "runs": n })))
+                    .collect();
+                if !scopes.is_empty() {
+                    out["designer"] = Value::Object(scopes);
+                }
+                Ok(out)
             },
         ),
         (

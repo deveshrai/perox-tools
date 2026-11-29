@@ -346,6 +346,15 @@ impl PeroxApp {
                 item(ui, actions, "view.debug");
                 item(ui, actions, "view.reset_layout");
                 ui.separator();
+                let label = if self.state.perf.overlay {
+                    "Hide Performance Overlay"
+                } else {
+                    "Show Performance Overlay"
+                };
+                if ui.button(label).clicked() {
+                    actions.push("view.toggle_perf");
+                    ui.close();
+                }
                 let label = if self.state.settings.skip_intro {
                     "Turn On Opening Animation"
                 } else {
@@ -498,13 +507,18 @@ impl PeroxApp {
     }
 }
 
-impl eframe::App for PeroxApp {
-    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+impl PeroxApp {
+    /// One frame of the whole window (timed by `ui`, below).
+    fn frame_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
 
         // Files changed by other programs, before anyone reads them.
-        self.state.apply_disk_changes();
-        self.state.update_git();
+        {
+            let _s = perox_designer::prof::scope("ide: disk changes + git");
+            self.state.apply_disk_changes();
+            self.state.update_git();
+        }
+        let background = perox_designer::prof::scope("ide: mcp, lsp, cargo, debug");
         // Agent calls next: they wait on a reply.
         while let Ok(call) = self.calls.try_recv() {
             let result = self.run(&call.id, call.args, call.origin);
@@ -552,8 +566,10 @@ impl eframe::App for PeroxApp {
         }
         crate::debug::update(&mut self.state);
 
+        drop(background);
         let mut actions: Vec<&'static str> = keymap::pressed(&ctx);
 
+        let bars = perox_designer::prof::scope("ide: menu, toolbar, status");
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
 
@@ -571,7 +587,7 @@ impl eframe::App for PeroxApp {
                     ui.separator();
                     if !self.state.lsp.status.is_empty() {
                         if self.state.lsp.busy {
-                            ui.spinner();
+                            crate::perf::spinner(ui);
                         }
                         ui.weak(&self.state.lsp.status);
                         ui.separator();
@@ -609,6 +625,8 @@ impl eframe::App for PeroxApp {
         let mut pane_actions = Vec::new();
         let mut requests = Vec::new();
         let mut closed = Vec::new();
+        drop(bars);
+        let panes_scope = perox_designer::prof::scope("ide: panes (explorer, editors, panels)");
         egui::CentralPanel::default().show(ui, |ui| {
             let s = &mut self.state;
             let mut panes = PaneUi {
@@ -639,6 +657,8 @@ impl eframe::App for PeroxApp {
             requests = panes.requests;
             closed = panes.closed;
         });
+        drop(panes_scope);
+        let _after = perox_designer::prof::scope("ide: lsp sync, palette, dialogs");
 
         // Keep rust-analyzer in step with every editor, then send their requests.
         let ids: Vec<_> = self.state.docs.list.iter().map(|d| d.id).collect();
@@ -861,5 +881,16 @@ impl eframe::App for PeroxApp {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
         self.handle_quit(&ctx);
+    }
+}
+
+impl eframe::App for PeroxApp {
+    fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        let start = std::time::Instant::now();
+        self.state.perf.record_causes(ui.ctx(), start);
+        self.frame_ui(ui);
+        self.state.perf.record(start, start.elapsed());
+        self.state.perf.tick(ui.ctx());
+        self.state.perf.show(ui.ctx());
     }
 }
