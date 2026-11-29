@@ -40,8 +40,52 @@ fn app_icon() -> eframe::egui::IconData {
     }
 }
 
+fn new_app_cli(args: &[std::ffi::OsString]) -> i32 {
+    let Some(dir) = args.first().map(std::path::PathBuf::from) else {
+        eprintln!("usage: peroxide --new-app <folder> [--template <id>]");
+        return 2;
+    };
+    let id = match (
+        args.get(1).and_then(|a| a.to_str()),
+        args.get(2).and_then(|a| a.to_str()),
+    ) {
+        (Some("--template"), Some(id)) => id,
+        _ => "starter",
+    };
+    let Some(t) = templates::template(id) else {
+        let ids: Vec<&str> = templates::TEMPLATES.iter().map(|t| t.id).collect();
+        eprintln!("no template `{id}`; there are: {}", ids.join(", "));
+        return 2;
+    };
+    let Some(sdk) = perox_build::tools::sdk_dir() else {
+        eprintln!("can't find the PeroxIDE runtime crates (perox-ui)");
+        return 1;
+    };
+    let dir = if dir.is_absolute() {
+        dir
+    } else {
+        std::env::current_dir().unwrap_or_default().join(dir)
+    };
+    match templates::create_app(&dir, &sdk, t) {
+        Ok(first) => {
+            println!("{}", first.display());
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            1
+        }
+    }
+}
+
 fn main() -> eframe::Result {
     perf::started();
+    // `peroxide --new-app <folder> [--template <id>]`: makes an app and exits, without a
+    // window (scripts, and the release check that an installed IDE builds new apps).
+    let args: Vec<std::ffi::OsString> = std::env::args_os().collect();
+    if args.get(1).is_some_and(|a| a == "--new-app") {
+        std::process::exit(new_app_cli(&args[2..]));
+    }
     // `peroxide <folder or file>` opens that project.
     let open = std::env::args_os()
         .nth(1)

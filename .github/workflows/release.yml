@@ -1,0 +1,106 @@
+name: Release
+
+# Installers for macOS, Linux and Windows, each carrying the Toolchain Set (see
+# toolchain-set/bundle). On a version tag they're attached to its GitHub release (made
+# as a pre-release if there isn't one); run by hand, they're kept as workflow artifacts.
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macos-arm64
+          # The oldest Linux we support (glibc 2.35): what's built here runs there and later.
+          - os: ubuntu-22.04
+            name: linux-x64
+          - os: windows-latest
+            name: windows-x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev libwayland-dev libfontconfig-dev
+      # rustup reads rust-toolchain.toml: the pinned Rust, with rust-src and rust-analyzer.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release -p peroxide -p perox-package
+      - name: Package (perox-bundle runs first)
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            ./target/release/perox-package apps/peroxide --formats zip
+          else
+            ./target/release/perox-package apps/peroxide
+          fi
+      - name: WiX
+        if: runner.os == 'Windows'
+        run: dotnet tool install --global wix --version 5.0.2
+      - name: MSI
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        shell: bash
+        run: ./target/release/perox-package apps/peroxide --formats msi
+      - name: The installed IDE makes an app and builds it offline
+        shell: bash
+        run: scripts/release-smoke.sh
+      - name: Name the files
+        shell: bash
+        run: |
+          V=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          P=target/peroxide/package
+          mkdir dist
+          case "$RUNNER_OS" in
+            macOS)
+              cp "$P/peroxide-$V.dmg" "dist/PeroxIDE-$V-macos-arm64.dmg"
+              ditto -c -k --keepParent "$P/PeroxIDE.app" "dist/PeroxIDE-$V-macos-arm64.zip" ;;
+            Linux)
+              cp "$P"/peroxide_*.deb dist/ ;;
+            Windows)
+              cp "$P"/*-windows.zip "dist/PeroxIDE-$V-windows-x64.zip"
+              if ls "$P"/*.msi >/dev/null 2>&1; then cp "$P"/*.msi "dist/PeroxIDE-$V-windows-x64.msi"; fi ;;
+          esac
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: peroxide-${{ matrix.name }}
+          path: dist/*
+          retention-days: 14
+
+  release:
+    needs: package
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          ls -la dist
+          if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --prerelease \
+              --title "PeroxIDE ${TAG#v} (preview)" --notes "Installers for macOS, Linux and Windows."
+          fi
+          gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
