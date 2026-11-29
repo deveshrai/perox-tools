@@ -202,6 +202,9 @@ passes clippy and runs its own tests as created:
 | Folder Report | Slow work on another thread with progress (`perox_ui::background`), into a table. |
 | Console Program | No window: Run builds it, then starts it in the terminal panel, where you can type to it. |
 
+New apps share compiled libraries in one build folder (cargo's `build-dir`, set in the
+app's `.cargo/config.toml`), so after the first, a new app builds in seconds.
+
 A project is a **console program** when it has no GUI toolkit among its dependencies
 (or `[package.metadata.peroxide] kind = "console"`). Package App makes a zip of it (a
 .deb on Linux; on Windows an .msi that puts it on PATH), not an app bundle.

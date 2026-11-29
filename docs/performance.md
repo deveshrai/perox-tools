@@ -59,9 +59,11 @@ over the rust-analyzer options, for measuring others.
 | Start to first frame, no project | 80–105 ms (71 MB) |
 | Start to first frame, reopening a project with a form | 96–114 ms (113 MB) |
 | New App → add a button → wire its handler → write code | 0.1 s each, over MCP |
-| A new app's first build and run (debug, Slint compiled from scratch) | 49 s |
+| The first app's first build and run (debug, Slint compiled from scratch) | 49 s |
 | Its tests | 13 s |
 | Its first Package App (release build from scratch, then .app and .dmg) | about 60 s |
+| Any later new app, sharing the compiled libraries: first build and run | 10–19 s |
+| … and its first Package App | 9 s |
 
 `perf.stats` reports `startup_ms`. Builds measured with the Mac awake: with the screen
 locked it can pause, and a build then looks many times slower than it is.

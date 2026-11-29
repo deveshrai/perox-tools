@@ -20,7 +20,10 @@ app's name):
 | Folder Report | The app does slow work: on another thread, with progress. |
 | Console Program | There's no window: a command-line tool. |
 
-Every template builds and passes its tests as created. An existing Cargo project opens
+Every template builds and passes its tests as created. Apps made this way share their
+compiled libraries (Slint and the rest) in one folder (`.cargo/config.toml` says
+where), so only the first app ever compiles them: a new app's first build then takes
+seconds. Each app's own build is still in its `target/`. An existing Cargo project opens
 with **File › Open Project…** (⌘O).
 
 ## 2. Design the window

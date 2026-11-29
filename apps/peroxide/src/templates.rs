@@ -186,6 +186,7 @@ pub fn create_app(dir: &Path, sdk: &Path, t: &Template) -> Result<std::path::Pat
     let mut files: Vec<(&str, String)> = vec![
         ("rust-toolchain.toml", toolchain),
         (".gitignore", "/target\n".into()),
+        (".cargo/config.toml", SHARED_BUILD.into()),
     ];
     if t.console {
         files.push((
@@ -250,6 +251,16 @@ perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
     }
     Ok(dir.join(t.open))
 }
+
+/// Apps made from the templates share their compiled libraries (Slint and the rest) in
+/// one build folder, so a new app's first build takes seconds, not a minute. Each keeps
+/// its own `target/` for what it builds. The path is portable (cargo fills it in).
+const SHARED_BUILD: &str = r#"# PeroxIDE apps share compiled libraries (Slint and the rest) in one folder, so a new
+# app's first build takes seconds. Your app's own build is still in ./target.
+# Delete this file to build everything in ./target instead.
+[build]
+build-dir = "{cargo-cache-home}/build/peroxide-apps"
+"#;
 
 /// Every GUI template's About dialog.
 const ABOUT_DIALOG: &str = r#"import { AboutSlint, StandardButton, VerticalBox } from "std-widgets.slint";
@@ -640,6 +651,11 @@ mod tests {
             let dir = base.join(format!("my {}", t.id));
             let first = create_app(&dir, &sdk, t).unwrap();
             assert!(first.exists(), "{}", t.id);
+            assert!(
+                dir.join(".cargo/config.toml").is_file(),
+                "{}: no shared build folder",
+                t.id
+            );
             if !t.console {
                 let src = std::fs::read_to_string(dir.join("ui/main_window.slint")).unwrap();
                 assert!(!src.contains("{{"), "{}: a placeholder is left", t.id);
