@@ -161,6 +161,8 @@ impl Recorder {
                         .corner_radius(10.0)
                         .inner_margin(egui::Margin::symmetric(18, 10))
                         .show(ui, |ui| {
+                            // One line, as wide as it needs (an Area would otherwise wrap it narrow).
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             ui.label(
                                 egui::RichText::new(keys)
                                     .size(30.0)
@@ -182,6 +184,8 @@ impl Recorder {
                         .corner_radius(10.0)
                         .inner_margin(egui::Margin::symmetric(22, 12))
                         .show(ui, |ui| {
+                            // One line, as wide as it needs (an Area would otherwise wrap it narrow).
+                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
                             ui.label(
                                 egui::RichText::new(text)
                                     .size(24.0)
