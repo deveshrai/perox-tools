@@ -183,6 +183,26 @@ fn dropping_a_std_widget_imports_it() {
 }
 
 #[test]
+fn double_click_opens_the_handler() {
+    let mut h = Harness::new(FORM);
+    let b = h.rect(&[0, 1]).center();
+    h.frame(vec![Event::PointerMoved(b)]);
+    h.frame(vec![Harness::button(b, true)]);
+    h.frame(vec![Harness::button(b, false)]);
+    h.frame(vec![Harness::button(b, true)]);
+    h.frame(vec![Harness::button(b, false)]);
+    h.frame(vec![]);
+    // The button's `clicked` is wired to a root callback, and its Rust method opens.
+    assert!(h.src.contains("callback b_clicked();"), "{}", h.src);
+    assert!(
+        h.src.contains("clicked => { root.b_clicked(); }"),
+        "{}",
+        h.src
+    );
+    assert_eq!(h.opened.first().map(|o| o.1.as_str()), Some("b_clicked"));
+}
+
+#[test]
 fn click_selects_and_delete_removes() {
     let mut h = Harness::new(FORM);
     let b = h.rect(&[0, 1]);

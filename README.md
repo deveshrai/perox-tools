@@ -16,7 +16,7 @@ the device.
 > Test Explorer, full git, and clippy and rustfmt built in. **File → New App** starts
 > from one of six GUI templates (a window to design, wired to Rust code) or a console
 > program, and Run. Agents can drive all of it over MCP, down to screenshotting forms
-> (`designer.screenshot`). See [docs/roadmap.md](docs/roadmap.md).
+> (`designer.screenshot`). See [docs/roadmap.md](docs/roadmap.md); to get going, the [user guide](docs/guide.md).
 
 ## Screenshots
 

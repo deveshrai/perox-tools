@@ -56,6 +56,7 @@ export component MainWindow inherits Window {
     VerticalLayout {
         editor := TextEdit {
             font-size: 14px;
+            placeholder-text: "Type here, or open a file (File › Open).";
             wrap: word-wrap;
             edited(text) => { root.text_edited(); }
         }

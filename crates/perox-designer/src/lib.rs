@@ -1764,7 +1764,13 @@ impl Designer {
             if self.show_tab_order {
                 tab_badges(ui, &c, &rects);
             }
-            self.pointer(ui, content, &rects);
+            // Double-click: the element's main event (a button's `clicked`), in Rust.
+            if let Some(p) = self.pointer(ui, content, &rects)
+                && let Some(kind) = c.at(&p).map(|el| el.kind.clone())
+                && let Some(ev) = catalog::events(&kind).first()
+            {
+                actions.extend(self.go_to_handler(source, &p, ev.name));
+            }
             self.drop_onto(ui, content, &rects, source, actions);
             self.resize_widget(ui, source, actions);
             self.resize_handle(ui, window, size, source, actions);
@@ -1900,13 +1906,24 @@ impl Designer {
         }
     }
 
-    /// Click to select; drag a non-root element to move it.
-    fn pointer(&mut self, ui: &mut egui::Ui, content: Rect, rects: &[(Vec<usize>, Rect)]) {
+    /// Click to select; drag a non-root element to move it. Returns the element
+    /// double-clicked, if one was (its handler opens, as in other RAD tools).
+    fn pointer(
+        &mut self,
+        ui: &mut egui::Ui,
+        content: Rect,
+        rects: &[(Vec<usize>, Rect)],
+    ) -> Option<Vec<usize>> {
         let r = ui.interact(
             content,
             ui.scope_id().with("canvas"),
             Sense::click_and_drag(),
         );
+        let double = r
+            .double_clicked()
+            .then(|| r.interact_pointer_pos().and_then(|p| hit(rects, p, None)))
+            .flatten()
+            .filter(|p| !p.is_empty());
         if r.clicked()
             && let Some(p) = r.interact_pointer_pos().and_then(|p| hit(rects, p, None))
         {
@@ -1928,6 +1945,7 @@ impl Designer {
             self.selected = Some(p.clone());
             DragAndDrop::set_payload(ui.ctx(), Drag::Move(p));
         }
+        double
     }
 
     fn drop_onto(
