@@ -1,0 +1,230 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PeroxIDE: the Rust RAD IDE</title>
+<meta name="description" content="Design a window, wire it to Rust, run it, debug it, ship it. A form designer, a real Rust IDE and an installer with the toolchain inside, for macOS, Linux and Windows.">
+<link rel="icon" type="image/png" href="img/icon-64.png">
+<meta property="og:title" content="PeroxIDE: the Rust RAD IDE">
+<meta property="og:description" content="Design a window, wire it to Rust, run it, debug it, ship it.">
+<meta property="og:image" content="img/designer.png">
+<style>
+:root {
+  --bg: #0f1013; --panel: #17191e; --line: #2a2d34; --text: #e6e8ec; --weak: #9aa0aa;
+  --chrome: #cfd4db; --chrome-dark: #8d949e; --rust: #c2602f; --rust-light: #e08a55;
+  --radius: 14px; --max: 1120px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 17px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+a { color: var(--rust-light); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.wrap { max-width: var(--max); margin: 0 auto; padding: 0 24px; }
+header.top {
+  position: sticky; top: 0; z-index: 10; backdrop-filter: blur(10px);
+  background: rgba(15,16,19,.82); border-bottom: 1px solid var(--line);
+}
+header.top .wrap { display: flex; align-items: center; gap: 22px; height: 60px; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--text); font-weight: 700; font-size: 18px; }
+.brand img { width: 30px; height: 30px; }
+nav { margin-left: auto; display: flex; gap: 22px; font-size: 15px; }
+nav a { color: var(--weak); }
+nav a:hover { color: var(--text); text-decoration: none; }
+
+.hero { padding: 84px 0 40px; text-align: center; }
+.hero img.logo { width: 112px; height: 112px; filter: drop-shadow(0 10px 30px rgba(194,96,47,.25)); }
+h1 { font-size: clamp(38px, 6vw, 64px); line-height: 1.05; margin: 18px 0 14px; letter-spacing: -.02em; }
+h1 .metal {
+  background: linear-gradient(180deg, #fff 0%, var(--chrome) 45%, var(--chrome-dark) 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+h1 .rust { color: var(--rust); }
+.lead { font-size: 20px; color: var(--weak); max-width: 720px; margin: 0 auto 30px; }
+.downloads { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; padding: 12px 20px; border-radius: 999px;
+  font-weight: 600; font-size: 16px; border: 1px solid var(--line); color: var(--text); background: var(--panel);
+}
+.btn:hover { text-decoration: none; border-color: var(--chrome-dark); }
+.btn.primary { background: linear-gradient(180deg, var(--rust-light), var(--rust)); border-color: transparent; color: #fff; }
+.btn img { width: 20px; height: 20px; }
+.release-note { margin-top: 14px; font-size: 14px; color: var(--weak); }
+
+.shot {
+  margin: 48px auto 0; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
+  box-shadow: 0 30px 80px rgba(0,0,0,.55);
+}
+.shot img { display: block; width: 100%; height: auto; }
+
+section { padding: 72px 0; border-top: 1px solid var(--line); }
+h2 { font-size: clamp(28px, 4vw, 38px); margin: 0 0 10px; letter-spacing: -.01em; }
+.sub { color: var(--weak); margin: 0 0 36px; max-width: 760px; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 18px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 22px; }
+.card img.icon { width: 30px; height: 30px; margin-bottom: 10px; }
+.card h3 { margin: 0 0 6px; font-size: 18px; }
+.card p { margin: 0; color: var(--weak); font-size: 15.5px; }
+
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; align-items: center; }
+.split .shot { margin: 0; }
+@media (max-width: 860px) { .split { grid-template-columns: 1fr; } nav { display: none; } }
+
+.steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+.steps li { counter-increment: step; position: relative; padding: 0 0 18px 48px; }
+.steps li::before {
+  content: counter(step); position: absolute; left: 0; top: 0; width: 32px; height: 32px; border-radius: 50%;
+  display: grid; place-items: center; font-weight: 700; font-size: 15px;
+  background: var(--panel); border: 1px solid var(--line); color: var(--rust-light);
+}
+.steps strong { display: block; }
+.steps span { color: var(--weak); font-size: 15.5px; }
+
+.samples { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.sample { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.sample img { display: block; width: 100%; height: 200px; object-fit: cover; object-position: top; border-bottom: 1px solid var(--line); }
+.sample div { padding: 16px 18px; }
+.sample h3 { margin: 0 0 4px; font-size: 17px; }
+.sample p { margin: 0; color: var(--weak); font-size: 15px; }
+
+pre {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px 18px;
+  overflow-x: auto; font: 14.5px/1.55 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--chrome);
+}
+table { width: 100%; border-collapse: collapse; font-size: 15.5px; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { color: var(--weak); font-weight: 600; }
+footer { padding: 40px 0 60px; color: var(--weak); font-size: 14px; border-top: 1px solid var(--line); }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space-between; }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="#"><img src="img/icon-64.png" alt="">PeroxIDE</a>
+    <nav>
+      <a href="#features">Features</a>
+      <a href="#workflow">How it works</a>
+      <a href="#samples">Samples</a>
+      <a href="#agents">Agents</a>
+      <a href="https://github.com/deveshrai/perox-tools/blob/main/docs/guide.md">Guide</a>
+      <a href="https://github.com/deveshrai/perox-tools">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <div class="hero wrap">
+    <img class="logo" src="img/icon-256.png" alt="The PeroxIDE anvil">
+    <h1><span class="metal">Design it.</span> <span class="metal">Wire it.</span> <span class="rust">Ship it in Rust.</span></h1>
+    <p class="lead">PeroxIDE is a rapid application development IDE for Rust: draw a window, double-click a button to write its code, run, debug and package it. The installer carries the Rust toolchain, so your first app builds without downloading anything.</p>
+    <div class="downloads">
+      <a class="btn primary" id="dl-mac" href="https://github.com/deveshrai/perox-tools/releases"><img src="img/cloud-download.svg" alt="">macOS (Apple silicon)</a>
+      <a class="btn" id="dl-win" href="https://github.com/deveshrai/perox-tools/releases">Windows</a>
+      <a class="btn" id="dl-linux" href="https://github.com/deveshrai/perox-tools/releases">Linux (.deb)</a>
+    </div>
+    <p class="release-note" id="release-note">Preview releases on the way to 1.0. Free and open source.</p>
+    <div class="shot"><img src="img/designer.png" alt="The PeroxIDE form designer: palette, the window drawn by Slint, the object tree and inspector"></div>
+  </div>
+
+  <section id="features">
+    <div class="wrap">
+      <h2>Everything from the first window to the installer</h2>
+      <p class="sub">A real Rust IDE and a form designer in one, for macOS, Linux and Windows. Your app's UI is plain <a href="https://slint.dev">Slint</a>, drawn on the canvas in the style your app will use.</p>
+      <div class="grid">
+        <div class="card"><img class="icon" src="img/pencil-ruler.svg" alt=""><h3>Form designer</h3><p>Drag widgets onto a window, lay them out, set properties and events. Menus, dialogs, reusable parts, inherited forms, data-bound tables.</p></div>
+        <div class="card"><img class="icon" src="img/code.svg" alt=""><h3>A real Rust editor</h3><p>rust-analyzer completion, hover, go to definition, rename and quick fixes; clippy on save and rustfmt.</p></div>
+        <div class="card"><img class="icon" src="img/bug-play.svg" alt=""><h3>Debugger</h3><p>Breakpoints, stepping, variables shown the Rust way, watches and a debug console, through LLDB.</p></div>
+        <div class="card"><img class="icon" src="img/flask-conical.svg" alt=""><h3>Test Explorer</h3><p>Every test in a tree; run one, a module or all of them, or debug a failing one.</p></div>
+        <div class="card"><img class="icon" src="img/git-branch.svg" alt=""><h3>Git built in</h3><p>Changes, staging, commits, branches and history, without leaving the IDE.</p></div>
+        <div class="card"><img class="icon" src="img/layout-dashboard.svg" alt=""><h3>Package App</h3><p>A .app and .dmg, a .deb and AppImage, an .msi and .zip: made from your project, with its icon and name.</p></div>
+        <div class="card"><img class="icon" src="img/terminal.svg" alt=""><h3>Console programs too</h3><p>Command-line tools run in the integrated terminal, where you type to them, and package as programs.</p></div>
+        <div class="card"><img class="icon" src="img/zap.svg" alt=""><h3>Light and quick</h3><p>About 100 ms to the first frame, nothing redrawn while idle, and rust-analyzer only running while you write Rust.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="workflow">
+    <div class="wrap split">
+      <div>
+        <h2>From nothing to an installer</h2>
+        <p class="sub">The way RAD tools always worked, in Rust.</p>
+        <ol class="steps">
+          <li><strong>File › New App</strong><span>Six window templates (a document editor, list and details, a dashboard, a drawing canvas, slow work with progress) or a console program.</span></li>
+          <li><strong>Design the window</strong><span>Drop widgets, set properties; the canvas shows it as it will look.</span></li>
+          <li><strong>Double-click a button</strong><span>Its handler is wired and the Rust method written; type what it does.</span></li>
+          <li><strong>Run, debug, test</strong><span>⌘R, F5, ⌘⇧T. Errors land in Problems, a click away.</span></li>
+          <li><strong>Package App</strong><span>An installer for your OS, signed if you have a certificate.</span></li>
+        </ol>
+      </div>
+      <div class="shot"><img src="img/templates.png" alt="The six GUI app templates"></div>
+    </div>
+  </section>
+
+  <section id="samples">
+    <div class="wrap">
+      <h2>Built with PeroxIDE</h2>
+      <p class="sub">Each sample was built inside the IDE, by an AI agent driving it over MCP; each has a record of how, and of what the IDE gained on the way.</p>
+      <div class="samples">
+        <a class="sample" href="https://github.com/deveshrai/perox-tools/tree/main/examples/pop-stencil"><img src="img/pop-stencil.png" alt="Pop Stencil turning a photo into pop art"><div><h3>Pop Stencil</h3><p>A photo to pop art and spray stencils, with a small model that finds the subject, run in pure Rust.</p></div></a>
+        <a class="sample" href="https://github.com/deveshrai/perox-tools/tree/main/examples/pop-stencil"><img src="img/pop-stencil-stencils.png" alt="Four stencil sheets of a ballerina"><div><h3>Stencils to cut and spray</h3><p>One SVG per layer, in spraying order, with registration marks.</p></div></a>
+        <a class="sample" href="https://github.com/deveshrai/perox-tools/tree/main/examples"><img src="img/debugger.png" alt="The debugger paused on a breakpoint"><div><h3>And more</h3><p>A graphing calculator with 3D plots, a coffee machine, a JavaScript editor with a console, stock dashboards.</p></div></a>
+      </div>
+    </div>
+  </section>
+
+  <section id="agents">
+    <div class="wrap split">
+      <div>
+        <h2>An IDE your AI agent can use</h2>
+        <p class="sub">PeroxIDE has a built-in MCP server. Claude Code, or any MCP client, can use the IDE as you do: the designer, the editor, builds, runs, the debugger, tests and git. Every edit it makes goes on the undo stack, and a designer edit that would break your form is refused.</p>
+        <pre>claude mcp add --transport http peroxide \
+  http://127.0.0.1:27890/mcp \
+  --header "Authorization: Bearer &lt;token&gt;"</pre>
+        <p>Tools › MCP Server shows the address and token, and copies the command. <a href="https://github.com/deveshrai/perox-tools/blob/main/docs/mcp.md">Connecting an agent</a></p>
+      </div>
+      <div class="card">
+        <h3>What installs with it</h3>
+        <table>
+          <tr><th>Included</th><td>Rust 1.100 (compiler, cargo, std, rustfmt, clippy, rust-analyzer), the runtime SDK, and the crates new apps build with</td></tr>
+          <tr><th>Set Up installs</th><td>What the OS must supply: Apple's command line tools, Microsoft's C++ build tools, or on Linux a C compiler and Slint's libraries. One button.</td></tr>
+          <tr><th>Licence</th><td>The IDE is GPL-3.0-or-later. Its runtime in your apps is MIT or Apache-2.0; your apps also follow one of Slint's licences.</td></tr>
+        </table>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>PeroxIDE. Free and open source.</span>
+    <span><a href="https://github.com/deveshrai/perox-tools">GitHub</a> · <a href="https://github.com/deveshrai/perox-tools/blob/main/docs/guide.md">User guide</a> · <a href="https://github.com/deveshrai/perox-tools/releases">Releases</a></span>
+  </div>
+</footer>
+
+<script>
+// The newest release, previews included (GitHub's "latest" skips pre-releases): point
+// each download at its file. Without network or the API, the buttons go to Releases.
+(async () => {
+  try {
+    const r = await fetch("https://api.github.com/repos/deveshrai/perox-tools/releases?per_page=5");
+    if (!r.ok) return;
+    const releases = (await r.json()).filter(x => !x.draft && x.assets.length);
+    const rel = releases[0];
+    if (!rel) return;
+    const find = re => rel.assets.find(a => re.test(a.name));
+    const set = (id, asset) => { if (asset) document.getElementById(id).href = asset.browser_download_url; };
+    set("dl-mac", find(/macos.*\.dmg$/));
+    set("dl-win", find(/windows.*\.msi$/) || find(/windows.*\.zip$/));
+    set("dl-linux", find(/\.deb$/));
+    document.getElementById("release-note").textContent =
+      `${rel.name || rel.tag_name}${rel.prerelease ? ", a preview on the way to 1.0" : ""}. Free and open source.`;
+  } catch (_) { /* the links still go to Releases */ }
+})();
+</script>
+</body>
+</html>

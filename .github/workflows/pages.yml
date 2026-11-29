@@ -1,0 +1,43 @@
+name: Website
+
+# The site (site/) with the pictures it uses from the repository, on GitHub Pages.
+
+on:
+  push:
+    branches: [main]
+    paths: ["site/**", "docs/screenshots/**", "examples/pop-stencil/docs/**", "assets/brand/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the site together
+        run: |
+          mkdir -p _site/img
+          cp site/index.html _site/
+          cp assets/brand/icon-64.png assets/brand/icon-256.png _site/img/
+          cp docs/screenshots/designer.png docs/screenshots/debugger.png docs/screenshots/templates.png _site/img/
+          cp examples/pop-stencil/docs/app-father.png _site/img/pop-stencil.png
+          cp examples/pop-stencil/docs/app-ballerina-stencils.png _site/img/pop-stencil-stencils.png
+          for i in pencil-ruler code bug-play flask-conical git-branch layout-dashboard terminal zap cloud-download; do
+            cp "crates/perox-icons/icons/dark/$i.svg" _site/img/
+          done
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deploy
+        uses: actions/deploy-pages@v4
