@@ -433,7 +433,15 @@ pub fn run_built(s: &mut AppState, ok: bool) {
         s.status = format!("The build made no program named {bin}.");
         return;
     };
-    let line = shell_line(&exe, &args);
+    // From the folder the shell is in, a short path: ./target/debug/hello.
+    let shown = s
+        .terminal_cwd
+        .as_ref()
+        .filter(|_| s.terminal.as_ref().is_some_and(|t| !t.exited))
+        .and_then(|cwd| exe.strip_prefix(cwd).ok())
+        .map(|rel| Path::new(".").join(rel))
+        .unwrap_or_else(|| exe.clone());
+    let line = shell_line(&shown, &args);
     let was_open = s.terminal.as_ref().is_some_and(|t| !t.exited);
     match terminal(s) {
         Ok(t) => {
@@ -2183,7 +2191,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                         "severity": format!("{:?}", p.severity).to_lowercase(), "message": p.message, "source": p.source
                     }));
                 }
-                for d in &s.build.diagnostics {
+                for d in s.build.diagnostics.iter().filter(|d| !s.lsp.already_reports(d)) {
                     out.push(json!({
                         "path": d.file.as_ref().map(|f| rel(s, f)), "line": d.line, "column": d.column,
                         "severity": format!("{:?}", d.level).to_lowercase(), "message": d.message, "source": "cargo"
@@ -2222,6 +2230,110 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let command = inv.str_arg("command")?.replace('\n', " ");
                 type_in_terminal(s, &command)?;
                 Ok(json!({ "sent": command }))
+            },
+        ),
+        (
+            CommandSpec::new("view.show", "Show Panel", Access::Read)
+                .description("Brings a panel to the front: problems, output, activity, terminal, tests, debug, source_control.")
+                .params(json!({ "type": "object", "required": ["panel"], "properties": { "panel": { "type": "string", "enum": ["problems", "output", "activity", "terminal", "tests", "debug", "source_control"] } } })),
+            |s, inv| {
+                use crate::layout::Pane;
+                let pane = match inv.str_arg("panel")? {
+                    "problems" => Pane::Problems,
+                    "output" => Pane::Output,
+                    "activity" => Pane::Activity,
+                    "terminal" => {
+                        terminal(s)?;
+                        Pane::Terminal
+                    }
+                    "tests" => Pane::Tests,
+                    "debug" => Pane::Debug,
+                    "source_control" => Pane::SourceControl,
+                    p => return Err(err(format!("No panel `{p}`."))),
+                };
+                s.layout_requests.push(LayoutRequest::ShowPane(pane));
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("view.zoom", "Zoom", Access::Read)
+                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.")
+                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "type": "number" } } })),
+            |s, inv| {
+                let f = inv.args["factor"].as_f64().ok_or_else(|| err("`factor` (number) is required"))?.clamp(0.5, 3.0);
+                s.ctx.set_zoom_factor(f as f32);
+                Ok(json!({ "zoom": f }))
+            },
+        ),
+        (
+            CommandSpec::new("record.start", "Start Recording", Access::Execute)
+                .description("Records the IDE for tutorials: every frame it draws, as PNGs in `dir` (absolute; made if needed), `fps` a second (default 30), with frames.txt giving each frame's time in seconds. `width`/`height` (points) resize the window first. Works with the screen locked. Stop with record.stop.")
+                .params(json!({ "type": "object", "required": ["dir"], "properties": {
+                    "dir": { "type": "string" }, "fps": { "type": "number" },
+                    "width": { "type": "number" }, "height": { "type": "number" }
+                } })),
+            |s, inv| {
+                let dir = PathBuf::from(inv.str_arg("dir")?);
+                if !dir.is_absolute() {
+                    return Err(err("Give an absolute folder for the frames."));
+                }
+                if let (Some(w), Some(h)) = (inv.args["width"].as_f64(), inv.args["height"].as_f64()) {
+                    // In the window's own points: unscaled by the zoom.
+                    let z = s.ctx.zoom_factor();
+                    s.ctx.send_viewport_cmd(eframe::egui::ViewportCommand::InnerSize(eframe::egui::vec2(w as f32 / z, h as f32 / z)));
+                }
+                let fps = inv.args["fps"].as_f64().unwrap_or(30.0);
+                s.recorder.start(dir.clone(), fps).map_err(err)?;
+                s.ctx.request_repaint();
+                Ok(json!({ "recording": dir, "fps": fps }))
+            },
+        ),
+        (
+            CommandSpec::new("record.stop", "Stop Recording", Access::Execute)
+                .description("Stops recording; returns how many frames and seconds. The last frames finish writing a moment after."),
+            |s, _| {
+                let (frames, secs, dir) = s.recorder.stop().ok_or_else(|| err("Not recording."))?;
+                Ok(json!({ "frames": frames, "seconds": secs, "dir": dir }))
+            },
+        ),
+        (
+            CommandSpec::new("record.status", "Recording Status", Access::Read)
+                .description("Whether it's recording, the seconds since it started (to line narration up with what's shown), and frames written."),
+            |s, _| Ok(json!({ "recording": s.recorder.is_recording(), "elapsed": s.recorder.elapsed(), "written": s.recorder.written() })),
+        ),
+        (
+            CommandSpec::new("demo.keys", "Show Keys", Access::Read)
+                .description("Shows a shortcut on screen, bottom right (\"⌘R\"), for `seconds` (default 1.5): what a viewer would press.")
+                .params(json!({ "type": "object", "required": ["keys"], "properties": { "keys": { "type": "string" }, "seconds": { "type": "number" } } })),
+            |s, inv| {
+                s.recorder.show_keys(inv.str_arg("keys")?, inv.args["seconds"].as_f64().unwrap_or(1.5));
+                s.ctx.request_repaint();
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("demo.caption", "Show Caption", Access::Read)
+                .description("Shows a caption along the bottom for `seconds` (default 4); empty text hides it.")
+                .params(json!({ "type": "object", "required": ["text"], "properties": { "text": { "type": "string" }, "seconds": { "type": "number" } } })),
+            |s, inv| {
+                s.recorder.show_caption(inv.str_arg("text")?, inv.args["seconds"].as_f64().unwrap_or(4.0));
+                s.ctx.request_repaint();
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("demo.new_app", "Show New App", Access::Read)
+                .description("Shows File › New App's picker with `template` (an id from project.templates) picked, as a person would see it; `close: true` closes it. Making the app is project.new.")
+                .params(json!({ "type": "object", "properties": { "template": { "type": "string" }, "close": { "type": "boolean" } } })),
+            |s, inv| {
+                s.show_new_app = Some(if inv.args["close"].as_bool() == Some(true) {
+                    usize::MAX
+                } else {
+                    let id = inv.args["template"].as_str().unwrap_or("starter");
+                    crate::templates::TEMPLATES.iter().position(|t| t.id == id).ok_or_else(|| err(format!("No template `{id}`.")))?
+                });
+                s.ctx.request_repaint();
+                Ok(Value::Null)
             },
         ),
         (
@@ -2676,6 +2788,7 @@ fn terminal(s: &mut AppState) -> Result<&mut perox_terminal::Terminal, CommandEr
             .unwrap_or_else(|| PathBuf::from("."));
         let t = perox_terminal::Terminal::spawn(&cwd, &perox_build::tools::env(), s.ctx.clone())
             .map_err(|e| err(format!("Couldn't start a shell: {e}")))?;
+        s.terminal_cwd = Some(cwd.clone());
         s.terminal = Some(t);
     }
     Ok(s.terminal.as_mut().expect("just set"))

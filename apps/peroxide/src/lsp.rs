@@ -621,6 +621,21 @@ impl Lsp {
         effects
     }
 
+    /// Whether rust-analyzer already reports this compiler diagnostic (same file,
+    /// place and message): rust-analyzer passes on cargo's own check, so a build's
+    /// errors would otherwise be listed twice.
+    pub fn already_reports(&self, d: &perox_build::Diagnostic) -> bool {
+        let Some(file) = &d.file else { return false };
+        let first = |m: &str| m.lines().next().unwrap_or("").trim().to_owned();
+        self.diagnostics.get(file).is_some_and(|ps| {
+            ps.iter().any(|p| {
+                p.line + 1 == d.line
+                    && p.col + 1 == d.column
+                    && first(&p.message) == first(&d.message)
+            })
+        })
+    }
+
     /// The IDE is in use (its window has focus, or an agent called).
     pub fn touch(&mut self) {
         self.last_use = Instant::now();

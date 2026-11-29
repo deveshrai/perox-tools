@@ -788,6 +788,10 @@ impl PeroxApp {
         if std::mem::take(&mut self.state.new_dialog_requested) {
             self.new_app = Some(0);
         }
+        // demo.new_app: the picker, open on a template (None closes it).
+        if let Some(pick) = self.state.show_new_app.take() {
+            self.new_app = (pick != usize::MAX).then_some(pick);
+        }
         self.new_app_picker(&ctx);
         crate::setup_ui::show(&ctx, &mut self.state);
         if let Some(forms) = self.state.inherit_picker.clone() {
@@ -976,5 +980,6 @@ impl eframe::App for PeroxApp {
         self.state.perf.record(start, start.elapsed());
         self.state.perf.tick(ui.ctx());
         self.state.perf.show(ui.ctx());
+        self.state.recorder.frame(ui.ctx());
     }
 }

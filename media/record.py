@@ -1,0 +1,197 @@
+"""Records an episode: speaks each narration segment (Kokoro, a British voice), drives
+PeroxIDE over MCP while it's said (typing at a person's pace, running, showing the keys
+pressed), and records the IDE's own frames. Writes OUT/frames/ (PNGs and their times),
+OUT/audio/ (one WAV per segment) and OUT/timeline.json, which make_video.py turns into
+the finished video.
+
+    python record.py episodes/ep01_first_program.py OUT [--voice bm_george] [--only-audio]
+
+Needs: a release build of PeroxIDE (cargo build --release -p peroxide), and the Kokoro
+model in media/models (see README.md).
+"""
+import argparse, hashlib, importlib.util, json, os, shutil, subprocess, sys, time
+import urllib.request
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(HERE)
+PORT = 27895
+
+
+# ── speech ────────────────────────────────────────────────────────────────────────
+
+def speak(segments, out, voice, speed, models):
+    import soundfile as sf
+    from kokoro_onnx import Kokoro
+    os.makedirs(f"{out}/audio", exist_ok=True)
+    k = None
+    durations = []
+    for i, seg in enumerate(segments):
+        text = seg["say"]
+        key = hashlib.sha1(f"{voice}|{speed}|{text}".encode()).hexdigest()[:12]
+        path = f"{out}/audio/seg-{i:02d}-{key}.wav"
+        if not os.path.exists(path):
+            k = k or Kokoro(f"{models}/kokoro-v1.0.onnx", f"{models}/voices-v1.0.bin")
+            samples, sr = k.create(text, voice=voice, speed=speed, lang="en-gb")
+            sf.write(path, samples, sr)
+        info = sf.info(path)
+        durations.append((path, info.frames / info.samplerate))
+    return durations
+
+
+# ── the IDE ───────────────────────────────────────────────────────────────────────
+
+class Ide:
+    def __init__(self, cfg):
+        self.cfg, self.sid, self.n = cfg, None, 0
+
+    def post(self, body, timeout=300):
+        token = json.load(open(f"{self.cfg}/settings.json"))["mcp"]["token"]
+        req = urllib.request.Request(f"http://127.0.0.1:{PORT}/mcp", json.dumps(body).encode(), method="POST")
+        req.add_header("Authorization", "Bearer " + token)
+        req.add_header("Content-Type", "application/json")
+        req.add_header("Accept", "application/json, text/event-stream")
+        if self.sid:
+            req.add_header("Mcp-Session-Id", self.sid)
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            self.sid = r.headers.get("Mcp-Session-Id") or self.sid
+            data = r.read().decode()
+            return json.loads(data) if data.strip() else None
+
+    def connect(self):
+        for _ in range(120):
+            try:
+                self.post({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                    "protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "record", "version": "1"}}})
+                return self
+            except Exception:
+                time.sleep(0.5)
+        raise RuntimeError("PeroxIDE didn't answer")
+
+    def x(self, command, args=None):
+        self.n += 1
+        r = self.post({"jsonrpc": "2.0", "id": self.n, "method": "tools/call",
+                       "params": {"name": "execute", "arguments": {"command": command, "args": args or {}}}})
+        res = r["result"]
+        text = res["content"][0]["text"]
+        if res.get("isError"):
+            raise RuntimeError(f"{command}: {text}")
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text
+
+
+def start_ide(out):
+    cfg = f"{out}/ide-config"
+    shutil.rmtree(cfg, ignore_errors=True)
+    os.makedirs(cfg)
+    token = hashlib.sha256(os.urandom(32)).hexdigest()
+    json.dump({"mcp": {"start_on_launch": True, "connect_from": "this_computer", "port": PORT,
+                       "token": token, "max_access": "execute"}, "skip_intro": True}, open(f"{cfg}/settings.json", "w"))
+    env = dict(os.environ, PEROXIDE_NO_INTRO="1", PEROXIDE_CONFIG_DIR=cfg)
+    proc = subprocess.Popen([f"{REPO}/target/release/peroxide"], env=env,
+                            stdout=open(f"{out}/ide.log", "w"), stderr=subprocess.STDOUT)
+    return proc, Ide(cfg).connect()
+
+
+# ── actions ───────────────────────────────────────────────────────────────────────
+
+def run_actions(ide, actions, seg_start, elapsed, work):
+    def until(t):
+        while elapsed() - seg_start < t:
+            time.sleep(0.02)
+
+    for a in actions:
+        kind, *rest = a
+        if kind == "cmd":
+            cmd, args = rest[0], (rest[1] if len(rest) > 1 else {})
+            args = json.loads(json.dumps(args).replace("{WORK}", work))
+            ide.x(cmd, args)
+        elif kind == "type":
+            text, cps = rest[0], (rest[1] if len(rest) > 1 else 13)
+            for ch in text:
+                ide.x("editor.type", {"text": ch})
+                # A person pauses a little after a line, and types spaces quickly.
+                time.sleep(0.35 if ch == "\n" else (0.04 if ch == " " else 1 / cps))
+        elif kind == "keys":
+            ide.x("demo.keys", {"keys": rest[0], "seconds": rest[1] if len(rest) > 1 else 1.6})
+        elif kind == "caption":
+            ide.x("demo.caption", {"text": rest[0], "seconds": rest[1] if len(rest) > 1 else 4})
+        elif kind == "wait":
+            time.sleep(rest[0])
+        elif kind == "at":
+            until(rest[0])
+        elif kind == "wait_build":
+            for _ in range(1200):
+                if not ide.x("build.status").get("running"):
+                    break
+                time.sleep(0.25)
+            time.sleep(rest[0] if rest else 0.8)
+        elif kind == "clear":
+            path = rest[0]
+            n = ide.x("file.read", {"path": path})["total_lines"]
+            ide.x("editor.replace", {"path": path, "start_line": 1, "start_column": 1,
+                                      "end_line": n + 1, "end_column": 1, "text": ""})
+        elif kind == "goto":
+            ide.x("editor.goto_line", {"line": rest[0], "column": rest[1] if len(rest) > 1 else 1})
+        else:
+            raise ValueError(f"unknown action {kind}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("episode")
+    ap.add_argument("out")
+    ap.add_argument("--voice", default="bm_george")
+    ap.add_argument("--speed", type=float, default=0.94)
+    ap.add_argument("--models", default=f"{HERE}/models")
+    ap.add_argument("--only-audio", action="store_true")
+    a = ap.parse_args()
+    spec = importlib.util.spec_from_file_location("episode", a.episode)
+    ep = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(ep)
+    out = os.path.abspath(a.out)
+    os.makedirs(out, exist_ok=True)
+
+    audio = speak(ep.SEGMENTS, out, a.voice, a.speed, a.models)
+    total = sum(d for _, d in audio)
+    print(f"narration: {len(audio)} segments, {total / 60:.1f} min", flush=True)
+    if a.only_audio:
+        return
+
+    work = f"{out}/work"
+    shutil.rmtree(work, ignore_errors=True)
+    os.makedirs(work)
+    proc, ide = start_ide(out)
+    timeline = []
+    try:
+        for c, args in getattr(ep, "SETUP", []):
+            ide.x(c, json.loads(json.dumps(args).replace("{WORK}", work)))
+        time.sleep(2.0)
+        shutil.rmtree(f"{out}/frames", ignore_errors=True)
+        ide.x("record.start", {"dir": f"{out}/frames", "fps": 30, "width": 1280, "height": 720})
+        elapsed = lambda: ide.x("record.status")["elapsed"]
+        time.sleep(1.0)
+        for i, seg in enumerate(ep.SEGMENTS):
+            start = elapsed()
+            path, dur = audio[i]
+            print(f"  {i:02d} at {start:6.1f}s ({dur:4.1f}s): {seg['say'][:60]}…", flush=True)
+            run_actions(ide, seg.get("do", []), start, elapsed, work)
+            # The narration finishes, then a breath before the next.
+            while elapsed() - start < dur + seg.get("pause", 0.7):
+                time.sleep(0.02)
+            timeline.append({"start": start, "audio": path, "duration": dur, "say": seg["say"]})
+        time.sleep(1.0)
+        end = elapsed()
+        ide.x("record.stop")
+        time.sleep(3.0)
+    finally:
+        proc.terminate()
+        proc.wait()
+    json.dump({"title": ep.TITLE, "part": ep.PART, "next": getattr(ep, "NEXT", ""), "end": end,
+               "segments": timeline}, open(f"{out}/timeline.json", "w"), indent=1)
+    print(f"recorded {end:.0f} s into {out}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

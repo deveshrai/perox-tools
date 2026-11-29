@@ -62,6 +62,12 @@ pub struct AppState {
     pub new_dialog_requested: bool,
     /// Tools › Set Up: what building needs, and whether it's there.
     pub setup: crate::setup_ui::Setup,
+    /// record.start / demo.*: recording the IDE for tutorials.
+    pub recorder: crate::recorder::Recorder,
+    /// demo.new_app: show the New App picker with this template picked.
+    pub show_new_app: Option<usize>,
+    /// The folder the terminal's shell started in.
+    pub terminal_cwd: Option<std::path::PathBuf>,
     /// File > New Window… / New Dialog…: ask where to save it.
     pub new_form_requested: Option<crate::templates::FormKind>,
     /// New Inherited Form…: the forms to pick a base from, while the picker is open.
@@ -93,6 +99,9 @@ impl AppState {
             open_dialog_requested: false,
             new_dialog_requested: false,
             setup: Default::default(),
+            recorder: Default::default(),
+            show_new_app: None,
+            terminal_cwd: None,
             new_form_requested: None,
             inherit_picker: None,
             ctx,

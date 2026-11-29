@@ -157,7 +157,12 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                 .into(),
             Pane::Problems => {
                 let n: usize = self.lsp.diagnostics.values().map(Vec::len).sum::<usize>()
-                    + self.build.diagnostics.len();
+                    + self
+                        .build
+                        .diagnostics
+                        .iter()
+                        .filter(|d| !self.lsp.already_reports(d))
+                        .count();
                 if n == 0 {
                     "Problems".into()
                 } else {
@@ -491,7 +496,12 @@ impl PaneUi<'_> {
                 p.path.clone(),
             ));
         }
-        for d in &self.build.diagnostics {
+        for d in self
+            .build
+            .diagnostics
+            .iter()
+            .filter(|d| !self.lsp.already_reports(d))
+        {
             let sev = match d.level {
                 perox_build::Level::Error => Severity::Error,
                 perox_build::Level::Warning => Severity::Warning,

@@ -16,6 +16,7 @@ mod mcp_host;
 mod mcp_page;
 mod palette;
 mod perf;
+mod recorder;
 mod settings;
 mod setup_ui;
 mod templates;
