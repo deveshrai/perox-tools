@@ -188,6 +188,14 @@ impl Job {
 
     /// Stops cargo and whatever it started.
     pub fn stop(&mut self) {
+        // Only while cargo is still running: until it's waited for, its process id (and
+        // so its process group's) can't be given to another program. Once it has exited
+        // (and been waited for), the number may belong to someone else's group, and
+        // signalling it would stop an unrelated program. `cargo run` waits for the
+        // program it starts, so nothing of ours is left by then.
+        if !matches!(self.child.try_wait(), Ok(None)) {
+            return;
+        }
         let pid = self.child.id();
         #[cfg(unix)]
         {
