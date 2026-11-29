@@ -22,7 +22,17 @@ pub struct AppInfo {
     pub binary: PathBuf,
     /// The project folder.
     pub project: PathBuf,
+    /// A console (command-line) program, not a windowed app: Run starts it in the
+    /// terminal, and it's packaged as a program, not an app bundle.
+    /// `[package.metadata.peroxide] kind = "console"` (or `"gui"`) says so; otherwise
+    /// an app without a GUI toolkit among its dependencies is a console program.
+    pub console: bool,
 }
+
+/// Dependencies that make a program windowed.
+const GUI_CRATES: [&str; 9] = [
+    "slint", "perox-ui", "eframe", "egui", "winit", "iced", "gtk", "gtk4", "tauri",
+];
 
 /// `stock-dashboard` → `Stock Dashboard`.
 pub fn words(name: &str) -> String {
@@ -101,7 +111,17 @@ impl AppInfo {
                     .find(|p| p.is_file())
             })
             .filter(|p| p.is_file());
+        let windowed = doc
+            .get("dependencies")
+            .and_then(|d| d.as_table())
+            .is_some_and(|d| GUI_CRATES.iter().any(|k| d.contains_key(*k)));
+        let console = match s(&meta, "kind").as_deref() {
+            Some("console") => true,
+            Some(_) => false,
+            None => !windowed,
+        };
         Ok(Self {
+            console,
             display_name: s(&meta, "display-name").unwrap_or_else(|| words(&name)),
             identifier: s(&meta, "identifier")
                 .unwrap_or_else(|| format!("dev.perox.{}", name.replace('_', "-"))),
@@ -161,6 +181,8 @@ mod tests {
         assert!(i.binary.is_file());
         assert_eq!(i.icon, None);
         assert_eq!(words("my_cool-app"), "My Cool App");
+        // No GUI toolkit among its dependencies: a console program.
+        assert!(i.console);
 
         // A workspace member that inherits its version.
         let ws = dir.join("ws");
@@ -181,5 +203,30 @@ mod tests {
                 .version,
             "4.5.6"
         );
+    }
+
+    #[test]
+    fn console_or_windowed() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-kind-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let kind = |manifest: &str| {
+            std::fs::write(dir.join("Cargo.toml"), manifest).unwrap();
+            AppInfo::load(&dir, &dir.join("target")).unwrap().console
+        };
+        let pkg = "[package]\nname = \"x\"\n";
+        assert!(kind(pkg));
+        assert!(kind(&format!("{pkg}[dependencies]\nserde = \"1\"\n")));
+        assert!(!kind(&format!("{pkg}[dependencies]\nslint = \"1\"\n")));
+        assert!(!kind(&format!(
+            "{pkg}[dependencies]\nperox-ui = {{ path = \"x\" }}\n"
+        )));
+        // Said outright, either way.
+        assert!(!kind(&format!(
+            "{pkg}[package.metadata.peroxide]\nkind = \"gui\"\n"
+        )));
+        assert!(kind(&format!(
+            "{pkg}[dependencies]\nslint = \"1\"\n[package.metadata.peroxide]\nkind = \"console\"\n"
+        )));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

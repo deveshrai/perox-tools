@@ -131,8 +131,21 @@ pub struct Lsp {
     quiescent: bool,
     /// Recent completion round-trip times (ms), for the quality bar.
     pub completion_ms: Vec<f32>,
+    /// The project rust-analyzer is for. It runs only while a Rust file is open: it
+    /// starts when one opens, and stops a while after the last one closes.
+    root: Option<PathBuf>,
+    /// When the last Rust file was closed (rust-analyzer stops [`IDLE_STOP`] later).
+    no_rust_since: Option<Instant>,
+    /// When the IDE was last in use: its window focused, or an agent calling.
+    last_use: Instant,
     ctx: egui::Context,
 }
+
+/// How long rust-analyzer keeps running with no Rust file open.
+const IDLE_STOP: Duration = Duration::from_secs(90);
+/// How long rust-analyzer keeps running while the IDE isn't used (in the background,
+/// no agent calling). It starts again, in a few seconds, when the IDE is used.
+const UNUSED_STOP: Duration = Duration::from_secs(10 * 60);
 
 impl std::fmt::Debug for Lsp {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -245,13 +258,25 @@ impl Lsp {
             progress: BTreeMap::new(),
             quiescent: false,
             completion_ms: Vec::new(),
+            root: None,
+            no_rust_since: None,
+            last_use: Instant::now(),
             ctx,
         }
     }
 
-    /// Starts rust-analyzer for a project, in the background.
+    /// Sets the project and (re)starts rust-analyzer for it as soon as a Rust file is
+    /// open (see [`Lsp::poll`]): a project worked on only in the designer doesn't pay
+    /// for it.
     pub fn start(&mut self, root: &Path) {
         self.stop();
+        self.root = Some(root.to_owned());
+        self.status = "rust-analyzer: starts when a Rust file is opened".into();
+        self.ctx.request_repaint();
+    }
+
+    /// Starts rust-analyzer now, in the background.
+    fn spawn(&mut self, root: &Path) {
         let Some(program) = perox_build::tools::rust_analyzer() else {
             self.state = State::Failed;
             self.status = "rust-analyzer not found".into();
@@ -525,6 +550,7 @@ impl Lsp {
     /// Call every frame: finishes startup, applies answers, sends due semantic requests.
     pub fn poll(&mut self, docs: &mut Docs, recency: &Recency) -> Vec<Effect> {
         let mut effects = Vec::new();
+        self.start_or_stop(docs);
         if let State::Starting(rx) = &self.state
             && let Ok(result) = rx.try_recv()
         {
@@ -593,6 +619,50 @@ impl Lsp {
         }
         self.send_due_semantic(docs);
         effects
+    }
+
+    /// The IDE is in use (its window has focus, or an agent called).
+    pub fn touch(&mut self) {
+        self.last_use = Instant::now();
+    }
+
+    /// Runs rust-analyzer only while a Rust file is open and the IDE is in use: it
+    /// takes hundreds of megabytes (more with big dependencies), and nothing at all
+    /// when stopped.
+    fn start_or_stop(&mut self, docs: &Docs) {
+        let rust_open = docs.list.iter().any(|d| Self::is_rust(&d.path));
+        let running = matches!(self.state, State::Running { .. } | State::Starting(_));
+        let unused = UNUSED_STOP.saturating_sub(self.last_use.elapsed());
+        if running && unused.is_zero() {
+            self.stop();
+            self.status = "rust-analyzer: stopped while PeroxIDE isn't in use".into();
+            return;
+        }
+        if running {
+            // Look again when it would be unused long enough.
+            self.ctx.request_repaint_after(unused);
+        }
+        if rust_open && !unused.is_zero() {
+            self.no_rust_since = None;
+            if matches!(self.state, State::Off)
+                && let Some(root) = self.root.clone()
+            {
+                self.spawn(&root);
+            }
+            return;
+        }
+        if !matches!(self.state, State::Running { .. } | State::Starting(_)) {
+            return;
+        }
+        let since = *self.no_rust_since.get_or_insert_with(Instant::now);
+        let left = IDLE_STOP.saturating_sub(since.elapsed());
+        if left.is_zero() {
+            self.stop();
+            self.no_rust_since = None;
+            self.status = "rust-analyzer: stopped while no Rust file is open".into();
+        } else {
+            self.ctx.request_repaint_after(left);
+        }
     }
 
     fn notification(&mut self, method: &str, params: &Value, docs: &mut Docs) {

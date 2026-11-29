@@ -435,6 +435,7 @@ fn the_preview_follows_the_dark_switch() {
     for style in ["fluent", "cupertino"] {
         let mut h = Harness::new(FORM);
         h.designer.style = Some(style.into());
+        h.designer.preview.keep_pixels = true;
         let lum = |h: &Harness| {
             let p = h.designer.preview.pixel(390, 290).expect("rendered");
             p[0] as u32 + p[1] as u32 + p[2] as u32

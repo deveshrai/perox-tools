@@ -16,6 +16,9 @@ use crate::keymap;
 use crate::layout::{self, Pane, PaneUi};
 use crate::lsp::Effect;
 use crate::mcp_host::{Call, McpController};
+
+/// How long a form's designer may be out of sight before its preview is freed.
+const HIDDEN_FORM_RELEASE: std::time::Duration = std::time::Duration::from_secs(5);
 use crate::mcp_page::{self, McpPage};
 use crate::palette::Palette;
 use crate::settings::Settings;
@@ -523,6 +526,20 @@ impl PeroxApp {
         while let Ok(call) = self.calls.try_recv() {
             let result = self.run(&call.id, call.args, call.origin);
             let _ = call.reply.send(result);
+            self.state.lsp.touch();
+        }
+        // In use: the window has focus (or an agent called, above).
+        if ctx.input(|i| i.viewport().focused != Some(false)) {
+            self.state.lsp.touch();
+        }
+        // Forms whose designer isn't showing let go of their live preview.
+        let pass = ui.ctx().cumulative_pass_nr();
+        for doc in &mut self.state.docs.list {
+            if let Some(d) = &mut doc.designer
+                && let Some(left) = d.release_if_hidden(pass, HIDDEN_FORM_RELEASE)
+            {
+                ui.ctx().request_repaint_after(left);
+            }
         }
         // rust-analyzer answers.
         let effects = self

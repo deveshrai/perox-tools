@@ -95,6 +95,10 @@ pub struct Designer {
     /// The component being designed (default: the file's main one).
     pub component: Option<String>,
     pub preview: preview::Preview,
+    /// The frame (egui pass) the designer was last drawn in, and when it was last seen
+    /// to be showing (see [`Designer::release_if_hidden`]).
+    shown_pass: u64,
+    last_shown: Option<std::time::Instant>,
     /// Widget style for the preview (default: this OS's native style).
     pub style: Option<String>,
     /// Preview in the dark colour scheme (default: like the IDE's theme).
@@ -194,6 +198,34 @@ impl Designer {
         Self::default()
     }
 
+    /// Frees the live preview once the designer hasn't been drawn for `after` (its tab
+    /// is behind another, or the file shows as text): each one holds a running copy of
+    /// the form and its picture, tens of megabytes. Drawing it again rebuilds it. Returns
+    /// how long until it would be freed, if it's still held and not yet due.
+    /// `pass` is the current egui pass: drawn in the one before, it's still showing
+    /// (however long the IDE sat idle in between).
+    pub fn release_if_hidden(
+        &mut self,
+        pass: u64,
+        after: std::time::Duration,
+    ) -> Option<std::time::Duration> {
+        if !self.preview.is_built() {
+            return None;
+        }
+        if self.shown_pass + 1 >= pass {
+            self.last_shown = Some(std::time::Instant::now());
+            return Some(after);
+        }
+        let hidden = self.last_shown.map_or(after, |t| t.elapsed());
+        if hidden >= after {
+            self.preview.release();
+            self.element_rects = None;
+            None
+        } else {
+            Some(after - hidden)
+        }
+    }
+
     /// The document as the designer last saw it.
     pub fn document(&self) -> &Document {
         &self.doc
@@ -289,6 +321,8 @@ impl Designer {
     /// of the `.slint` file at `path` (used to resolve its imports).
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, path: &Path) -> Vec<Action> {
         let _whole = prof::scope("designer (all)");
+        self.last_shown = Some(std::time::Instant::now());
+        self.shown_pass = ui.ctx().cumulative_pass_nr();
         {
             let _s = prof::scope("sync (parse when changed)");
             self.sync(source);

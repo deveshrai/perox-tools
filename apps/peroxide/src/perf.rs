@@ -23,6 +23,8 @@ pub struct Perf {
     causes: VecDeque<(Instant, Vec<String>)>,
     /// Frames still to force (`perf.bench`), to measure what drawing the window costs.
     pub bench_left: u32,
+    /// The overlay's memory line, refreshed every couple of seconds (asking costs a `ps`).
+    memory_line: std::cell::RefCell<Option<(Instant, String)>>,
 }
 
 /// How often background work (rust-analyzer, cargo, tests) may wake the window: often
@@ -63,6 +65,47 @@ pub fn resident_mb() -> Option<f64> {
         .ok()?;
     let kb: f64 = String::from_utf8_lossy(&out.stdout).trim().parse().ok()?;
     Some(kb / 1024.0)
+}
+
+/// Memory of the processes the IDE started and still runs (rust-analyzer and its
+/// macro servers, cargo, the app being run), in megabytes, by program name. They count
+/// toward what the IDE costs: rust-analyzer usually far more than the window.
+pub fn helpers_mb() -> Vec<(String, f64)> {
+    let Ok(out) = std::process::Command::new("ps")
+        .args(["-axo", "pid=,ppid=,rss=,comm="])
+        .output()
+    else {
+        return Vec::new();
+    };
+    let rows: Vec<(u32, u32, f64, String)> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .filter_map(|l| {
+            let mut f = l.split_whitespace();
+            let pid = f.next()?.parse().ok()?;
+            let ppid = f.next()?.parse().ok()?;
+            let kb: f64 = f.next()?.parse().ok()?;
+            let comm = f.collect::<Vec<_>>().join(" ");
+            let name = comm.rsplit('/').next().unwrap_or(&comm).to_owned();
+            Some((pid, ppid, kb / 1024.0, name))
+        })
+        .collect();
+    // Descendants of this process, any depth.
+    let mut ours = vec![std::process::id()];
+    let mut i = 0;
+    while i < ours.len() {
+        let parent = ours[i];
+        ours.extend(rows.iter().filter(|r| r.1 == parent).map(|r| r.0));
+        i += 1;
+    }
+    let mut by_name: std::collections::BTreeMap<String, f64> = Default::default();
+    for (pid, _, mb, name) in &rows {
+        if *pid != std::process::id() && ours.contains(pid) {
+            *by_name.entry(name.clone()).or_default() += mb;
+        }
+    }
+    let mut v: Vec<(String, f64)> = by_name.into_iter().filter(|(_, mb)| *mb >= 1.0).collect();
+    v.sort_by(|a, b| b.1.total_cmp(&a.1));
+    v
 }
 
 impl Perf {
@@ -154,6 +197,7 @@ impl Perf {
             "frame_ms": { "mean": r(mean), "p50": r(pct(0.5)), "p95": r(pct(0.95)), "max": r(pct(1.0)) },
             "slowest_since_reset_ms": self.worst.map(|(d, _)| r(d.as_secs_f64() * 1000.0)),
             "memory_mb": resident_mb().map(r),
+            "helpers_mb": helpers_mb().into_iter().map(|(n, mb)| (n, json!(r(mb)))).collect::<serde_json::Map<_, _>>(),
         })
     }
 
@@ -181,9 +225,22 @@ impl Perf {
             .anchor(egui::Align2::RIGHT_TOP, egui::vec2(-8.0, 40.0))
             .interactable(false)
             .show(ctx, |ui| {
+                let mut line = self.memory_line.borrow_mut();
+                if line
+                    .as_ref()
+                    .is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(2))
+                {
+                    let ide = resident_mb().unwrap_or(0.0);
+                    let helpers: f64 = helpers_mb().iter().map(|(_, mb)| mb).sum();
+                    *line = Some((
+                        Instant::now(),
+                        format!("{ide:>5.0} MB IDE\n{helpers:>5.0} MB helpers"),
+                    ));
+                }
+                let memory = line.as_ref().map_or("", |(_, l)| l.as_str());
                 egui::Frame::popup(ui.style()).show(ui, |ui| {
                     ui.monospace(format!(
-                        "{:>5.1} ms frame\n{:>5.1} ms max (1 s)\n{:>5} fps",
+                        "{:>5.1} ms frame\n{:>5.1} ms max (1 s)\n{:>5} fps\n{memory}",
                         last,
                         max,
                         ms.len()

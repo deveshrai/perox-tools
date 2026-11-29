@@ -23,6 +23,24 @@ thread_local! {
     static INSTALLED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
+/// A component whose window was shown, hidden again when it's dropped. A shown Slint
+/// window keeps its component alive until it's hidden: without this, every rebuild kept
+/// the old form (about 14 MB for a small one) for good.
+struct Shown(ComponentInstance);
+
+impl Drop for Shown {
+    fn drop(&mut self) {
+        let _ = self.0.hide();
+    }
+}
+
+impl std::ops::Deref for Shown {
+    type Target = ComponentInstance;
+    fn deref(&self) -> &ComponentInstance {
+        &self.0
+    }
+}
+
 struct DesignPlatform;
 
 impl Platform for DesignPlatform {
@@ -63,13 +81,15 @@ pub const STYLES: &[&str] = &["fluent", "cupertino", "material", "cosmic"];
 pub struct Preview {
     /// What the current instance was built from.
     built: Option<(u64, String)>,
-    instance: Option<ComponentInstance>,
+    instance: Option<Shown>,
     window: Option<Rc<MinimalSoftwareWindow>>,
     /// Errors from the last compile (the previous picture stays up).
     pub diagnostics: Vec<String>,
     texture: Option<TextureHandle>,
-    /// The last rendered pixels (RGBA, premultiplied) and their width.
+    /// The last rendered pixels (RGBA, premultiplied) and their width, kept only when
+    /// [`Preview::keep_pixels`] (tests read them; a big form at 2x is tens of megabytes).
     pixels: Vec<[u8; 4]>,
+    pub keep_pixels: bool,
     width: usize,
     /// Size and scale of the last render.
     rendered: Option<(Vec2, f32)>,
@@ -190,7 +210,8 @@ impl Preview {
         // After the component exists (Slint's rule); "" is the text as written.
         let lang = self.language.as_ref().map_or("", |(_, _, l)| l.as_str());
         let _ = slint::select_bundled_translation(lang);
-        self.instance = Some(instance);
+        self.drop_instance();
+        self.instance = Some(Shown(instance));
         self.window = window;
         self.rendered = None;
         self.path = path.to_owned();
@@ -256,14 +277,25 @@ impl Preview {
         }
         if drew || self.texture.is_none() {
             if pixels.len() == w * h {
-                let mut bytes = Vec::with_capacity(w * h * 4);
-                self.pixels.clear();
-                for p in &pixels {
-                    bytes.extend_from_slice(&[p.red, p.green, p.blue, p.alpha]);
-                    self.pixels.push([p.red, p.green, p.blue, p.alpha]);
+                if self.keep_pixels {
+                    self.pixels = pixels
+                        .iter()
+                        .map(|p| [p.red, p.green, p.blue, p.alpha])
+                        .collect();
                 }
+                // Slint's premultiplied RGBA is egui's Color32: one copy, not three.
+                let image = ColorImage {
+                    size: [w, h],
+                    pixels: pixels
+                        .iter()
+                        .map(|p| {
+                            egui::Color32::from_rgba_premultiplied(p.red, p.green, p.blue, p.alpha)
+                        })
+                        .collect(),
+                    source_size: vec2(w as f32, h as f32),
+                };
+                drop(pixels);
                 self.width = w;
-                let image = ColorImage::from_rgba_premultiplied([w, h], &bytes);
                 match &mut self.texture {
                     Some(t) => t.set(image, TextureOptions::LINEAR),
                     None => {
@@ -310,7 +342,28 @@ impl Preview {
         Some((w, h, out))
     }
 
-    /// A pixel of the last render (for tests).
+    /// Lets go of the live component and its picture (a form whose tab isn't showing):
+    /// the next [`Preview::update`] builds it again.
+    pub fn release(&mut self) {
+        self.built = None;
+        self.drop_instance();
+        self.window = None;
+        self.texture = None;
+        self.pixels = Vec::new();
+        self.rendered = None;
+        self.generation += 1;
+    }
+
+    fn drop_instance(&mut self) {
+        self.instance = None;
+    }
+
+    /// Whether there's a live component (see [`Preview::release`]).
+    pub fn is_built(&self) -> bool {
+        self.built.is_some()
+    }
+
+    /// A pixel of the last render (for tests; needs [`Preview::keep_pixels`]).
     pub fn pixel(&self, x: usize, y: usize) -> Option<[u8; 4]> {
         self.pixels.get(y * self.width + x).copied()
     }
@@ -408,4 +461,34 @@ pub fn render_component_in(
         .unwrap_or(vec2(400.0, 300.0));
     p.render(size, scale)
         .ok_or_else(|| "the component didn't render".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn form(text: &str) -> String {
+        format!(
+            "import {{ Button }} from \"std-widgets.slint\";\nexport component Form inherits Window {{\n    b := Button {{ text: \"{text}\"; }}\n}}\n"
+        )
+    }
+
+    /// A rebuild (every designer edit) and a release let the old form go: a shown
+    /// window keeps its component alive until it's hidden.
+    #[test]
+    fn rebuilds_free_the_old_form() {
+        let path = Path::new("/tmp/perox-preview-test/form.slint");
+        let mut p = Preview::default();
+        p.update(&form("one"), path, "Form", "fluent", false);
+        assert!(p.is_ready(), "{:?}", p.diagnostics);
+        let old = p.instance.as_ref().expect("built").as_weak();
+        p.update(&form("two"), path, "Form", "fluent", false);
+        assert!(old.upgrade().is_none(), "the first build is still alive");
+        let second = p.instance.as_ref().expect("built").as_weak();
+        p.release();
+        assert!(second.upgrade().is_none(), "released, but still alive");
+        assert!(!p.is_built());
+        p.update(&form("two"), path, "Form", "fluent", false);
+        assert!(p.is_ready(), "builds again after a release");
+    }
 }

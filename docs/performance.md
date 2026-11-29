@@ -32,14 +32,37 @@ release build on an Apple-silicon Mac, with the PeroxIDE repository open.
 | A frame in the code editor (2,700-line file) | 1 ms | 1 ms |
 | A frame while typing | | 0.2 ms |
 
+## Memory (2026-11-29)
+
+Measured with `footprint` (macOS's own measure of what a process costs), release build.
+
+| What | Before | After |
+|---|---|---|
+| **Designer edits leaked the form.** The preview shows each build in a Slint window, and a shown window keeps its component alive until it's hidden; nothing hid it, so every edit kept the old form for good. | 14 MB more per edit, even for a one-button form (650 MB after 40 edits) | none (a test checks the old build is gone) |
+| **Every open form kept a live preview**: the running form, its picture at screen resolution, and a copy of the picture's pixels kept only for tests. | the six sample forms open: 459 MB | 280 MB: only forms on screen hold one; a hidden one is freed after 5 s and rebuilt (about 50 ms) when shown |
+| **rust-analyzer ran whenever a project was open**, designer or not. It costs 140–390 MB on a std-only project, and about 2 GB on one using big libraries (Pop Stencil: tract, Slint, image). | always | only while a Rust file is open and the IDE is in use: stopped 90 s after the last Rust file closes, or after 10 minutes in the background with no agent calling; started again (a few seconds) when needed |
+
+What rust-analyzer needs while you work in Rust is set by the libraries the project
+uses, and can't be cut much from outside it. Turning off its up-front indexing
+(`cachePriming`) was measured: the memory came back as soon as a Rust file was open,
+and the first completion took 9 s instead of 0.3 s, so it stays on.
+
+`perf.stats` reports `memory_mb` (the IDE), `helpers_mb` (rust-analyzer and the other
+programs it started, by name), and `forms_open` / `form_previews_live`; the Performance
+Overlay shows the IDE's and the helpers' memory. `PEROXIDE_RA_OPTIONS` (JSON) is merged
+over the rust-analyzer options, for measuring others.
+
 ## Still to do
+
+- **GPU textures after closing a form** (to check with the screen unlocked): opening and
+  closing a form 6 times left about 66 Metal textures each time (the palette's icons
+  and the preview), 18 MB a time, though egui had freed them. Measured with the screen
+  locked, when frames aren't presented, which may be why they weren't reclaimed.
 
 - **Designer edits recompile the preview on the UI thread**: one frame of about 55 ms per
   edit (Stock Dashboard's form). Typing in an inspector field compiles on every key.
   Wait for a pause (about 150 ms) before compiling, and when only a value changed, set it
   on the running preview instead of recompiling.
-- **Memory**: 230–360 MB with forms open, before rust-analyzer. Drop the preview of a
-  form that isn't showing; measure what else is held.
 - **Start-up**: measure time to the first frame and to a usable editor.
 - **Scripted scenarios in CI**: idle, typing, scrolling, designer edits, against the
   budgets above, so slowdowns are caught when they're made.

@@ -172,6 +172,18 @@ pub fn initialize_params(root: &Path, check_command: &str) -> Value {
     })
 }
 
+/// Merges `extra` into `base`: objects key by key, anything else replaced.
+pub fn merge(base: &mut Value, extra: &Value) {
+    match (base, extra) {
+        (Value::Object(b), Value::Object(e)) => {
+            for (k, v) in e {
+                merge(b.entry(k.clone()).or_insert(Value::Null), v);
+            }
+        }
+        (b, e) => *b = e.clone(),
+    }
+}
+
 /// Snippets for PeroxIDE apps (rust-analyzer's custom snippet format). `requires`
 /// keeps them out of projects that don't use `perox_ui`.
 fn perox_snippets() -> serde_json::Value {
@@ -205,11 +217,16 @@ pub fn start(
 ) -> Result<(RustAnalyzer, Receiver<Event>), String> {
     let (client, events) = Client::spawn(program, &[], root, env, wake)
         .map_err(|e| format!("couldn't start rust-analyzer: {e}"))?;
-    let init = client.request_blocking(
-        "initialize",
-        initialize_params(root, check_command),
-        Duration::from_secs(60),
-    )?;
+    let mut params = initialize_params(root, check_command);
+    // `PEROXIDE_RA_OPTIONS`: JSON merged over the options (for measuring, and for users
+    // who want rust-analyzer set differently).
+    if let Some(extra) = std::env::var("PEROXIDE_RA_OPTIONS")
+        .ok()
+        .and_then(|v| serde_json::from_str::<Value>(&v).ok())
+    {
+        merge(&mut params["initializationOptions"], &extra);
+    }
+    let init = client.request_blocking("initialize", params, Duration::from_secs(60))?;
     client.notify("initialized", json!({}));
     let caps = &init["capabilities"];
     let utf32 = caps["positionEncoding"].as_str() == Some("utf-32");

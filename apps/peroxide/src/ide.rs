@@ -1793,7 +1793,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("perf.stats", "Performance Stats", Access::Read)
-                .description("How fast the IDE draws: frames in the last `window_s` seconds (default 5), frames per second, frame build time (mean, p50, p95, max ms), the slowest frame since the last reset, and resident memory. With nothing happening, fps should be about 0 (it only draws when something changes). `reset: true` clears the history first (then wait, do something, and ask again).")
+                .description("How fast the IDE draws: frames in the last `window_s` seconds (default 5), frames per second, frame build time (mean, p50, p95, max ms), the slowest frame since the last reset, resident memory, the memory of the programs it started (`helpers_mb`: rust-analyzer…), and forms open vs. forms holding a live preview. With nothing happening, fps should be about 0 (it only draws when something changes). `reset: true` clears the history first (then wait, do something, and ask again).")
                 .params(json!({ "type": "object", "properties": { "window_s": { "type": "number" }, "reset": { "type": "boolean" } } })),
             |s, inv| {
                 if inv.args["reset"].as_bool() == Some(true) {
@@ -1801,6 +1801,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 }
                 let w = inv.args["window_s"].as_f64().unwrap_or(5.0).clamp(0.5, 10.0);
                 let mut out = s.perf.stats(std::time::Duration::from_secs_f64(w));
+                // Forms open, and how many hold a live preview (the rest were freed while hidden).
+                let forms: Vec<bool> = s.docs.list.iter().filter_map(|d| d.designer.as_ref()).map(|d| d.preview.is_built()).collect();
+                out["forms_open"] = json!(forms.len());
+                out["form_previews_live"] = json!(forms.iter().filter(|b| **b).count());
+                // Textures egui holds (each a GPU texture): the font atlas, previews, icons.
+                let tex = s.ctx.tex_manager();
+                let tex = tex.read();
+                let sizes: usize = tex.allocated().map(|(_, m)| m.bytes_used()).sum();
+                out["textures"] = json!({ "count": tex.num_allocated(), "mb": (sizes as f64 / 1e5).round() / 10.0 });
                 // Where the designer's time went since the last read: mean ms per run.
                 let scopes: serde_json::Map<String, Value> = perox_designer::prof::take()
                     .into_iter()
