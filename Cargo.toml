@@ -67,3 +67,37 @@ opt-level = 3
 # The calculator's plots are redrawn while dragging.
 [profile.dev.package.graphing-calculator]
 opt-level = 1
+
+# Pop Stencil runs a model and per-pixel image work on every picture: optimized even in
+# debug builds (unoptimized, the model takes many seconds).
+[profile.dev.package.pop-stencil]
+opt-level = 2
+[profile.dev.package.tract-core]
+opt-level = 3
+
+[profile.dev.package.tract-data]
+opt-level = 3
+
+[profile.dev.package.tract-hir]
+opt-level = 3
+
+[profile.dev.package.tract-linalg]
+opt-level = 3
+
+[profile.dev.package.tract-nnef]
+opt-level = 3
+
+[profile.dev.package.tract-onnx]
+opt-level = 3
+
+[profile.dev.package.tract-onnx-opl]
+opt-level = 3
+
+[profile.dev.package.tract-extra]
+opt-level = 3
+
+[profile.dev.package.tract-transformers]
+opt-level = 3
+
+[profile.dev.package.visioncortex]
+opt-level = 3

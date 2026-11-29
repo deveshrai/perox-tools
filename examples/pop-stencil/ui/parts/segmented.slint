@@ -1,0 +1,36 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Segmented inherits Rectangle {
+    in property <[string]> items: ["Original", "Subject", "Pop art", "Stencils"];
+    in-out property <int> current: 2;
+    callback picked(index: int);
+    background: #0f0e13;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #ffffff12;
+
+    HorizontalLayout {
+        padding: 4px;
+        spacing: 4px;
+        for item[i] in root.items : pill := Rectangle {
+            background: i == root.current ? #ff3d8b : pill_area.has-hover ? #ffffff12 : transparent;
+            border-radius: 9px;
+            horizontal-stretch: 1;
+            min-height: 32px;
+            min-width: 56px;
+            animate background { duration: 160ms; easing: ease-out; }
+            Text {
+                color: i == root.current ? #ffffff : #b9b3c6;
+                font-size: 13px;
+                font-weight: 600;
+                height: parent.height;
+                horizontal-alignment: center;
+                text: item;
+                vertical-alignment: center;
+                width: parent.width;
+            }
+            pill_area := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
+        }
+    }
+}

@@ -1,0 +1,47 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component PaletteChip inherits Rectangle {
+    in property <string> name: "Marilyn";
+    in property <color> backdrop: #f7c600;
+    in property <[color]> tones: [#141414, #d6246e, #f28ab2, #3cc8e8, #fff3dc];
+    in property <bool> selected: false;
+    callback clicked();
+    border-radius: 12px;
+    min-height: 62px;
+    min-width: 84px;
+    horizontal-stretch: 1;
+    background: area.has-hover ? #ffffff10 : #ffffff06;
+    border-width: 2px;
+    border-color: root.selected ? #ff3d8b : #ffffff10;
+    animate border-color { duration: 160ms; }
+    max-height: 64px;
+
+    VerticalLayout {
+        padding: 7px;
+        spacing: 5px;
+        swatch := Rectangle {
+            background: root.backdrop;
+            border-radius: 7px;
+            clip: true;
+            height: 28px;
+            strip := HorizontalLayout {
+                padding: 5px;
+                spacing: 3px;
+                for c in root.tones : tone := Rectangle {
+                    background: c;
+                    border-radius: 4px;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
+        Text {
+            color: root.selected ? #ffffff : #b9b3c6;
+            font-size: 12px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            text: root.name;
+        }
+    }
+    area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

@@ -1,0 +1,61 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component LayerCard inherits Rectangle {
+    in property <image> sheet;
+    in property <string> heading: "Layer 1 of 4";
+    in property <color> paint: #d6246e;
+    in property <string> note: "Spray #d6246e";
+    background: #1b1921;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: #ffffff10;
+    horizontal-stretch: 1;
+    min-width: 150px;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 10px;
+        paper := Rectangle {
+            background: #f4efe6;
+            border-radius: 8px;
+            clip: true;
+            min-height: 140px;
+            vertical-stretch: 1;
+            sheet_image := Image {
+                height: parent.height - 16px;
+                image-fit: contain;
+                source: root.sheet;
+                width: parent.width - 16px;
+                x: 8px;
+                y: 8px;
+            }
+        }
+        caption := HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                background: root.paint;
+                border-color: #ffffff40;
+                border-radius: 7px;
+                border-width: 1px;
+                height: 14px;
+                width: 14px;
+                y: (parent.height - self.height) / 2;
+            }
+            caption_text := VerticalLayout {
+                spacing: 1px;
+                Text {
+                    color: #ffffff;
+                    font-size: 13px;
+                    font-weight: 700;
+                    text: root.heading;
+                }
+                Text {
+                    color: #9a93a8;
+                    font-size: 11px;
+                    text: root.note;
+                }
+            }
+        }
+    }
+}

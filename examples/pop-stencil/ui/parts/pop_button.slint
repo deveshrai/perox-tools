@@ -1,0 +1,31 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component PopButton inherits Rectangle {
+    in property <string> text: "Export SVG";
+    in property <bool> enabled: true;
+    callback clicked();
+    min-height: 40px;
+    min-width: 120px;
+    border-radius: 20px;
+    opacity: root.enabled ? 1 : 0.4;
+    background: area.pressed ? @linear-gradient(90deg, #d92e74 0%, #e0602a 100%) : area.has-hover ? @linear-gradient(90deg, #ff5aa0 0%, #ff9a52 100%) : @linear-gradient(90deg, #ff3d8b 0%, #ff7a3d 100%);
+    drop-shadow-blur: 14px;
+    drop-shadow-color: #ff3d8b55;
+
+    Text {
+        color: #ffffff;
+        font-size: 14px;
+        font-weight: 700;
+        height: parent.height;
+        horizontal-alignment: center;
+        text: root.text;
+        vertical-alignment: center;
+        width: parent.width;
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}

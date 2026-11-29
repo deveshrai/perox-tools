@@ -1,0 +1,50 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component PopSlider inherits Rectangle {
+    in property <float> minimum: 0;
+    in property <float> maximum: 1;
+    in-out property <float> value: 0.5;
+    in property <bool> enabled: true;
+    property <float> fraction: (root.value - root.minimum) / max(0.0001, root.maximum - root.minimum);
+    callback released();
+    min-height: 24px;
+    min-width: 80px;
+    horizontal-stretch: 1;
+    opacity: root.enabled ? 1 : 0.4;
+
+    track := Rectangle {
+        background: #ffffff1c;
+        border-radius: 2px;
+        height: 4px;
+        width: parent.width - 16px;
+        x: 8px;
+        y: (parent.height - self.height) / 2;
+        fill := Rectangle {
+            background: @linear-gradient(90deg, #ff3d8b 0%, #ff7a3d 100%);
+            border-radius: 2px;
+            height: parent.height;
+            width: parent.width * root.fraction;
+            x: 0;
+        }
+    }
+    knob := Rectangle {
+        background: #ffffff;
+        border-color: #ff3d8b;
+        border-radius: 8px;
+        border-width: 3px;
+        drop-shadow-blur: area.has-hover || area.pressed ? 10px : 4px;
+        drop-shadow-color: #ff3d8b80;
+        height: 16px;
+        width: 16px;
+        x: track.x + track.width * root.fraction - 8px;
+        y: (parent.height - self.height) / 2;
+        animate drop-shadow-blur { duration: 120ms; }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: MouseCursor.pointer;
+        pointer-event(event) => { if event.kind == PointerEventKind.down { root.value = clamp(root.minimum + (self.mouse-x - track.x) / track.width * (root.maximum - root.minimum), root.minimum, root.maximum); } if event.kind == PointerEventKind.up { root.released(); } }
+        moved => { if self.pressed { root.value = clamp(root.minimum + (self.mouse-x - track.x) / track.width * (root.maximum - root.minimum), root.minimum, root.maximum); } }
+    }
+}

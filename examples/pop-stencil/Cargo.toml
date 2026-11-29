@@ -1,0 +1,28 @@
+[package]
+name = "pop-stencil"
+description = "Sample PeroxIDE app: pop art and SVG stencils from a picture. A small model (U²-Net-p, downloaded on first use) finds the subject; its tones are traced into nested stencil layers. Built in PeroxIDE by an agent over MCP (see BUILDING.md)."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.peroxide]
+display-name = "Pop Stencil"
+
+[dependencies]
+perox-ui.workspace = true
+slint = { version = "=1.19.0" }
+image = { workspace = true, features = ["webp", "gif", "bmp"] }
+# Finding the subject: ONNX models in pure Rust.
+tract-onnx = "=0.23.11"
+# Tracing the tones into curves (the core of vtracer).
+visioncortex = "=0.9.3"
+# Downloading the model once, and checking it.
+ureq = "=3.5.2"
+sha2 = "=0.10.9"
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true

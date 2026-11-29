@@ -1,0 +1,37 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component PopToggle inherits Rectangle {
+    in property <string> text: "Cut out the subject";
+    in-out property <bool> checked: true;
+    callback toggled();
+    min-height: 24px;
+
+    HorizontalLayout {
+        spacing: 10px;
+        switch_track := Rectangle {
+            background: root.checked ? #ff3d8b : #ffffff1c;
+            border-radius: 11px;
+            height: 22px;
+            width: 40px;
+            y: (parent.height - self.height) / 2;
+            animate background { duration: 160ms; }
+            dot := Rectangle {
+                background: #ffffff;
+                border-radius: 8px;
+                height: 16px;
+                width: 16px;
+                x: root.checked ? 21px : 3px;
+                y: 3px;
+                animate x { duration: 160ms; easing: ease-out; }
+            }
+        }
+        Text {
+            color: #e8e4f0;
+            font-size: 13px;
+            text: root.text;
+            vertical-alignment: center;
+        }
+    }
+    area := TouchArea { mouse-cursor: MouseCursor.pointer; clicked => { root.checked = !root.checked; root.toggled(); } }
+}

@@ -279,6 +279,19 @@ cargo run -p js-pad -- --example Classes --run
 
 ![JS Pad, a sample built in PeroxIDE](examples/js-pad/docs/app.png)
 
+## Sample app: Pop Stencil
+
+[examples/pop-stencil](examples/pop-stencil) turns a picture into pop art and SVG stencils:
+a small model (U²-Net-p, downloaded on first use, run in pure Rust) finds the subject, its
+tones are cut into bands in one of six palettes (or a 2 × 2 grid of them), and traced into
+nested layers you can cut and spray. Building it added background work with progress and
+computed pictures to perox-ui, and actions on the project's own buttons to the designer.
+[BUILDING.md](examples/pop-stencil/BUILDING.md) has the record.
+
+```sh
+cargo run -p pop-stencil -- photo.jpg --grid
+```
+
 ## Build and run
 
 ```sh
