@@ -32,5 +32,9 @@ jobs:
       # Every File › New App template, made fresh: rustfmt, clippy and its own tests.
       - name: App templates
         run: cargo test -p peroxide templates_build -- --ignored
+      # The manual: every page, include and link (its samples are built and tested above).
+      - name: Manual
+        if: runner.os == 'Linux'
+        run: cargo run -p perox-manual -- target/manual-site
       - name: Toolchain Set check
         run: cargo run -p perox-set-check

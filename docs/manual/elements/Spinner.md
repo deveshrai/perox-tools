@@ -1,0 +1,1 @@
+A small spinning circle that says something is happening. Use it while waiting for something short, where a progress bar would be too much. `indeterminate: true` spins without end; `progress` shows how far round.

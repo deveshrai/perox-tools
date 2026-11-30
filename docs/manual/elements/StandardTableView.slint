@@ -1,0 +1,16 @@
+import { VerticalBox, StandardTableView } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 400px;
+    height: 170px;
+    VerticalBox {
+        StandardTableView {
+            columns: [{ title: "Name" }, { title: "Born" }, { title: "Known for" }];
+            rows: [
+                [{ text: "Ada Lovelace" }, { text: "1815" }, { text: "Programs" }],
+                [{ text: "Alan Turing" }, { text: "1912" }, { text: "Computing" }],
+                [{ text: "Grace Hopper" }, { text: "1906" }, { text: "Compilers" }],
+            ];
+        }
+    }
+}

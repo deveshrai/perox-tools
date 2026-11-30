@@ -1,0 +1,12 @@
+import { VerticalBox, TextEdit } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 320px;
+    height: 160px;
+    VerticalBox {
+        TextEdit {
+            text: "Dear Ada,\n\nThank you for the notes on the Analytical Engine. They read beautifully.";
+            wrap: word-wrap;
+        }
+    }
+}

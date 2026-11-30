@@ -1,0 +1,13 @@
+export component Example inherits Window {
+    width: 320px;
+    VerticalLayout {
+        padding: 16px;
+        spacing: 6px;
+        Text { text: "Heading"; font-size: 22px; font-weight: 700; }
+        Text {
+            text: "Body text wraps onto as many lines as it needs when wrap is word-wrap.";
+            wrap: word-wrap;
+        }
+        Text { text: "A muted note"; color: #8d949e; font-size: 12px; }
+    }
+}

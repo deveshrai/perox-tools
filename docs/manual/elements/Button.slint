@@ -1,0 +1,11 @@
+import { HorizontalBox, Button } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 380px;
+    HorizontalBox {
+        Button { text: "Save"; primary: true; }
+        Button { text: "Open…"; icon: @image-url("images/icon.png"); }
+        Button { text: "Bold"; checkable: true; }
+        Button { text: "Off"; enabled: false; }
+    }
+}

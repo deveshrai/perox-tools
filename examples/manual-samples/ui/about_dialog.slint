@@ -1,0 +1,9 @@
+import { StandardButton, VerticalBox } from "std-widgets.slint";
+
+export component AboutDialog inherits Dialog {
+    title: "About";
+    VerticalBox {
+        Text { text: "Manual samples, version 0.1"; }
+    }
+    StandardButton { kind: ok; }
+}

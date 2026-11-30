@@ -569,8 +569,8 @@ fn path_schema(extra: Value) -> Value {
 
 pub fn register(bus: &mut CommandBus<AppState>) {
     let line_col = json!({
-        "line": { "type": "integer", "minimum": 1 },
-        "column": { "type": "integer", "minimum": 1 }
+        "line": { "type": "integer", "minimum": 1, "description": "Line to put the cursor at, from 1" },
+        "column": { "type": "integer", "minimum": 1, "description": "Column, from 1" }
     });
     let build = |id: &'static str, title: &'static str, desc: &'static str| {
         CommandSpec::new(id, title, Access::Execute).description(desc)
@@ -584,7 +584,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "type": "object",
                     "properties": {
                         "form": { "type": "string", "description": "Component, e.g. MainWindow" },
-                        "method": { "type": "string" },
+                        "method": { "description": "The handler method's name in Rust", "type": "string" },
                         "params": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "[[name, Rust type], …] for a new method" }
                     },
                     "required": ["form", "method"]
@@ -605,10 +605,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.screenshot", "Form Screenshot", Access::Execute)
                 .description("Renders a .slint component (the file's main window by default) to a PNG, exactly as Slint draws it, at its natural size or `width`×`height` points. `style` (fluent, cupertino, material, cosmic; default: the app's, else this OS's), `dark` (default: the app's scheme, else light), `scale` (pixels per point, default 2). Saved under target/peroxide/screenshots/ unless `out` (inside the project) is given; returns the path. Uses unsaved edits if the file is open. Tables bound to queries show the design database's rows.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" }, "style": { "type": "string" },
-                    "dark": { "type": "boolean" }, "scale": { "type": "number", "minimum": 0.5, "maximum": 4 },
-                    "width": { "type": "number" }, "height": { "type": "number" },
-                    "out": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" }, "style": { "description": "`fluent`, `cupertino`, `material` or `cosmic` (default: the app's)", "type": "string" },
+                    "dark": { "description": "The dark colour scheme (default: the app's, else light)", "type": "boolean" }, "scale": { "description": "Pixels per point (default 2)", "type": "number", "minimum": 0.5, "maximum": 4 },
+                    "width": { "description": "Width in points (default: the form's preferred width)", "type": "number" }, "height": { "description": "Height in points (default: the form's preferred height)", "type": "number" },
+                    "out": { "description": "Where to save the PNG (default: a temporary file, returned)", "type": "string" },
                     "language": { "type": "string", "description": "Show it translated (a language from i18n.strings)" }
                 }))),
             |s, inv| {
@@ -705,12 +705,12 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.add_widget", "Add Element", Access::Edit)
                 .description("Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "parent": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "index": { "type": "integer", "minimum": 0, "description": "Child position; default: last" },
-                    "kind": { "type": "string" },
-                    "id": { "type": "string" },
-                    "props": { "type": "object", "additionalProperties": { "type": "string" } }
+                    "kind": { "description": "The element: `Button`, `VerticalBox`, a project component…", "type": "string" },
+                    "id": { "description": "An id for the new element", "type": "string" },
+                    "props": { "description": "Properties to set, as .slint expressions by name", "type": "object", "additionalProperties": { "type": "string" } }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -795,8 +795,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.app_style", "App Style", Access::Edit)
                 .description("Gets or sets the style and colour scheme the app is built with, kept in ui/slint-project.json (metadata.peroxide) and applied by perox_slint::build::compile. style: fluent, cupertino, material, cosmic, or null for each OS's own. color_scheme: light, dark, or null to follow the system. Omit both to just read them. Rebuild for the running app to change.")
                 .params(path_schema(json!({
-                    "style": { "type": ["string", "null"] },
-                    "color_scheme": { "type": ["string", "null"] }
+                    "style": { "description": "`fluent`, `cupertino`, `material`, `cosmic`, or null for each system's own", "type": ["string", "null"] },
+                    "color_scheme": { "description": "`light`, `dark`, or null to follow the system", "type": ["string", "null"] }
                 }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
@@ -855,7 +855,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("i18n.add_language", "Add Language", Access::Edit)
                 .description("Adds a language (de, fr, pt_BR, …): writes its .po with every translatable string, untranslated. Also brings existing languages up to date with the forms (new strings added, gone ones dropped). Save the forms first.")
-                .params(path_schema(json!({ "language": { "type": "string" } }))),
+                .params(path_schema(json!({ "language": { "description": "A language tag: `de`, `fr`, `pt-BR`", "type": "string" } }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
                 let lang = inv.str_arg("language")?;
@@ -871,10 +871,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("i18n.translate", "Translate String", Access::Edit)
                 .description("Sets one string's translation in a language and saves its .po. `context` is the component the text is in (see i18n.strings); default: the only string with that text.")
                 .params(path_schema(json!({
-                    "language": { "type": "string" },
+                    "language": { "description": "The language tag", "type": "string" },
                     "text": { "type": "string", "description": "The text as written in the form" },
-                    "context": { "type": "string" },
-                    "translation": { "type": "string" }
+                    "context": { "description": "The string's context: its component, as i18n.strings lists it", "type": "string" },
+                    "translation": { "description": "The translation (empty to clear it)", "type": "string" }
                 }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
@@ -901,7 +901,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.make_translatable", "Make All Text Translatable", Access::Edit)
                 .description("Wraps every plain text, title and placeholder-text string of a component in @tr(…), so it can be translated. Returns how many it changed.")
-                .params(path_schema(json!({ "component": { "type": "string" } }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" } }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -945,7 +945,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("data.query", "Query Design Database", Access::Read)
                 .description("Runs a SELECT on the design database (data.database) and returns its columns and up to 200 rows as text.")
-                .params(path_schema(json!({ "sql": { "type": "string" } }))),
+                .params(path_schema(json!({ "sql": { "description": "A query (SELECT…); its rows come back as text", "type": "string" } }))),
             |s, inv| {
                 let db = design_db(s, inv)?;
                 let t = db.query(inv.str_arg("sql")?).map_err(|e| err(e.to_string()))?;
@@ -956,7 +956,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("data.execute", "Change Design Database", Access::Execute)
                 .description("Runs SQL that changes the design database (CREATE TABLE, INSERT, …; several statements are fine) and returns the rows changed.")
-                .params(path_schema(json!({ "sql": { "type": "string" } }))),
+                .params(path_schema(json!({ "sql": { "description": "A statement that changes data (INSERT, UPDATE, CREATE TABLE…)", "type": "string" } }))),
             |s, inv| {
                 let db = design_db(s, inv)?;
                 let n = db.execute(inv.str_arg("sql")?).map_err(|e| err(e.to_string()))?;
@@ -967,9 +967,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.bind_query", "Bind to Query", Access::Edit)
                 .description("Binds a StandardTableView, StandardListView or ComboBox to a SQL query: exposes its data (<id>_rows / <id>_model), declares `<id>_query`, writes a table's columns from the query's, and turns on perox-ui's sqlite feature. The build then generates `<Window>::load_<id>(&db)`, which runs the query and fills the widget. The designer shows the rows from the design database.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "sql": { "type": "string" }
+                    "sql": { "description": "The query whose rows fill the widget", "type": "string" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1007,9 +1007,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.tab_order", "Tab Order", Access::Edit)
                 .description("The focusable widgets in tab order (Slint uses the order of the .slint file), or with `widget` and `move` (\"earlier\" / \"later\"), moves one a place. Moving works within a freely placed container (nothing moves on screen); in a layout the tab order is the layout's order, so it says so instead.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "move": { "type": "string", "enum": ["earlier", "later"] },
+                    "move": { "description": "Move it `earlier` or `later` in the tab order", "type": "string", "enum": ["earlier", "later"] },
                     "show": { "type": "boolean", "description": "Number the widgets on the designer's canvas (or stop)" }
                 }))),
             |s, inv| {
@@ -1042,7 +1042,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.components", "Project Components", Access::Read)
                 .description("Components a form can use besides Slint's own: reusable components in this file, exported ones from the project's other .slint files, and its libraries' (library-paths in ui/slint-project.json). Each with what designer.add_widget imports it from.")
-                .params(path_schema(json!({ "component": { "type": "string" } }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" } }))),
             |s, inv| {
                 let (_, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -1087,11 +1087,11 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.declare_property", "Declare Property", Access::Edit)
                 .description("Declares a property on a component's root: `in` for what forms using a component set on it, `out` for what it reports, `in-out` for both (and what Rust can read and write on a window), `private` for its own use. Type is a Slint type (string, length, int, float, bool, color, brush, image, [string], a struct…); `default` is a .slint expression. Remove one with designer.remove_declaration.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
-                    "name": { "type": "string" },
-                    "type": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "name": { "description": "The property's name", "type": "string" },
+                    "type": { "description": "Its .slint type: `string`, `int`, `bool`, `[string]`…", "type": "string" },
                     "visibility": { "type": "string", "enum": ["in", "out", "in-out", "private"], "description": "Default: in" },
-                    "default": { "type": "string" }
+                    "default": { "description": "Its default value, as a .slint expression", "type": "string" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1122,9 +1122,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.declare_callback", "Declare Callback", Access::Edit)
                 .description("Declares a callback on a component's root: an event the component raises (`callback picked(index: int);`), which forms using it handle like a button's clicked, and which a window's Rust handlers trait gets as a method. `params` is a list of [name, type].")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
-                    "name": { "type": "string" },
-                    "params": { "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "name": { "description": "The callback's name", "type": "string" },
+                    "params": { "description": "Its parameters, as [name, type] pairs: [[\"index\", \"int\"]]", "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1146,8 +1146,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.remove_declaration", "Remove Declaration", Access::Edit)
                 .description("Removes a property or callback declaration from a component's root (what code or other forms no longer use). Bindings that still use it will show as errors in designer.tree.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
-                    "name": { "type": "string" }
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "name": { "description": "The property or callback to remove", "type": "string" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1171,9 +1171,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.set_header", "Repeat or Show If", Access::Edit)
                 .description("Makes an element repeat for each item of a model (`for item in root.items`, also `for item[i] in …`) or show only when a condition holds (`if root.show`), or, with null, a plain element again. Inside, `item` (and `i`) can be used in its properties.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "header": { "type": ["string", "null"] }
+                    "header": { "description": "The text above the component (imports and comments)", "type": ["string", "null"] }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1235,7 +1235,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.actions", "Form Actions", Access::Read)
                 .description("A component's actions: callbacks without parameters, which menu items and buttons share. For each: name, its `<name>_enabled` property if it can be disabled, and the elements that run it (paths).")
-                .params(path_schema(json!({ "component": { "type": "string" } }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" } }))),
             |s, inv| {
                 let (_, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -1252,8 +1252,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.set_action", "Set Form Action", Access::Edit)
                 .description("Declares an action (`callback name();`, a method of the generated <Component>Handlers trait) if it's missing, and sets whether it can be disabled: `in-out property <bool> name_enabled: true;` that every element running it binds `enabled` to, so Rust's `set_name_enabled(false)` greys out its menu items and buttons together.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
-                    "name": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "name": { "description": "The action's name (`save`)", "type": "string" },
                     "can_disable": { "type": "boolean", "description": "Default: false" }
                 }))),
             |s, inv| {
@@ -1273,8 +1273,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.use_action", "Use Form Action", Access::Edit)
                 .description("Makes an element run an action: its trigger event (clicked, activated, …) forwards to the action's callback and its `enabled` follows the action's flag. Give `widget` for an existing element, or `parent` and `kind` (MenuItem in a Menu, Button in a toolbar) to add a new one captioned after the action.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
-                    "action": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "action": { "description": "The action to use, or null to stop using one", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "parent": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "kind": { "type": "string", "description": "With parent: MenuItem or Button" }
@@ -1307,10 +1307,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.set_property", "Set Element Property", Access::Edit)
                 .description("Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "name": { "type": "string" },
-                    "value": { "type": ["string", "null"] }
+                    "name": { "description": "The property: `text`, `width`…", "type": "string" },
+                    "value": { "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting", "type": ["string", "null"] }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1336,7 +1336,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.remove_widget", "Remove Element", Access::Edit)
                 .description("Removes an element (and its children) from a component.")
-                .params(path_schema(json!({ "component": { "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -1351,10 +1351,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.move_widget", "Move Element", Access::Edit)
                 .description("Moves an element to child position `index` of `parent` (positions as before the move).")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "parent": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "index": { "type": "integer", "minimum": 0 }
+                    "index": { "description": "Its new position among the parent's children, from 0", "type": "integer", "minimum": 0 }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1372,12 +1372,12 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.set_handler", "Set Event Handler", Access::Edit)
                 .description("Wires an element's callback (clicked, edited, accepted, toggled, changed, selected, …) to a root callback `method` (declared if missing, and so a method of the generated <Component>Handlers trait), or unwires it when method is null. Or, with `code` instead of `method`, gives it .slint statements to run (`root.current = i; root.picked(i);`), for behaviour that stays in the form; `params` names the event's arguments.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "event": { "type": "string" },
-                    "method": { "type": ["string", "null"] },
-                    "code": { "type": "string" },
-                    "params": { "type": "array", "items": { "type": "string" } }
+                    "event": { "description": "The event: `clicked`, `edited`…", "type": "string" },
+                    "method": { "description": "The root callback to call (default: `<id>_<event>`)", "type": ["string", "null"] },
+                    "code": { "description": "The .slint code to run instead of a Rust handler", "type": "string" },
+                    "params": { "description": "The event's parameter names, passed on to the callback", "type": "array", "items": { "type": "string" } }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1410,12 +1410,12 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.set_animation", "Animate Property", Access::Edit)
                 .description("Makes an element's property change smoothly: `animate <property> { duration: …; easing: …; }`. duration like \"200ms\" or \"1s\" (an expression is fine); easing: linear, ease, ease-in, ease-out, ease-in-out, ease-out-back, ease-out-elastic, ease-out-bounce, cubic-bezier(…). remove: true stops animating it.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "property": { "type": "string" },
-                    "duration": { "type": "string" },
-                    "easing": { "type": "string" },
-                    "remove": { "type": "boolean" }
+                    "property": { "description": "The property to animate", "type": "string" },
+                    "duration": { "description": "How long changes take: `250ms`", "type": "string" },
+                    "easing": { "description": "The easing curve: `ease-in-out`, `linear`…", "type": "string" },
+                    "remove": { "description": "Stop animating it", "type": "boolean" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -1438,7 +1438,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("designer.expose", "Use Property from Code", Access::Edit)
                 .description("Makes an element's property readable and writable from Rust: names the element if needed and declares `in-out property <type> <id>_<prop> <=> <id>.<prop>;`, so the generated component gets get_<id>_<prop>() and set_<id>_<prop>(). With expose: false, removes that declaration.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "name": { "type": "string", "description": "The property, e.g. text, checked, value" },
                     "as": { "type": "string", "description": "The root property's name (default <id>_<prop>); e.g. a component passing its LineEdit's text through as `text`" },
@@ -1481,7 +1481,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.go_to_handler", "Go to Element Handler", Access::Edit)
                 .description("Like double-clicking an event in the designer: wires the element's callback to `<id>_<event>` if it isn't yet, then shows the Rust method (adding it to the `impl <Component>Handlers` block).")
-                .params(path_schema(json!({ "component": { "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }), "event": { "type": "string" } }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }), "event": { "description": "The event (`clicked`); default: the element's main one", "type": "string" } }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -1510,16 +1510,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.break_layout", "Break Layout", Access::Edit)
                 .description("Qt-style Break Layout: a layout (VerticalBox, HorizontalBox, GridBox…) becomes a Rectangle, or a window/tab/rectangle holding a single layout takes over its children. Every element keeps its place, now as x, y, width, height. The form must be showing in the designer.")
-                .params(path_schema(json!({ "component": { "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
             |s, inv| relayout_command(s, inv, None),
         ),
         (
             CommandSpec::new("designer.lay_out", "Lay Out", Access::Edit)
                 .description("Puts a container's freely placed children into a layout, ordered by where they sit: direction vertical, horizontal or grid. A nested Rectangle becomes the layout; a window or tab gets a new layout inside. The form must be showing in the designer.")
                 .params(path_schema(json!({
-                    "component": { "type": "string" },
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
-                    "direction": { "type": "string", "enum": ["vertical", "horizontal", "grid"] }
+                    "direction": { "description": "`vertical`, `horizontal` or `grid`", "type": "string", "enum": ["vertical", "horizontal", "grid"] }
                 }))),
             |s, inv| {
                 let dir = match inv.str_arg("direction")? {
@@ -1534,7 +1534,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("designer.select", "Select Element", Access::Read)
                 .description("Shows a form in the designer with an element selected (for screenshots and pointing things out).")
-                .params(path_schema(json!({ "component": { "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
+                .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" }, "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }) }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
@@ -1562,7 +1562,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 .description("Creates an app from a template in a new folder and opens it: a GUI app shows its main window in the designer, a console program its main.rs. `path` is the new folder (absolute); its name becomes the package name. `template` is one of project.templates (default: starter).")
                 .params(json!({ "type": "object", "required": ["path"], "properties": {
                     "path": { "type": "string", "description": "Absolute path of a folder that doesn't exist yet (or is empty)" },
-                    "template": { "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
+                    "template": { "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`", "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
                 } })),
             |s, inv| {
                 let dir = PathBuf::from(inv.str_arg("path")?);
@@ -1661,7 +1661,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("project.files", "List Project Files", Access::Read)
                 .description("Files in the project (relative paths), respecting .gitignore and skipping target/.")
-                .params(json!({ "type": "object", "properties": { "limit": { "type": "integer", "default": 2000 } } })),
+                .params(json!({ "type": "object", "properties": { "limit": { "description": "At most this many files", "type": "integer", "default": 2000 } } })),
             |s, inv| {
                 let p = s.project.as_ref().ok_or_else(|| err("No project is open."))?;
                 Ok(json!(p.files(opt_usize(inv, "limit").unwrap_or(2000))))
@@ -1682,8 +1682,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("file.read", "Read File", Access::Read)
                 .description("A file's text as the editor has it (including unsaved changes), optionally a range of lines, with line numbers.")
                 .params(path_schema(json!({
-                    "start_line": { "type": "integer", "minimum": 1 },
-                    "end_line": { "type": "integer", "minimum": 1 }
+                    "start_line": { "description": "First line, from 1 (default: 1)", "type": "integer", "minimum": 1 },
+                    "end_line": { "description": "Last line, from 1 (default: the end)", "type": "integer", "minimum": 1 }
                 }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
@@ -1703,7 +1703,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("file.write", "Write File", Access::Edit)
                 .description("Replaces a file's whole text. If it's open, the change goes into the editor (undoable, unsaved); otherwise the file is written (and created if needed).")
-                .params(path_schema(json!({ "text": { "type": "string" } }))),
+                .params(path_schema(json!({ "text": { "description": "The file's whole new contents", "type": "string" } }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
                 let text = inv.str_arg("text")?.to_owned();
@@ -1726,9 +1726,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("editor.replace", "Replace Text", Access::Edit)
                 .description("Replaces text between two positions (1-based line and column; end is exclusive) in a file, opening it if needed. Undoable; the file isn't saved.")
                 .params(path_schema(json!({
-                    "start_line": { "type": "integer" }, "start_column": { "type": "integer" },
-                    "end_line": { "type": "integer" }, "end_column": { "type": "integer" },
-                    "text": { "type": "string" }
+                    "start_line": { "description": "First line, from 1", "type": "integer" }, "start_column": { "description": "Start column, from 1", "type": "integer" },
+                    "end_line": { "description": "Last line, from 1", "type": "integer" }, "end_column": { "description": "End column (exclusive), from 1", "type": "integer" },
+                    "text": { "description": "The new text (empty to delete)", "type": "string" }
                 }))),
             |s, inv| {
                 let path = resolve(s, inv, "path")?;
@@ -1750,7 +1750,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("editor.type", "Type Text", Access::Edit)
                 .description("Types text into the active editor at the cursor, keystroke by keystroke, as a person would: brackets auto-close, Enter indents, and the completion popup opens. Use editor.completions to see it. Optionally move the cursor first (1-based line/column).")
                 .params(json!({ "type": "object", "required": ["text"], "properties": {
-                    "text": { "type": "string" }, "line": { "type": "integer" }, "column": { "type": "integer" }
+                    "text": { "description": "What to type, as if from the keyboard (brackets close themselves, as for a person)", "type": "string" }, "line": { "description": "Line to type at, from 1 (default: the cursor)", "type": "integer" }, "column": { "description": "Column to type at, from 1 (default: the cursor)", "type": "integer" }
                 }})),
             |s, inv| {
                 let id = s.active_doc.ok_or_else(|| err("No editor is active."))?;
@@ -1771,7 +1771,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("editor.completions", "Completion List", Access::Read)
                 .description("What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.")
-                .params(json!({ "type": "object", "properties": { "limit": { "type": "integer", "default": 20 } } })),
+                .params(json!({ "type": "object", "properties": { "limit": { "description": "At most this many", "type": "integer", "default": 20 } } })),
             |s, inv| {
                 let doc = s.active_doc.and_then(|id| s.docs.get(id)).ok_or_else(|| err("No editor is active."))?;
                 let Some(p) = &doc.editor.popup else { return Ok(json!([])) };
@@ -1785,7 +1785,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("editor.accept_completion", "Accept Completion", Access::Edit)
                 .description("Accepts an item from the completion popup (index into editor.completions, default 0), exactly like pressing Enter on it.")
-                .params(json!({ "type": "object", "properties": { "index": { "type": "integer", "default": 0 } } })),
+                .params(json!({ "type": "object", "properties": { "index": { "description": "Which completion, from 0, as editor.completions listed them", "type": "integer", "default": 0 } } })),
             |s, inv| {
                 let id = s.active_doc.ok_or_else(|| err("No editor is active."))?;
                 let doc = s.docs.get_mut(id).ok_or_else(|| err("No editor is active."))?;
@@ -1805,7 +1805,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("editor.goto_line", "Go to Line", Access::Read)
                 .description("Moves the active editor's cursor to a 1-based line (and column) and scrolls there.")
                 .params(json!({ "type": "object", "required": ["line"], "properties": {
-                    "line": { "type": "integer", "minimum": 1 }, "column": { "type": "integer", "minimum": 1 }
+                    "line": { "description": "Line, from 1", "type": "integer", "minimum": 1 }, "column": { "description": "Column, from 1", "type": "integer", "minimum": 1 }
                 }})),
             |s, inv| {
                 let line = opt_usize(inv, "line").ok_or_else(|| CommandError::InvalidArgs("`line` is required".into()))?;
@@ -1841,7 +1841,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("editor.rename", "Rename Symbol", Access::Edit)
                 .description("Renames the symbol at the active editor's cursor everywhere it's used (all files). Changes are unsaved and undoable.")
-                .params(json!({ "type": "object", "required": ["new_name"], "properties": { "new_name": { "type": "string" } } })),
+                .params(json!({ "type": "object", "required": ["new_name"], "properties": { "new_name": { "description": "The new name", "type": "string" } } })),
             |s, inv| {
                 let (id, _, head) = active(s)?;
                 let new_name = inv.str_arg("new_name")?.trim().to_owned();
@@ -1869,7 +1869,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("editor.apply_code_action", "Apply Code Action", Access::Edit)
                 .description("Applies a quick fix or refactoring from editor.code_action_list by index.")
-                .params(json!({ "type": "object", "required": ["index"], "properties": { "index": { "type": "integer" } } })),
+                .params(json!({ "type": "object", "required": ["index"], "properties": { "index": { "description": "Which action, from 0, as editor.code_actions listed them", "type": "integer" } } })),
             |s, inv| {
                 let i = opt_usize(inv, "index").ok_or_else(|| CommandError::InvalidArgs("`index` is required".into()))?;
                 let (_, items) = s.code_actions.take().ok_or_else(|| err("No code actions are offered right now."))?;
@@ -1908,7 +1908,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("perf.bench", "Performance Benchmark", Access::Read)
                 .description("Forces `frames` frames in a row (default 120) and clears the history first, so perf.stats then says what drawing the window as it is now costs. Wait about frames/60 seconds before reading perf.stats.")
-                .params(json!({ "type": "object", "properties": { "frames": { "type": "integer", "minimum": 1, "maximum": 1000 } } })),
+                .params(json!({ "type": "object", "properties": { "frames": { "description": "How many frames to time", "type": "integer", "minimum": 1, "maximum": 1000 } } })),
             |s, inv| {
                 s.perf.reset();
                 s.perf.bench_left = inv.args["frames"].as_u64().unwrap_or(120) as u32;
@@ -1919,7 +1919,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("perf.stats", "Performance Stats", Access::Read)
                 .description("How fast the IDE draws: frames in the last `window_s` seconds (default 5), frames per second, frame build time (mean, p50, p95, max ms), the slowest frame since the last reset, resident memory, the memory of the programs it started (`helpers_mb`: rust-analyzer…), and forms open vs. forms holding a live preview. With nothing happening, fps should be about 0 (it only draws when something changes). `reset: true` clears the history first (then wait, do something, and ask again).")
-                .params(json!({ "type": "object", "properties": { "window_s": { "type": "number" }, "reset": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "properties": { "window_s": { "description": "Report the last this-many seconds", "type": "number" }, "reset": { "description": "Start counting afresh after this report", "type": "boolean" } } })),
             |s, inv| {
                 if inv.args["reset"].as_bool() == Some(true) {
                     s.perf.reset();
@@ -1969,13 +1969,13 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("edit.undo", "Undo", Access::Edit)
                 .description("Undoes the last edit in a file (default: the active one), whether typed, made by a command, or made in the designer. Not saved.")
-                .params(json!({ "type": "object", "properties": { "path": { "type": "string" } } })),
+                .params(json!({ "type": "object", "properties": { "path": { "description": "The file (default: the active one)", "type": "string" } } })),
             |s, inv| undo_redo(s, inv, true),
         ),
         (
             CommandSpec::new("edit.redo", "Redo", Access::Edit)
                 .description("Redoes the last undone edit in a file (default: the active one).")
-                .params(json!({ "type": "object", "properties": { "path": { "type": "string" } } })),
+                .params(json!({ "type": "object", "properties": { "path": { "description": "The file (default: the active one)", "type": "string" } } })),
             |s, inv| undo_redo(s, inv, false),
         ),
         (
@@ -1994,7 +1994,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("file.save", "Save", Access::Edit)
                 .description("Saves the active file, or the given one.")
-                .params(json!({ "type": "object", "properties": { "path": { "type": "string" } } })),
+                .params(json!({ "type": "object", "properties": { "path": { "description": "The file (default: the active one)", "type": "string" } } })),
             |s, inv| {
                 let id = match inv.args.get("path") {
                     Some(_) => {
@@ -2032,7 +2032,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("file.close", "Close Editor", Access::Edit)
                 .description("Closes the active editor, or the given file's. Refuses if there are unsaved changes unless `discard` is true.")
-                .params(json!({ "type": "object", "properties": { "path": { "type": "string" }, "discard": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "properties": { "path": { "description": "The file (default: the active one)", "type": "string" }, "discard": { "description": "Close even with unsaved changes, losing them", "type": "boolean" } } })),
             |s, inv| {
                 let id = match inv.args.get("path") {
                     Some(_) => {
@@ -2061,9 +2061,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("build.snapshot", "Run and Screenshot", Access::Execute)
                 .description("Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.")
                 .params(json!({ "type": "object", "properties": {
-                    "out": { "type": "string" },
-                    "delay_ms": { "type": "integer", "minimum": 0 },
-                    "args": { "type": "array", "items": { "type": "string" } }
+                    "out": { "description": "Where to save the PNG (default: a temporary file, returned)", "type": "string" },
+                    "delay_ms": { "description": "Milliseconds to let the window settle first (default 1500)", "type": "integer", "minimum": 0 },
+                    "args": { "description": "Arguments for the app", "type": "array", "items": { "type": "string" } }
                 } })),
             |s, inv| {
                 let out = match inv.args.get("out") {
@@ -2093,7 +2093,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("build.package", "Package App…", Access::Execute)
                 .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
                 .params(json!({ "type": "object", "properties": {
-                    "formats": { "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip"] } },
+                    "formats": { "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`); default: every one this system can make", "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip"] } },
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
                 } })),
             |s, inv| {
@@ -2173,7 +2173,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("build.output", "Build Output", Access::Read)
                 .description("The last lines of the Output panel: cargo's messages and the program's output.")
-                .params(json!({ "type": "object", "properties": { "lines": { "type": "integer", "default": 100 } } })),
+                .params(json!({ "type": "object", "properties": { "lines": { "description": "How many of the last lines to return", "type": "integer", "default": 100 } } })),
             |s, inv| {
                 let n = opt_usize(inv, "lines").unwrap_or(100);
                 let out = &s.build.output;
@@ -2225,7 +2225,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("terminal.run", "Run in Terminal", Access::Execute)
                 .description("Types a command line into the integrated terminal (a shell in the project folder) and presses Enter. Read the result with terminal.read after a moment.")
-                .params(json!({ "type": "object", "required": ["command"], "properties": { "command": { "type": "string" } } })),
+                .params(json!({ "type": "object", "required": ["command"], "properties": { "command": { "description": "The shell command line to run in the terminal panel", "type": "string" } } })),
             |s, inv| {
                 let command = inv.str_arg("command")?.replace('\n', " ");
                 type_in_terminal(s, &command)?;
@@ -2235,7 +2235,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("view.show", "Show Panel", Access::Read)
                 .description("Brings a panel to the front: problems, output, activity, terminal, tests, debug, source_control.")
-                .params(json!({ "type": "object", "required": ["panel"], "properties": { "panel": { "type": "string", "enum": ["problems", "output", "activity", "terminal", "tests", "debug", "source_control"] } } })),
+                .params(json!({ "type": "object", "required": ["panel"], "properties": { "panel": { "description": "The panel: `problems`, `output`, `activity`, `terminal`, `tests`, `debug`, `source_control`…", "type": "string", "enum": ["problems", "output", "activity", "terminal", "tests", "debug", "source_control"] } } })),
             |s, inv| {
                 use crate::layout::Pane;
                 let pane = match inv.str_arg("panel")? {
@@ -2258,7 +2258,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("view.zoom", "Zoom", Access::Read)
                 .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.")
-                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "type": "number" } } })),
+                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger", "type": "number" } } })),
             |s, inv| {
                 let f = inv.args["factor"].as_f64().ok_or_else(|| err("`factor` (number) is required"))?.clamp(0.5, 3.0);
                 s.ctx.set_zoom_factor(f as f32);
@@ -2269,8 +2269,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("record.start", "Start Recording", Access::Execute)
                 .description("Records the IDE for tutorials: every frame it draws, as PNGs in `dir` (absolute; made if needed), `fps` a second (default 30), with frames.txt giving each frame's time in seconds. `width`/`height` (points) resize the window first. Works with the screen locked. Stop with record.stop.")
                 .params(json!({ "type": "object", "required": ["dir"], "properties": {
-                    "dir": { "type": "string" }, "fps": { "type": "number" },
-                    "width": { "type": "number" }, "height": { "type": "number" }
+                    "dir": { "description": "The folder to write the frames to", "type": "string" }, "fps": { "description": "Frames per second (default 30)", "type": "number" },
+                    "width": { "description": "Width of the recording, in pixels", "type": "number" }, "height": { "description": "Height of the recording, in pixels", "type": "number" }
                 } })),
             |s, inv| {
                 let dir = PathBuf::from(inv.str_arg("dir")?);
@@ -2304,7 +2304,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("demo.keys", "Show Keys", Access::Read)
                 .description("Shows a shortcut on screen, bottom right (\"⌘R\"), for `seconds` (default 1.5): what a viewer would press.")
-                .params(json!({ "type": "object", "required": ["keys"], "properties": { "keys": { "type": "string" }, "seconds": { "type": "number" } } })),
+                .params(json!({ "type": "object", "required": ["keys"], "properties": { "keys": { "description": "The keys to show, as written (`⌘R`)", "type": "string" }, "seconds": { "description": "How long to show them, in seconds", "type": "number" } } })),
             |s, inv| {
                 s.recorder.show_keys(inv.str_arg("keys")?, inv.args["seconds"].as_f64().unwrap_or(1.5));
                 s.ctx.request_repaint();
@@ -2314,7 +2314,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("demo.caption", "Show Caption", Access::Read)
                 .description("Shows a caption along the bottom for `seconds` (default 4); empty text hides it.")
-                .params(json!({ "type": "object", "required": ["text"], "properties": { "text": { "type": "string" }, "seconds": { "type": "number" } } })),
+                .params(json!({ "type": "object", "required": ["text"], "properties": { "text": { "description": "The caption", "type": "string" }, "seconds": { "description": "How long to show it, in seconds", "type": "number" } } })),
             |s, inv| {
                 s.recorder.show_caption(inv.str_arg("text")?, inv.args["seconds"].as_f64().unwrap_or(4.0));
                 s.ctx.request_repaint();
@@ -2324,7 +2324,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("demo.new_app", "Show New App", Access::Read)
                 .description("Shows File › New App's picker with `template` (an id from project.templates) picked, as a person would see it; `close: true` closes it. Making the app is project.new.")
-                .params(json!({ "type": "object", "properties": { "template": { "type": "string" }, "close": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "properties": { "template": { "description": "The template to highlight", "type": "string" }, "close": { "description": "Close the picker", "type": "boolean" } } })),
             |s, inv| {
                 s.show_new_app = Some(if inv.args["close"].as_bool() == Some(true) {
                     usize::MAX
@@ -2385,7 +2385,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("lsp.log", "rust-analyzer Log", Access::Read)
                 .description("The last lines rust-analyzer wrote to its log, and failed requests.")
-                .params(json!({ "type": "object", "properties": { "lines": { "type": "integer", "default": 50 } } })),
+                .params(json!({ "type": "object", "properties": { "lines": { "description": "How many of the last lines to return", "type": "integer", "default": 50 } } })),
             |s, inv| {
                 let n = opt_usize(inv, "lines").unwrap_or(50);
                 let log = &s.lsp.log;

@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "apps/*", "examples/*", "toolchain-set/check", "toolchain-set/bundle"]
+members = ["crates/*", "apps/*", "examples/*", "tools/*", "toolchain-set/check", "toolchain-set/bundle"]
 # The set check is heavy; build it explicitly (`cargo build -p perox-set-check`).
-default-members = ["crates/*", "apps/*", "examples/*"]
+default-members = ["crates/*", "apps/*", "examples/*", "tools/*"]
 
 [workspace.package]
 version = "0.7.0"

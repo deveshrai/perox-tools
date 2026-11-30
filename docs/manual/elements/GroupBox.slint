@@ -1,0 +1,14 @@
+import { GroupBox, VerticalBox, CheckBox } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 300px;
+    VerticalBox {
+        GroupBox {
+            title: "Notifications";
+            VerticalBox {
+                CheckBox { text: "Email me a summary"; checked: true; }
+                CheckBox { text: "Sound on new messages"; }
+            }
+        }
+    }
+}

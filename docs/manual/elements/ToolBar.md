@@ -1,0 +1,1 @@
+A row of buttons along the top of a window. It's a palette template: it drops a `HorizontalBox` named `toolbar`, set up with toolbar spacing and its buttons at the start. Give each button an [action](../guide/menus.md#actions) to share it with a menu item.

@@ -1,0 +1,20 @@
+[package]
+name = "manual-samples"
+description = "Every Rust sample in the PeroxIDE manual, in one app that builds: the manual includes them from here by anchor."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+perox-ui = { workspace = true, features = ["sqlite"] }
+slint = { version = "=1.19.0" }
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true
+
+[dev-dependencies]
+i-slint-backend-testing = "=1.19.0"

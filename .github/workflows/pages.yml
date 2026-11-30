@@ -1,11 +1,12 @@
 name: Website
 
-# The site (site/) with the pictures it uses from the repository, on GitHub Pages.
+# The site (site/) with the pictures it uses from the repository, and the manual
+# (docs/manual, built by tools/manual), on GitHub Pages.
 
 on:
   push:
     branches: [main]
-    paths: ["site/**", "docs/screenshots/**", "examples/pop-stencil/docs/**", "assets/brand/**", ".github/workflows/pages.yml"]
+    paths: ["site/**", "docs/screenshots/**", "docs/manual/**", "tools/manual/**", "examples/manual-samples/**", "apps/peroxide/templates/**", "examples/pop-stencil/docs/**", "assets/brand/**", ".github/workflows/pages.yml"]
   workflow_dispatch:
 
 permissions:
@@ -25,10 +26,16 @@ jobs:
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
+      - run: rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the manual
+        run: cargo run --release -p perox-manual -- _manual
       - name: Put the site together
         run: |
           mkdir -p _site/img
           cp -R site/. _site/
+          cp -R _manual _site/manual
           cp assets/brand/icon-64.png assets/brand/icon-256.png _site/img/
           cp docs/screenshots/designer.png docs/screenshots/debugger.png docs/screenshots/templates.png _site/img/
           cp examples/pop-stencil/docs/app-father.png _site/img/pop-stencil.png

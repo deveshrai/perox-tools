@@ -1,0 +1,11 @@
+import { VerticalBox, Button, LineEdit } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 280px;
+    VerticalBox {
+        Text { text: "Sign in"; font-size: 18px; font-weight: 600; }
+        LineEdit { placeholder-text: "Email"; }
+        LineEdit { placeholder-text: "Password"; input-type: password; }
+        Button { text: "Continue"; primary: true; }
+    }
+}

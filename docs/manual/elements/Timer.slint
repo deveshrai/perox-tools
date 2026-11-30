@@ -1,0 +1,11 @@
+export component Example inherits Window {
+    width: 240px;
+    height: 100px;
+    in-out property <int> seconds;
+    Timer {
+        interval: 1s;
+        running: true;
+        triggered => { root.seconds += 1; }
+    }
+    Text { text: "Open for " + root.seconds + " s"; font-size: 18px; }
+}

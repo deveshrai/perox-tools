@@ -1,0 +1,9 @@
+import { VerticalBox, Switch } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 260px;
+    VerticalBox {
+        Switch { text: "Wi-Fi"; checked: true; }
+        Switch { text: "Bluetooth"; }
+    }
+}

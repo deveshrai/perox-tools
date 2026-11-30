@@ -1,0 +1,12 @@
+import { VerticalBox, ComboBox } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 260px;
+    VerticalBox {
+        Text { text: "Size"; }
+        ComboBox {
+            model: ["Small", "Medium", "Large"];
+            current-index: 1;
+        }
+    }
+}

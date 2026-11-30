@@ -1,0 +1,9 @@
+import { VerticalBox, Slider } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 300px;
+    VerticalBox {
+        Text { text: "Volume"; }
+        Slider { value: 65; minimum: 0; maximum: 100; }
+    }
+}

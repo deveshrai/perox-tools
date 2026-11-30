@@ -1,0 +1,19 @@
+import { TabWidget, VerticalBox, Switch } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 320px;
+    height: 170px;
+    TabWidget {
+        Tab {
+            title: "General";
+            VerticalBox {
+                alignment: start;
+                Switch { text: "Open at login"; checked: true; }
+                Switch { text: "Check for updates"; }
+            }
+        }
+        Tab {
+            title: "Advanced";
+        }
+    }
+}

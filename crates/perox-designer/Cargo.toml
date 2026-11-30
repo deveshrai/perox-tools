@@ -28,3 +28,7 @@ workspace = true
 # 0.12 must use the same mode or it won't compile (Linux, both in one binary).
 [target.'cfg(target_os = "linux")'.dependencies]
 fontique = { version = "0.12", default-features = false, features = ["fontconfig-dlopen"] }
+
+[dev-dependencies]
+serde_json.workspace = true
+image.workspace = true

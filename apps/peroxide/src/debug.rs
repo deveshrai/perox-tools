@@ -525,9 +525,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("debug.start", "Start Debugging", Access::Execute)
                 .description("Builds the program and runs it under the debugger (lldb-dap), stopping at breakpoints and on panics. With `test` (a full test name from test.list), debugs that one test instead. `target` picks a binary when there are several; `args` go to the program.")
                 .params(json!({ "type": "object", "properties": {
-                    "test": { "type": "string" }, "harness": { "type": "string" },
-                    "target": { "type": "string" },
-                    "args": { "type": "array", "items": { "type": "string" } }
+                    "test": { "description": "Debug this test (its full name) instead of the program", "type": "string" }, "harness": { "description": "For a test: its harness (from test.list)", "type": "string" },
+                    "target": { "description": "The binary to debug (default: the package's)", "type": "string" },
+                    "args": { "description": "Arguments for the program", "type": "array", "items": { "type": "string" } }
                 } })),
             |s, inv| {
                 if let Some(name) = inv.args.get("test").and_then(Value::as_str) {
@@ -620,7 +620,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("debug.select_frame", "Select Frame", Access::Execute)
                 .description("Looks at another frame of the call stack (by `index` from debug.state): its locals and source line.")
-                .params(json!({ "type": "object", "required": ["index"], "properties": { "index": { "type": "integer", "minimum": 0 } } })),
+                .params(json!({ "type": "object", "required": ["index"], "properties": { "index": { "description": "The frame, from 0 (the innermost) as debug.state lists them", "type": "integer", "minimum": 0 } } })),
             |s, inv| {
                 let i = inv.args.get("index").and_then(Value::as_u64).ok_or_else(|| err("`index` is required"))? as usize;
                 let d = need_session(s)?;
@@ -635,7 +635,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("debug.variables", "Variables", Access::Read)
                 .description("The children of a variable (fields, elements) by its `reference` from debug.state or an earlier call. The first call fetches them: if `loading` is true, call again.")
-                .params(json!({ "type": "object", "required": ["reference"], "properties": { "reference": { "type": "integer", "minimum": 1 } } })),
+                .params(json!({ "type": "object", "required": ["reference"], "properties": { "reference": { "description": "A variable's reference (from debug.variables or debug.state), to list its children", "type": "integer", "minimum": 1 } } })),
             |s, inv| {
                 let r = inv.args.get("reference").and_then(Value::as_i64).ok_or_else(|| err("`reference` is required"))?;
                 let d = need_session(s)?;
@@ -652,7 +652,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("debug.evaluate", "Evaluate", Access::Execute)
                 .description("Evaluates an expression in the current frame, as typed in the Debug Console; the result is appended to the console (debug.console). LLDB syntax: `count`, `names.len()` won't work but `names` and `*ptr` do.")
-                .params(json!({ "type": "object", "required": ["expression"], "properties": { "expression": { "type": "string" } } })),
+                .params(json!({ "type": "object", "required": ["expression"], "properties": { "expression": { "description": "A Rust expression, worked out in the selected frame", "type": "string" } } })),
             |s, inv| {
                 let e = inv.str_arg("expression")?.to_owned();
                 let d = need_session(s)?;
@@ -664,7 +664,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("debug.console", "Debug Console", Access::Read)
                 .description("The Debug Console: the program's output, the debugger's messages, and evaluated expressions. `lines` (default 50) from the end.")
-                .params(json!({ "type": "object", "properties": { "lines": { "type": "integer", "default": 50 } } })),
+                .params(json!({ "type": "object", "properties": { "lines": { "description": "How many of the last lines to return", "type": "integer", "default": 50 } } })),
             |s, inv| {
                 let n = inv.args.get("lines").and_then(Value::as_u64).unwrap_or(50) as usize;
                 let text: String = s
@@ -679,7 +679,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("debug.watch", "Add Watch", Access::Execute)
                 .description("Adds a watch expression, evaluated at every stop (debug.state lists them). `remove` (an index) takes one away instead.")
-                .params(json!({ "type": "object", "properties": { "expression": { "type": "string" }, "remove": { "type": "integer", "minimum": 0 } } })),
+                .params(json!({ "type": "object", "properties": { "expression": { "description": "The expression to add", "type": "string" }, "remove": { "description": "Remove this expression instead of adding it", "type": "integer", "minimum": 0 } } })),
             |s, inv| {
                 let d = need_session(s)?;
                 if let Some(i) = inv.args.get("remove").and_then(Value::as_u64) {
@@ -695,7 +695,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("debug.toggle_breakpoint", "Toggle Breakpoint", Access::Execute)
                 .description("Adds or removes a breakpoint on a line (1-based). Without arguments, on the cursor's line.")
                 .params(json!({ "type": "object", "properties": {
-                    "path": { "type": "string" }, "line": { "type": "integer", "minimum": 1 }
+                    "path": { "description": "File, relative to the project root (default: the active file)", "type": "string" }, "line": { "description": "Line, from 1 (default: the cursor's)", "type": "integer", "minimum": 1 }
                 } })),
             |s, inv| {
                 let (path, line) = match inv.args.get("line").and_then(Value::as_u64) {

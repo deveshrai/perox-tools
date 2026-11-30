@@ -1,0 +1,58 @@
+# perox_ui
+
+`perox_ui` is the runtime every PeroxIDE window app uses, on top of [Slint](https://slint.dev). Slint draws the window and runs its event loop. `perox_ui` adds what desktop apps need around that: native message boxes, the system's Open and Save dialogs, dialogs designed in `.slint`, work on another thread with progress, drawing in Rust, and tables from SQLite.
+
+It ships inside your app, under MIT or Apache-2.0, so your app can use any licence you choose.
+
+## What's in it
+
+| Item | What it does | Page |
+|---|---|---|
+| `include_ui!()` | Brings in the windows `build.rs` compiled, with a handlers trait for each | [Generated code](generated.md) |
+| `msgbox` | Native message boxes: information, warning, error, OK/Cancel, Yes/No, your own buttons | [msgbox](msgbox.md) |
+| `files` | The system's Open, Save and folder dialogs | [files](files.md) |
+| `dialog` | `exec` for dialogs designed in `.slint`, and the button that closed them | [dialog](dialog.md) |
+| `background` | Slow work on another thread, with progress shown in the window | [background](background.md) |
+| `canvas` | Drawing in Rust with tiny-skia, shown in an `Image` | [canvas](canvas.md) |
+| `data` | Tables of text as list and table models; SQLite queries (feature `sqlite`) | [data](data.md) |
+| `snapshot` | A PNG of the running window | [snapshot](snapshot.md) |
+| `slint` | Slint itself, re-exported, so the versions always match | |
+
+## Adding it to an app
+
+**File › New App** sets all of this up. By hand, an app needs `perox-ui` and `slint` as dependencies, and `perox-slint` to compile the UI in `build.rs`:
+
+```toml
+[dependencies]
+perox-ui = "0.7"
+slint = "=1.19.0"
+
+[build-dependencies]
+perox-slint = { version = "0.7", features = ["build"] }
+```
+
+For SQLite, turn on the `sqlite` feature: `perox-ui = { version = "0.7", features = ["sqlite"] }`.
+
+The app's `build.rs`:
+
+```rust
+{{#include ../../../examples/manual-samples/build.rs:build}}
+```
+
+And its `src/main.rs`, which brings the windows in with [`include_ui!`](generated.md), implements the handlers and runs the main window:
+
+```rust
+{{#include ../../../examples/manual-samples/src/main.rs:include}}
+```
+
+```rust
+{{#include ../../../examples/manual-samples/src/main.rs:main}}
+```
+
+## Threads
+
+Slint windows live on the main thread, the UI thread. Every `perox_ui` function that takes a window runs on that thread, and the message boxes and file dialogs wait there until they're answered. For work that takes longer than a moment, use [`background::run`](background.md); it keeps the window responsive and hands the result back on the UI thread.
+
+## Samples in this reference
+
+Every Rust sample in this manual comes from one app, [`examples/manual-samples`](../../../examples/manual-samples). It is built and checked with clippy on every change, so the samples always compile against the current API.

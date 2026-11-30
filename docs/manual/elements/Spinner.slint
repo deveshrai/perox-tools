@@ -1,0 +1,9 @@
+import { HorizontalBox, Spinner } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 240px;
+    HorizontalBox {
+        Spinner { progress: 0.4; width: 32px; height: 32px; }
+        Text { text: "Loading…"; vertical-alignment: center; }
+    }
+}

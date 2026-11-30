@@ -1,0 +1,12 @@
+import { VerticalBox, StandardListView } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 240px;
+    height: 170px;
+    VerticalBox {
+        StandardListView {
+            model: [{ text: "Apples" }, { text: "Bread" }, { text: "Cheese" }, { text: "Dates" }];
+            current-item: 1;
+        }
+    }
+}

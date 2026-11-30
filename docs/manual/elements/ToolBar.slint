@@ -1,0 +1,16 @@
+import { HorizontalBox, VerticalBox, Button } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 360px;
+    VerticalLayout {
+        toolbar := HorizontalBox {
+            alignment: start;
+            padding: 4px;
+            spacing: 4px;
+            Button { text: "New"; }
+            Button { text: "Open"; }
+            Button { text: "Save"; }
+        }
+        Rectangle { height: 60px; }
+    }
+}

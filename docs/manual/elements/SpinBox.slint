@@ -1,0 +1,9 @@
+import { VerticalBox, SpinBox } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 220px;
+    VerticalBox {
+        Text { text: "Copies"; }
+        SpinBox { value: 2; minimum: 1; maximum: 99; }
+    }
+}

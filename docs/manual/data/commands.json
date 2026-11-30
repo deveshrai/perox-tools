@@ -1,0 +1,3458 @@
+{
+  "commands": [
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The most recent entries of the IDE's Activity panel, newest last: commands run by the user and by agents.",
+      "id": "activity.recent",
+      "params": {
+        "properties": {
+          "limit": {
+            "default": 50,
+            "description": "How many entries, newest first",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Recent Activity"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Name and version of the running PeroxIDE, and whether a project is open.",
+      "id": "app.info",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "About This IDE"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "app.quit",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Q",
+      "shortcut_mac": "⌘Q",
+      "title": "Quit PeroxIDE"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "app.settings",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Comma",
+      "shortcut_mac": "⌘,",
+      "title": "Settings…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo build`.",
+      "id": "build.build",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+B",
+      "shortcut_mac": "⌘B",
+      "title": "Build"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo check`: fast type checking without building.",
+      "id": "build.check",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Shift+K",
+      "shortcut_mac": "⇧⌘K",
+      "title": "Check"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo clippy` for lints.",
+      "id": "build.clippy",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Clippy"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files. Review the result with git.diff.",
+      "id": "build.clippy_fix",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Apply Clippy Fixes"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Saves all files and runs `cargo fmt --all` (rustfmt on every file); open files reload with the result.",
+      "id": "build.fmt",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Format Project"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo fmt --all -- --check`: lists the files rustfmt would change, with the diff, and changes nothing.",
+      "id": "build.fmt_check",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Check Formatting"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The last lines of the Output panel: cargo's messages and the program's output.",
+      "id": "build.output",
+      "params": {
+        "properties": {
+          "lines": {
+            "default": 100,
+            "description": "How many of the last lines to return",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Build Output"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
+      "id": "build.package",
+      "params": {
+        "properties": {
+          "formats": {
+            "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`); default: every one this system can make",
+            "items": {
+              "enum": [
+                "app",
+                "dmg",
+                "deb",
+                "appimage",
+                "msi",
+                "zip"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "path": {
+            "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Package App…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo run`: builds and starts the program. A GUI app's output appears in Output; a console program (no GUI toolkit among its dependencies, or `[package.metadata.peroxide] kind = \"console\"`) starts in the terminal panel, where it can be typed to. In a workspace, the app of the file being edited (`-p`).",
+      "id": "build.run",
+      "params": {
+        "properties": {
+          "args": {
+            "description": "Arguments for the program",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": "Ctrl+R",
+      "shortcut_mac": "⌘R",
+      "title": "Run"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.",
+      "id": "build.snapshot",
+      "params": {
+        "properties": {
+          "args": {
+            "description": "Arguments for the app",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "delay_ms": {
+            "description": "Milliseconds to let the window settle first (default 1500)",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "out": {
+            "description": "Where to save the PNG (default: a temporary file, returned)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Run and Screenshot"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Whether a cargo command is running, and how the last one ended.",
+      "id": "build.status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Build Status"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Stops the running cargo command and the program it started.",
+      "id": "build.stop",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Stop"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs `cargo test`; results also go to the Test Explorer (test.results).",
+      "id": "build.test",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Shift+T",
+      "shortcut_mac": "⇧⌘T",
+      "title": "Run Tests"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Gets or sets the SQLite file (relative to the crate root, created if missing) that the designer runs bound queries on, to show data while designing. Kept in ui/slint-project.json. The app opens its own database at run time with perox_ui::data::Database::open.",
+      "id": "data.database",
+      "params": {
+        "properties": {
+          "file": {
+            "description": "e.g. data/app.db; omit to read",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Design Database"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs SQL that changes the design database (CREATE TABLE, INSERT, …; several statements are fine) and returns the rows changed.",
+      "id": "data.execute",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "sql": {
+            "description": "A statement that changes data (INSERT, UPDATE, CREATE TABLE…)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Change Design Database"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Runs a SELECT on the design database (data.database) and returns its columns and up to 200 rows as text.",
+      "id": "data.query",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "sql": {
+            "description": "A query (SELECT…); its rows come back as text",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Query Design Database"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Every breakpoint, and in a session whether the debugger could place it (`verified`).",
+      "id": "debug.breakpoints",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Breakpoints"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Removes every breakpoint.",
+      "id": "debug.clear_breakpoints",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Remove All Breakpoints"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The Debug Console: the program's output, the debugger's messages, and evaluated expressions. `lines` (default 50) from the end.",
+      "id": "debug.console",
+      "params": {
+        "properties": {
+          "lines": {
+            "default": 50,
+            "description": "How many of the last lines to return",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Debug Console"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Resumes the paused program. When not debugging, starts debugging (like F5).",
+      "id": "debug.continue",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F5",
+      "shortcut_mac": "F5",
+      "title": "Continue"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Evaluates an expression in the current frame, as typed in the Debug Console; the result is appended to the console (debug.console). LLDB syntax: `count`, `names.len()` won't work but `names` and `*ptr` do.",
+      "id": "debug.evaluate",
+      "params": {
+        "properties": {
+          "expression": {
+            "description": "A Rust expression, worked out in the selected frame",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expression"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Evaluate"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Pauses the running program.",
+      "id": "debug.pause",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Pause"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Looks at another frame of the call stack (by `index` from debug.state): its locals and source line.",
+      "id": "debug.select_frame",
+      "params": {
+        "properties": {
+          "index": {
+            "description": "The frame, from 0 (the innermost) as debug.state lists them",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Select Frame"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Builds the program and runs it under the debugger (lldb-dap), stopping at breakpoints and on panics. With `test` (a full test name from test.list), debugs that one test instead. `target` picks a binary when there are several; `args` go to the program.",
+      "id": "debug.start",
+      "params": {
+        "properties": {
+          "args": {
+            "description": "Arguments for the program",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "harness": {
+            "description": "For a test: its harness (from test.list)",
+            "type": "string"
+          },
+          "target": {
+            "description": "The binary to debug (default: the package's)",
+            "type": "string"
+          },
+          "test": {
+            "description": "Debug this test (its full name) instead of the program",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Start Debugging"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Whether the program is running, stopped (why, where), or done; the call stack (`index` for debug.select_frame); the current frame's locals (`reference` > 0 can be opened with debug.variables); watches.",
+      "id": "debug.state",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Debug State"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Steps into the call on this line.",
+      "id": "debug.step_in",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F11",
+      "shortcut_mac": "F11",
+      "title": "Step Into"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs until the current function returns.",
+      "id": "debug.step_out",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Shift+F11",
+      "shortcut_mac": "⇧F11",
+      "title": "Step Out"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs to the next line in this function.",
+      "id": "debug.step_over",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F10",
+      "shortcut_mac": "F10",
+      "title": "Step Over"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Ends the debug session and the program. When not debugging, stops the running cargo command.",
+      "id": "debug.stop",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Shift+F5",
+      "shortcut_mac": "⇧F5",
+      "title": "Stop Debugging"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Adds or removes a breakpoint on a line (1-based). Without arguments, on the cursor's line.",
+      "id": "debug.toggle_breakpoint",
+      "params": {
+        "properties": {
+          "line": {
+            "description": "Line, from 1 (default: the cursor's)",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "description": "File, relative to the project root (default: the active file)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": "F9",
+      "shortcut_mac": "F9",
+      "title": "Toggle Breakpoint"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The children of a variable (fields, elements) by its `reference` from debug.state or an earlier call. The first call fetches them: if `loading` is true, call again.",
+      "id": "debug.variables",
+      "params": {
+        "properties": {
+          "reference": {
+            "description": "A variable's reference (from debug.variables or debug.state), to list its children",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "reference"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Variables"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Adds a watch expression, evaluated at every stop (debug.state lists them). `remove` (an index) takes one away instead.",
+      "id": "debug.watch",
+      "params": {
+        "properties": {
+          "expression": {
+            "description": "The expression to add",
+            "type": "string"
+          },
+          "remove": {
+            "description": "Remove this expression instead of adding it",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Watch"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows a caption along the bottom for `seconds` (default 4); empty text hides it.",
+      "id": "demo.caption",
+      "params": {
+        "properties": {
+          "seconds": {
+            "description": "How long to show it, in seconds",
+            "type": "number"
+          },
+          "text": {
+            "description": "The caption",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Caption"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows a shortcut on screen, bottom right (\"⌘R\"), for `seconds` (default 1.5): what a viewer would press.",
+      "id": "demo.keys",
+      "params": {
+        "properties": {
+          "keys": {
+            "description": "The keys to show, as written (`⌘R`)",
+            "type": "string"
+          },
+          "seconds": {
+            "description": "How long to show them, in seconds",
+            "type": "number"
+          }
+        },
+        "required": [
+          "keys"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Keys"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows File › New App's picker with `template` (an id from project.templates) picked, as a person would see it; `close: true` closes it. Making the app is project.new.",
+      "id": "demo.new_app",
+      "params": {
+        "properties": {
+          "close": {
+            "description": "Close the picker",
+            "type": "boolean"
+          },
+          "template": {
+            "description": "The template to highlight",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show New App"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "A component's actions: callbacks without parameters, which menu items and buttons share. For each: name, its `<name>_enabled` property if it can be disabled, and the elements that run it (paths).",
+      "id": "designer.actions",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Form Actions"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Adds a .slint component library to the project (library-paths in ui/slint-project.json): a .slint file (import { X } from \"@name\") or a folder (import { X } from \"@name/file.slint\"). Its components appear in the palette and designer.components; the build and the preview find them.",
+      "id": "designer.add_library",
+      "params": {
+        "properties": {
+          "library": {
+            "description": "The library's .slint file or folder (absolute, or relative to the project)",
+            "type": "string"
+          },
+          "name": {
+            "description": "Letters, digits, - and _",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Component Library"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Brings an image (png, jpg, svg, gif, webp) or font (ttf, otf) file into the .slint file's folder (copied to images/ or fonts/ unless it's already inside) so the app embeds it. Images: returns the `@image-url(...)` expression to set as `source` or `icon`. Fonts: adds `import \"fonts/X.ttf\";` to the file and returns the family name for `font-family` / `default-font-family`.",
+      "id": "designer.add_resource",
+      "params": {
+        "properties": {
+          "file": {
+            "description": "Absolute path of the image or font file",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Image or Font"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".",
+      "id": "designer.add_widget",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "id": {
+            "description": "An id for the new element",
+            "type": "string"
+          },
+          "index": {
+            "description": "Child position; default: last",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "kind": {
+            "description": "The element: `Button`, `VerticalBox`, a project component…",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "props": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Properties to set, as .slint expressions by name",
+            "type": "object"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Gets or sets the style and colour scheme the app is built with, kept in ui/slint-project.json (metadata.peroxide) and applied by perox_slint::build::compile. style: fluent, cupertino, material, cosmic, or null for each OS's own. color_scheme: light, dark, or null to follow the system. Omit both to just read them. Rebuild for the running app to change.",
+      "id": "designer.app_style",
+      "params": {
+        "properties": {
+          "color_scheme": {
+            "description": "`light`, `dark`, or null to follow the system",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "style": {
+            "description": "`fluent`, `cupertino`, `material`, `cosmic`, or null for each system's own",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "App Style"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Binds a StandardTableView, StandardListView or ComboBox to a SQL query: exposes its data (<id>_rows / <id>_model), declares `<id>_query`, writes a table's columns from the query's, and turns on perox-ui's sqlite feature. The build then generates `<Window>::load_<id>(&db)`, which runs the query and fills the widget. The designer shows the rows from the design database.",
+      "id": "designer.bind_query",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "sql": {
+            "description": "The query whose rows fill the widget",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Bind to Query"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Qt-style Break Layout: a layout (VerticalBox, HorizontalBox, GridBox…) becomes a Rectangle, or a window/tab/rectangle holding a single layout takes over its children. Every element keeps its place, now as x, y, width, height. The form must be showing in the designer.",
+      "id": "designer.break_layout",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Break Layout"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Components a form can use besides Slint's own: reusable components in this file, exported ones from the project's other .slint files, and its libraries' (library-paths in ui/slint-project.json). Each with what designer.add_widget imports it from.",
+      "id": "designer.components",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Project Components"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Declares a callback on a component's root: an event the component raises (`callback picked(index: int);`), which forms using it handle like a button's clicked, and which a window's Rust handlers trait gets as a method. `params` is a list of [name, type].",
+      "id": "designer.declare_callback",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The callback's name",
+            "type": "string"
+          },
+          "params": {
+            "description": "Its parameters, as [name, type] pairs: [[\"index\", \"int\"]]",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Declare Callback"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Declares a property on a component's root: `in` for what forms using a component set on it, `out` for what it reports, `in-out` for both (and what Rust can read and write on a window), `private` for its own use. Type is a Slint type (string, length, int, float, bool, color, brush, image, [string], a struct…); `default` is a .slint expression. Remove one with designer.remove_declaration.",
+      "id": "designer.declare_property",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "default": {
+            "description": "Its default value, as a .slint expression",
+            "type": "string"
+          },
+          "name": {
+            "description": "The property's name",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "type": {
+            "description": "Its .slint type: `string`, `int`, `bool`, `[string]`…",
+            "type": "string"
+          },
+          "visibility": {
+            "description": "Default: in",
+            "enum": [
+              "in",
+              "out",
+              "in-out",
+              "private"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Declare Property"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes an element's property readable and writable from Rust: names the element if needed and declares `in-out property <type> <id>_<prop> <=> <id>.<prop>;`, so the generated component gets get_<id>_<prop>() and set_<id>_<prop>(). With expose: false, removes that declaration.",
+      "id": "designer.expose",
+      "params": {
+        "properties": {
+          "as": {
+            "description": "The root property's name (default <id>_<prop>); e.g. a component passing its LineEdit's text through as `text`",
+            "type": "string"
+          },
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "expose": {
+            "description": "Default true",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "The property, e.g. text, checked, value",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Use Property from Code"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Like double-clicking an event in the designer: wires the element's callback to `<id>_<event>` if it isn't yet, then shows the Rust method (adding it to the `impl <Component>Handlers` block).",
+      "id": "designer.go_to_handler",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "event": {
+            "description": "The event (`clicked`); default: the element's main one",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Go to Element Handler"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Puts a container's freely placed children into a layout, ordered by where they sit: direction vertical, horizontal or grid. A nested Rectangle becomes the layout; a window or tab gets a new layout inside. The form must be showing in the designer.",
+      "id": "designer.lay_out",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "direction": {
+            "description": "`vertical`, `horizontal` or `grid`",
+            "enum": [
+              "vertical",
+              "horizontal",
+              "grid"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Lay Out"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Wraps every plain text, title and placeholder-text string of a component in @tr(…), so it can be translated. Returns how many it changed.",
+      "id": "designer.make_translatable",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Make All Text Translatable"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Moves an element to child position `index` of `parent` (positions as before the move).",
+      "id": "designer.move_widget",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "index": {
+            "description": "Its new position among the parent's children, from 0",
+            "minimum": 0,
+            "type": "integer"
+          },
+          "parent": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Move Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Shows a callback handler in the code-behind (the `impl <Component>Handlers for …` block), adding an empty method if it's missing.",
+      "id": "designer.open_handler",
+      "params": {
+        "properties": {
+          "form": {
+            "description": "Component, e.g. MainWindow",
+            "type": "string"
+          },
+          "method": {
+            "description": "The handler method's name in Rust",
+            "type": "string"
+          },
+          "params": {
+            "description": "[[name, Rust type], …] for a new method",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "form",
+          "method"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Go to Event Handler"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Removes a property or callback declaration from a component's root (what code or other forms no longer use). Bindings that still use it will show as errors in designer.tree.",
+      "id": "designer.remove_declaration",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The property or callback to remove",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Remove Declaration"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Removes an element (and its children) from a component.",
+      "id": "designer.remove_widget",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Remove Element"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Images in a .slint file's folder (paths for @image-url, relative to the file) and the fonts it imports, with their family names.",
+      "id": "designer.resources",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Form Resources"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Renders a .slint component (the file's main window by default) to a PNG, exactly as Slint draws it, at its natural size or `width`×`height` points. `style` (fluent, cupertino, material, cosmic; default: the app's, else this OS's), `dark` (default: the app's scheme, else light), `scale` (pixels per point, default 2). Saved under target/peroxide/screenshots/ unless `out` (inside the project) is given; returns the path. Uses unsaved edits if the file is open. Tables bound to queries show the design database's rows.",
+      "id": "designer.screenshot",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "dark": {
+            "description": "The dark colour scheme (default: the app's, else light)",
+            "type": "boolean"
+          },
+          "height": {
+            "description": "Height in points (default: the form's preferred height)",
+            "type": "number"
+          },
+          "language": {
+            "description": "Show it translated (a language from i18n.strings)",
+            "type": "string"
+          },
+          "out": {
+            "description": "Where to save the PNG (default: a temporary file, returned)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "scale": {
+            "description": "Pixels per point (default 2)",
+            "maximum": 4,
+            "minimum": 0.5,
+            "type": "number"
+          },
+          "style": {
+            "description": "`fluent`, `cupertino`, `material` or `cosmic` (default: the app's)",
+            "type": "string"
+          },
+          "width": {
+            "description": "Width in points (default: the form's preferred width)",
+            "type": "number"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Form Screenshot"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows a form in the designer with an element selected (for screenshots and pointing things out).",
+      "id": "designer.select",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Select Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Declares an action (`callback name();`, a method of the generated <Component>Handlers trait) if it's missing, and sets whether it can be disabled: `in-out property <bool> name_enabled: true;` that every element running it binds `enabled` to, so Rust's `set_name_enabled(false)` greys out its menu items and buttons together.",
+      "id": "designer.set_action",
+      "params": {
+        "properties": {
+          "can_disable": {
+            "description": "Default: false",
+            "type": "boolean"
+          },
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The action's name (`save`)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Form Action"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes an element's property change smoothly: `animate <property> { duration: …; easing: …; }`. duration like \"200ms\" or \"1s\" (an expression is fine); easing: linear, ease, ease-in, ease-out, ease-in-out, ease-out-back, ease-out-elastic, ease-out-bounce, cubic-bezier(…). remove: true stops animating it.",
+      "id": "designer.set_animation",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "duration": {
+            "description": "How long changes take: `250ms`",
+            "type": "string"
+          },
+          "easing": {
+            "description": "The easing curve: `ease-in-out`, `linear`…",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "property": {
+            "description": "The property to animate",
+            "type": "string"
+          },
+          "remove": {
+            "description": "Stop animating it",
+            "type": "boolean"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Animate Property"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Wires an element's callback (clicked, edited, accepted, toggled, changed, selected, …) to a root callback `method` (declared if missing, and so a method of the generated <Component>Handlers trait), or unwires it when method is null. Or, with `code` instead of `method`, gives it .slint statements to run (`root.current = i; root.picked(i);`), for behaviour that stays in the form; `params` names the event's arguments.",
+      "id": "designer.set_handler",
+      "params": {
+        "properties": {
+          "code": {
+            "description": "The .slint code to run instead of a Rust handler",
+            "type": "string"
+          },
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "event": {
+            "description": "The event: `clicked`, `edited`…",
+            "type": "string"
+          },
+          "method": {
+            "description": "The root callback to call (default: `<id>_<event>`)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "params": {
+            "description": "The event's parameter names, passed on to the callback",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Event Handler"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes an element repeat for each item of a model (`for item in root.items`, also `for item[i] in …`) or show only when a condition holds (`if root.show`), or, with null, a plain element again. Inside, `item` (and `i`) can be used in its properties.",
+      "id": "designer.set_header",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "header": {
+            "description": "The text above the component (imports and comments)",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Repeat or Show If"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.",
+      "id": "designer.set_property",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The property: `text`, `width`…",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "value": {
+            "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Element Property"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "The focusable widgets in tab order (Slint uses the order of the .slint file), or with `widget` and `move` (\"earlier\" / \"later\"), moves one a place. Moving works within a freely placed container (nothing moves on screen); in a layout the tab order is the layout's order, so it says so instead.",
+      "id": "designer.tab_order",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "move": {
+            "description": "Move it `earlier` or `later` in the tab order",
+            "enum": [
+              "earlier",
+              "later"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "show": {
+            "description": "Number the widgets on the designer's canvas (or stop)",
+            "type": "boolean"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Tab Order"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks. Also lists syntax errors and the preview's compile errors.",
+      "id": "designer.tree",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "Default: the file's main window",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Form Tree"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes an element run an action: its trigger event (clicked, activated, …) forwards to the action's callback and its `enabled` follows the action's flag. Give `widget` for an existing element, or `parent` and `kind` (MenuItem in a Menu, Button in a toolbar) to add a new one captioned after the action.",
+      "id": "designer.use_action",
+      "params": {
+        "properties": {
+          "action": {
+            "description": "The action to use, or null to stop using one",
+            "type": "string"
+          },
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "kind": {
+            "description": "With parent: MenuItem or Button",
+            "type": "string"
+          },
+          "parent": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Use Form Action"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Redoes the last undone edit in a file (default: the active one).",
+      "id": "edit.redo",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The file (default: the active one)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Redo"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Undoes the last edit in a file (default: the active one), whether typed, made by a command, or made in the designer. Not saved.",
+      "id": "edit.undo",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The file (default: the active one)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Undo"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Accepts an item from the completion popup (index into editor.completions, default 0), exactly like pressing Enter on it.",
+      "id": "editor.accept_completion",
+      "params": {
+        "properties": {
+          "index": {
+            "default": 0,
+            "description": "Which completion, from 0, as editor.completions listed them",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Accept Completion"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Applies a quick fix or refactoring from editor.code_action_list by index.",
+      "id": "editor.apply_code_action",
+      "params": {
+        "properties": {
+          "index": {
+            "description": "Which action, from 0, as editor.code_actions listed them",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "index"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Apply Code Action"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The quick fixes and refactorings currently offered (titles, by index).",
+      "id": "editor.code_action_list",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Code Action List"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Asks for quick fixes and refactorings at the cursor or selection. They appear as a menu a moment later; list them with editor.code_action_list and apply one with editor.apply_code_action.",
+      "id": "editor.code_actions",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Period",
+      "shortcut_mac": "⌘.",
+      "title": "Quick Fix…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.",
+      "id": "editor.completions",
+      "params": {
+        "properties": {
+          "limit": {
+            "default": 20,
+            "description": "At most this many",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Completion List"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The active editor's file, cursor line and column (1-based) and selected text.",
+      "id": "editor.cursor",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Cursor Position"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Formats the active file with rustfmt (through rust-analyzer). Undoable; not saved.",
+      "id": "editor.format",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Alt+Shift+F",
+      "shortcut_mac": "⇧⌥F",
+      "title": "Format Document"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Moves the active editor's cursor to a 1-based line (and column) and scrolls there.",
+      "id": "editor.goto_line",
+      "params": {
+        "properties": {
+          "column": {
+            "description": "Column, from 1",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line, from 1",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "line"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Go to Line"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "editor.goto_line_prompt",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+G",
+      "shortcut_mac": "⌃G",
+      "title": "Go to Line…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Results of the last Find All References: file, line, column, and the line's text.",
+      "id": "editor.reference_list",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Reference List"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Finds every use of the symbol at the cursor. Results appear in the References panel a moment later; read them with editor.reference_list.",
+      "id": "editor.references",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Shift+F12",
+      "shortcut_mac": "⇧F12",
+      "title": "Find All References"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Renames the symbol at the active editor's cursor everywhere it's used (all files). Changes are unsaved and undoable.",
+      "id": "editor.rename",
+      "params": {
+        "properties": {
+          "new_name": {
+            "description": "The new name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "new_name"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Rename Symbol"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "editor.rename_prompt",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F2",
+      "shortcut_mac": "F2",
+      "title": "Rename Symbol…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Replaces text between two positions (1-based line and column; end is exclusive) in a file, opening it if needed. Undoable; the file isn't saved.",
+      "id": "editor.replace",
+      "params": {
+        "properties": {
+          "end_column": {
+            "description": "End column (exclusive), from 1",
+            "type": "integer"
+          },
+          "end_line": {
+            "description": "Last line, from 1",
+            "type": "integer"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "start_column": {
+            "description": "Start column, from 1",
+            "type": "integer"
+          },
+          "start_line": {
+            "description": "First line, from 1",
+            "type": "integer"
+          },
+          "text": {
+            "description": "The new text (empty to delete)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Replace Text"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Switches what rust-analyzer runs on save between clippy (lints, with quick fixes) and plain cargo check (faster). Restarts rust-analyzer.",
+      "id": "editor.toggle_clippy_on_save",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Clippy on Save"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Turns formatting Rust files on save on or off.",
+      "id": "editor.toggle_format_on_save",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Format on Save"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Types text into the active editor at the cursor, keystroke by keystroke, as a person would: brackets auto-close, Enter indents, and the completion popup opens. Use editor.completions to see it. Optionally move the cursor first (1-based line/column).",
+      "id": "editor.type",
+      "params": {
+        "properties": {
+          "column": {
+            "description": "Column to type at, from 1 (default: the cursor)",
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line to type at, from 1 (default: the cursor)",
+            "type": "integer"
+          },
+          "text": {
+            "description": "What to type, as if from the keyboard (brackets close themselves, as for a person)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Type Text"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Closes the active editor, or the given file's. Refuses if there are unsaved changes unless `discard` is true.",
+      "id": "file.close",
+      "params": {
+        "properties": {
+          "discard": {
+            "description": "Close even with unsaved changes, losing them",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "The file (default: the active one)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": "Ctrl+W",
+      "shortcut_mac": "⌘W",
+      "title": "Close Editor"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Opens a file in an editor tab (or switches to it) and optionally moves the cursor to a line and column.",
+      "id": "file.open",
+      "params": {
+        "properties": {
+          "column": {
+            "description": "Column, from 1",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "line": {
+            "description": "Line to put the cursor at, from 1",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open File"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "A file's text as the editor has it (including unsaved changes), optionally a range of lines, with line numbers.",
+      "id": "file.read",
+      "params": {
+        "properties": {
+          "end_line": {
+            "description": "Last line, from 1 (default: the end)",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "start_line": {
+            "description": "First line, from 1 (default: 1)",
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Read File"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Saves the active file, or the given one.",
+      "id": "file.save",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The file (default: the active one)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": "Ctrl+S",
+      "shortcut_mac": "⌘S",
+      "title": "Save"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Saves every file with unsaved changes.",
+      "id": "file.save_all",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Alt+S",
+      "shortcut_mac": "⌥⌘S",
+      "title": "Save All"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Replaces a file's whole text. If it's open, the change goes into the editor (undoable, unsaved); otherwise the file is written (and created if needed).",
+      "id": "file.write",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The file's whole new contents",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Write File"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Adds a window or dialog to the project: writes a new .slint file (the type name comes from the file name: settings_dialog.slint → SettingsDialog), exports it from the main .slint file so Rust can use it, and opens it in the designer. Dialogs get OK and Cancel and an `exec` method in Rust.",
+      "id": "form.new",
+      "params": {
+        "properties": {
+          "inherits": {
+            "description": "Instead of a blank window or dialog: inherit this exported component (form inheritance). It starts with everything that form has; its own elements are added after them, and the base's properties can be set on it.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Default: dialog. A component is a reusable part for other forms (offered in the palette), not a window.",
+            "enum": [
+              "window",
+              "dialog",
+              "component"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New Window or Dialog"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "form.new_component_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New Component…"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "form.new_dialog_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New Dialog…"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "form.new_inherited_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New Inherited Form…"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "form.new_window_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New Window…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Local branches, which one is checked out, and their upstreams.",
+      "id": "git.branches",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Branches"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Saves all files and commits the staged changes. With nothing staged, or `all: true`, stages every change first.",
+      "id": "git.commit",
+      "params": {
+        "properties": {
+          "all": {
+            "description": "Stage every change first",
+            "type": "boolean"
+          },
+          "message": {
+            "description": "The commit message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Commit"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Unified diff. With `path`: the file's unstaged changes, or its staged ones with `staged: true`. Without: everything against the last commit. Only saved changes count. `show: true` also shows it in the Diff pane.",
+      "id": "git.diff",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "Only this file",
+            "type": "string"
+          },
+          "show": {
+            "description": "Also open the Diff panel",
+            "type": "boolean"
+          },
+          "staged": {
+            "description": "What's staged, rather than what isn't",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Git Diff"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Throws away working-tree changes to `paths` (or `all: true`): tracked files go back to their staged or committed text, untracked files are DELETED. Can't be undone, so it needs `confirm: true`.",
+      "id": "git.discard",
+      "params": {
+        "properties": {
+          "all": {
+            "description": "Every changed file",
+            "type": "boolean"
+          },
+          "confirm": {
+            "description": "Must be true: discarding can't be undone",
+            "type": "boolean"
+          },
+          "paths": {
+            "description": "Files to discard, relative to the project root",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "confirm"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Discard Changes"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Fetches from the remotes in the background.",
+      "id": "git.fetch",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Fetch"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Recent commits, newest first: hash, author, when, subject. `count` (default 20); `path` limits to one file's history.",
+      "id": "git.log",
+      "params": {
+        "properties": {
+          "count": {
+            "default": 20,
+            "description": "How many commits (default 20)",
+            "type": "integer"
+          },
+          "path": {
+            "description": "Only commits that changed this file",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "History"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Pulls the upstream branch in the background (fast-forward only, so it never makes a merge commit).",
+      "id": "git.pull",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Pull"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Pushes the current branch in the background; a branch without an upstream is pushed to origin and tracks it.",
+      "id": "git.push",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Push"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "A commit's message, changed files and patch, and shows it in the Diff pane.",
+      "id": "git.show",
+      "params": {
+        "properties": {
+          "commit": {
+            "description": "The commit (a hash or `HEAD~1`)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "commit"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Commit"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Stages files (`paths`, relative to the project) or every change (`all: true`).",
+      "id": "git.stage",
+      "params": {
+        "properties": {
+          "all": {
+            "description": "Every changed file",
+            "type": "boolean"
+          },
+          "paths": {
+            "description": "Files, relative to the project root",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Stage"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The branch, its upstream, commits ahead/behind, and each changed file's staged and unstaged state (modified, added, deleted, renamed, untracked, conflicted). Also any fetch/pull/push running and the last one's result.",
+      "id": "git.status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Git Status"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Checks out a branch; `create: true` makes a new one from the current commit. Fails (changing nothing) if local changes would be overwritten.",
+      "id": "git.switch",
+      "params": {
+        "properties": {
+          "branch": {
+            "description": "The branch",
+            "type": "string"
+          },
+          "create": {
+            "description": "Make it first",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Switch Branch"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Takes files (`paths`) or everything (`all: true`) out of the staging area, keeping the changes.",
+      "id": "git.unstage",
+      "params": {
+        "properties": {
+          "all": {
+            "description": "Every changed file",
+            "type": "boolean"
+          },
+          "paths": {
+            "description": "Files, relative to the project root",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Unstage"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "help.about",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "About PeroxIDE"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Adds a language (de, fr, pt_BR, …): writes its .po with every translatable string, untranslated. Also brings existing languages up to date with the forms (new strings added, gone ones dropped). Save the forms first.",
+      "id": "i18n.add_language",
+      "params": {
+        "properties": {
+          "language": {
+            "description": "A language tag: `de`, `fr`, `pt-BR`",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Language"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The translatable (@tr) strings of the .slint files in a form's ui/ folder, each with its context (the component) and its translation in every language (null: not translated yet). Files: ui/translations/<lang>/LC_MESSAGES/<crate>.po, bundled into the app by the build.",
+      "id": "i18n.strings",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Translatable Strings"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Sets one string's translation in a language and saves its .po. `context` is the component the text is in (see i18n.strings); default: the only string with that text.",
+      "id": "i18n.translate",
+      "params": {
+        "properties": {
+          "context": {
+            "description": "The string's context: its component, as i18n.strings lists it",
+            "type": "string"
+          },
+          "language": {
+            "description": "The language tag",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "text": {
+            "description": "The text as written in the form",
+            "type": "string"
+          },
+          "translation": {
+            "description": "The translation (empty to clear it)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Translate String"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The last lines rust-analyzer wrote to its log, and failed requests.",
+      "id": "lsp.log",
+      "params": {
+        "properties": {
+          "lines": {
+            "default": 50,
+            "description": "How many of the last lines to return",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "rust-analyzer Log"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Restarts the language server.",
+      "id": "lsp.restart",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Restart rust-analyzer"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "What rust-analyzer is doing, and recent completion response times in milliseconds.",
+      "id": "lsp.status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "rust-analyzer Status"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.new_token",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "MCP: New Access Token"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.set_access",
+      "params": {
+        "properties": {
+          "value": {
+            "enum": [
+              "read",
+              "edit",
+              "execute"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "MCP: What Agents May Do"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.set_connect_from",
+      "params": {
+        "properties": {
+          "value": {
+            "enum": [
+              "this_computer",
+              "another_device"
+            ]
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "MCP: Connect From"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.set_port",
+      "params": {
+        "properties": {
+          "port": {
+            "maximum": 65535,
+            "minimum": 1024,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "port"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "MCP: Set Port"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.set_start_on_launch",
+      "params": {
+        "properties": {
+          "value": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "value"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "MCP: Turn On When PeroxIDE Starts"
+    },
+    {
+      "access": "execute",
+      "agents": false,
+      "description": "",
+      "id": "mcp.toggle",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Turn MCP Server On or Off"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Forces `frames` frames in a row (default 120) and clears the history first, so perf.stats then says what drawing the window as it is now costs. Wait about frames/60 seconds before reading perf.stats.",
+      "id": "perf.bench",
+      "params": {
+        "properties": {
+          "frames": {
+            "description": "How many frames to time",
+            "maximum": 1000,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Performance Benchmark"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "How fast the IDE draws: frames in the last `window_s` seconds (default 5), frames per second, frame build time (mean, p50, p95, max ms), the slowest frame since the last reset, resident memory, the memory of the programs it started (`helpers_mb`: rust-analyzer…), and forms open vs. forms holding a live preview. With nothing happening, fps should be about 0 (it only draws when something changes). `reset: true` clears the history first (then wait, do something, and ask again).",
+      "id": "perf.stats",
+      "params": {
+        "properties": {
+          "reset": {
+            "description": "Start counting afresh after this report",
+            "type": "boolean"
+          },
+          "window_s": {
+            "description": "Report the last this-many seconds",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Performance Stats"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Errors and warnings: from rust-analyzer (live, as you type) and from the last cargo command.",
+      "id": "problems.list",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "List Problems"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Files in the project (relative paths), respecting .gitignore and skipping target/.",
+      "id": "project.files",
+      "params": {
+        "properties": {
+          "limit": {
+            "default": 2000,
+            "description": "At most this many files",
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "List Project Files"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The open project: root folder, name, packages and their targets (bin, lib, test…).",
+      "id": "project.info",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Project Info"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Creates an app from a template in a new folder and opens it: a GUI app shows its main window in the designer, a console program its main.rs. `path` is the new folder (absolute); its name becomes the package name. `template` is one of project.templates (default: starter).",
+      "id": "project.new",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "Absolute path of a folder that doesn't exist yet (or is empty)",
+            "type": "string"
+          },
+          "template": {
+            "default": "starter",
+            "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`",
+            "enum": [
+              "starter",
+              "document",
+              "records",
+              "dashboard",
+              "drawing",
+              "folder-report",
+              "console"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New App"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "project.new_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New App…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Opens the Cargo project or workspace containing a folder or file. Starts rust-analyzer for it.",
+      "id": "project.open",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "Absolute path",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open Project"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "project.open_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+O",
+      "shortcut_mac": "⌘O",
+      "title": "Open Project…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The templates project.new can start an app from: id, title, what it is, and whether it's a console program.",
+      "id": "project.templates",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "App Templates"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Records the IDE for tutorials: every frame it draws, as PNGs in `dir` (absolute; made if needed), `fps` a second (default 30), with frames.txt giving each frame's time in seconds. `width`/`height` (points) resize the window first. Works with the screen locked. Stop with record.stop.",
+      "id": "record.start",
+      "params": {
+        "properties": {
+          "dir": {
+            "description": "The folder to write the frames to",
+            "type": "string"
+          },
+          "fps": {
+            "description": "Frames per second (default 30)",
+            "type": "number"
+          },
+          "height": {
+            "description": "Height of the recording, in pixels",
+            "type": "number"
+          },
+          "width": {
+            "description": "Width of the recording, in pixels",
+            "type": "number"
+          }
+        },
+        "required": [
+          "dir"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Start Recording"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Whether it's recording, the seconds since it started (to line narration up with what's shown), and frames written.",
+      "id": "record.status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Recording Status"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Stops recording; returns how many frames and seconds. The last frames finish writing a moment after.",
+      "id": "record.stop",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Stop Recording"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Installs what setup.status says is missing: copies the crates installed with PeroxIDE into cargo's cache, starts Apple's command line tools installer, or types the install command (winget, apt, dnf…) into the terminal panel, where it may ask for a password. Call setup.status again when it's done.",
+      "id": "setup.install",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Install What's Missing"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "setup.show",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Up…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "What building apps needs on this computer (Rust, rust-analyzer, the C compiler and linker, on Linux the window and font libraries, the debugger, the crates installed with PeroxIDE), whether each is there, and how a missing one would be installed. Checks again first.",
+      "id": "setup.status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Up Status"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Shows a short message in the IDE's status bar, where the user can see it.",
+      "id": "status.show_message",
+      "params": {
+        "properties": {
+          "text": {
+            "description": "The message, one line.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Status Message"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The text currently visible in the integrated terminal.",
+      "id": "terminal.read",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Read Terminal"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Types a command line into the integrated terminal (a shell in the project folder) and presses Enter. Read the result with terminal.read after a moment.",
+      "id": "terminal.run",
+      "params": {
+        "properties": {
+          "command": {
+            "description": "The shell command line to run in the terminal panel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "command"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Run in Terminal"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "terminal.show",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Backtick",
+      "shortcut_mac": "⌃`",
+      "title": "Terminal"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Builds the tests (`cargo test --no-run`) and lists every test in the project. Runs in the background: test.list reports `discovering` until it's done.",
+      "id": "test.discover",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Find Tests"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Opens the source of a test (by full name) at its function.",
+      "id": "test.go_to",
+      "params": {
+        "properties": {
+          "harness": {
+            "description": "The test's harness (from test.list)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The test's full name",
+            "type": "string"
+          },
+          "target": {
+            "description": "The test's target (from test.list)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Go to Test"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Every known test with its target and state (not_run, running, passed, failed, ignored), plus counts. `filter` keeps names containing it.",
+      "id": "test.list",
+      "params": {
+        "properties": {
+          "filter": {
+            "description": "Only tests whose names contain this",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "List Tests"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Results of the tests that have run, with the captured output of failures. `failed_only` (default true) leaves out the rest.",
+      "id": "test.results",
+      "params": {
+        "properties": {
+          "failed_only": {
+            "description": "Only the failed tests",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Test Results"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Runs tests through cargo: all of them (no arguments), the failed ones (`failed: true`), one test (`name`, exact), or every test whose name starts with `prefix` (a module path). `target` narrows to one test target by name when names repeat.",
+      "id": "test.run",
+      "params": {
+        "properties": {
+          "failed": {
+            "description": "Run the tests that failed last time",
+            "type": "boolean"
+          },
+          "harness": {
+            "description": "A test target's harness id, as test.list gives it.",
+            "type": "string"
+          },
+          "name": {
+            "description": "Run this test only (its full name)",
+            "type": "string"
+          },
+          "prefix": {
+            "description": "Run the tests whose names start with this (a module)",
+            "type": "string"
+          },
+          "target": {
+            "description": "Only this target (from test.list)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Run Tests"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "view.command_palette",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Shift+P",
+      "shortcut_mac": "⇧⌘P",
+      "title": "Command Palette…"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "view.debug",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Debug"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "view.quick_open",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+P",
+      "shortcut_mac": "⌘P",
+      "title": "Go to File…"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "view.reset_layout",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Reset Layout"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Saves a PNG of the IDE window and returns its path, so you can look at what's on screen. The file is written within a moment of the call; read it after that.",
+      "id": "view.screenshot",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "Where to save; default: a temporary file.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Screenshot of the IDE"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Brings a panel to the front: problems, output, activity, terminal, tests, debug, source_control.",
+      "id": "view.show",
+      "params": {
+        "properties": {
+          "panel": {
+            "description": "The panel: `problems`, `output`, `activity`, `terminal`, `tests`, `debug`, `source_control`…",
+            "enum": [
+              "problems",
+              "output",
+              "activity",
+              "terminal",
+              "tests",
+              "debug",
+              "source_control"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "panel"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Panel"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "view.source_control",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Shift+G",
+      "shortcut_mac": "⌃⇧G",
+      "title": "Source Control"
+    },
+    {
+      "access": "read",
+      "agents": false,
+      "description": "",
+      "id": "view.tests",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Test Explorer"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Turns the opening animation (shown when PeroxIDE starts) off or on.",
+      "id": "view.toggle_intro",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Opening Animation"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows or hides the frame-time overlay (top right).",
+      "id": "view.toggle_perf",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Performance Overlay"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.",
+      "id": "view.zoom",
+      "params": {
+        "properties": {
+          "factor": {
+            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger",
+            "type": "number"
+          }
+        },
+        "required": [
+          "factor"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Zoom"
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+import { GridBox, LineEdit } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 320px;
+    GridBox {
+        Row {
+            Text { text: "Name"; vertical-alignment: center; }
+            LineEdit { text: "Ada Lovelace"; }
+        }
+        Row {
+            Text { text: "Email"; vertical-alignment: center; }
+            LineEdit { text: "ada@example.com"; }
+        }
+        Row {
+            Text { text: "Notes"; vertical-alignment: center; }
+            LineEdit { placeholder-text: "Optional"; }
+        }
+    }
+}

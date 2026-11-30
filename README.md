@@ -18,7 +18,7 @@ the device.
 > Test Explorer, full git, and clippy and rustfmt built in. **File → New App** starts
 > from one of six GUI templates (a window to design, wired to Rust code) or a console
 > program, and Run. Agents can drive all of it over MCP, down to screenshotting forms
-> (`designer.screenshot`). See [docs/roadmap.md](docs/roadmap.md); to get going, the [user guide](docs/guide.md).
+> (`designer.screenshot`). See [docs/roadmap.md](docs/roadmap.md); to get going, the [manual](https://deveshrai.github.io/perox-tools/manual/).
 
 ## Screenshots
 
@@ -351,7 +351,8 @@ The toolchain is pinned in `rust-toolchain.toml`. Each platform also needs:
 |---|---|
 | [ARCHITECTURE.md](ARCHITECTURE.md) | How the pieces fit together; one page. |
 | [docs/adr/](docs/adr/) | Why things are the way they are: one page per decision. |
-| [docs/guide.md](docs/guide.md) | Using PeroxIDE: from New App to Package App. |
+| [docs/manual](docs/manual) | The manual ([on the web](https://deveshrai.github.io/perox-tools/manual/)): the IDE, building apps, every UI element, API call and IDE command. Built by `cargo run -p perox-manual -- OUT` |
+| [docs/guide.md](docs/guide.md) | Using PeroxIDE, the short version: from New App to Package App. |
 | [docs/roadmap.md](docs/roadmap.md) | What's being built, in which order, and what "done" means for each phase. |
 | [docs/mcp.md](docs/mcp.md) | Connecting Claude Code (or any MCP client) to PeroxIDE. |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on the code, plus the CLA. |

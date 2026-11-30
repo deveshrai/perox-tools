@@ -1,0 +1,17 @@
+export component Example inherits Window {
+    width: 280px;
+    height: 120px;
+    ContextMenuArea {
+        Menu {
+            MenuItem { title: "Cut"; }
+            MenuItem { title: "Copy"; }
+            MenuItem { title: "Paste"; }
+        }
+        Rectangle {
+            border-width: 1px;
+            border-color: #80808080;
+            border-radius: 6px;
+            Text { text: "Right-click here"; }
+        }
+    }
+}

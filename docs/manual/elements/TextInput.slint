@@ -1,0 +1,18 @@
+export component Example inherits Window {
+    width: 320px;
+    height: 110px;
+    Rectangle {
+        background: #1e1f24;
+        TextInput {
+            x: 12px;
+            y: 12px;
+            width: parent.width - 24px;
+            height: parent.height - 24px;
+            text: "fn main() {\n    println!(\"Hello\");\n}";
+            font-family: "Menlo";
+            font-size: 14px;
+            color: #e6e8ec;
+            single-line: false;
+        }
+    }
+}

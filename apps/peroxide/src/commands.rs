@@ -304,7 +304,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("activity.recent", "Recent Activity", Access::Read)
                 .description("The most recent entries of the IDE's Activity panel, newest last: commands run by the user and by agents.")
                 .params(json!({ "type": "object", "properties": {
-                    "limit": { "type": "integer", "minimum": 1, "maximum": 500, "default": 50 }
+                    "limit": { "description": "How many entries, newest first", "type": "integer", "minimum": 1, "maximum": 500, "default": 50 }
                 }})),
             |s, inv| {
                 let limit = inv.args.get("limit").and_then(Value::as_u64).unwrap_or(50) as usize;

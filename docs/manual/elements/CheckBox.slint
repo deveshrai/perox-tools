@@ -1,0 +1,10 @@
+import { VerticalBox, CheckBox } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 260px;
+    VerticalBox {
+        CheckBox { text: "Remember me"; checked: true; }
+        CheckBox { text: "Send me news"; }
+        CheckBox { text: "Not available"; enabled: false; }
+    }
+}

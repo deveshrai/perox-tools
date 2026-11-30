@@ -1,0 +1,24 @@
+// A Canvas is an Image the code draws into (see perox_ui::canvas). In this picture the
+// image is still empty, so the rectangle behind it shows where it is.
+export component Example inherits Window {
+    width: 280px;
+    height: 160px;
+    in-out property <image> plot_image;
+    out property <length> plot_width: plot.width;
+    out property <length> plot_height: plot.height;
+    callback plot_resized();
+    Rectangle {
+        x: 16px;
+        y: 16px;
+        width: 248px;
+        height: 128px;
+        border-width: 1px;
+        border-color: #80808080;
+        plot := Image {
+            source: root.plot_image;
+            image-fit: fill;
+            changed width => { root.plot_resized(); }
+            changed height => { root.plot_resized(); }
+        }
+    }
+}

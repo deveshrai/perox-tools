@@ -1,0 +1,10 @@
+import { VerticalBox, LineEdit } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 300px;
+    VerticalBox {
+        LineEdit { text: "Ada Lovelace"; }
+        LineEdit { placeholder-text: "Search"; }
+        LineEdit { text: "secret"; input-type: password; }
+    }
+}

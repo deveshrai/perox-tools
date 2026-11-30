@@ -1,0 +1,1 @@
+A window with [StandardButtons](StandardButton.md) (OK, Cancel, …) that Slint places in the system's order, opened over another window. **File › New Dialog…** makes one, and Rust shows it with `exec`, which reports the button that closed it. See [Dialogs and message boxes](../guide/dialogs.md).

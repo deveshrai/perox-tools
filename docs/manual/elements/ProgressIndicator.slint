@@ -1,0 +1,9 @@
+import { VerticalBox, ProgressIndicator } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 300px;
+    VerticalBox {
+        Text { text: "Copying 3 of 5 files…"; }
+        ProgressIndicator { progress: 0.6; }
+    }
+}

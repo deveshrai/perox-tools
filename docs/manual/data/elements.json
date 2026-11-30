@@ -1,0 +1,2185 @@
+{
+  "common": [
+    {
+      "choices": [],
+      "enum": null,
+      "help": "Fixed width",
+      "name": "width",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "Fixed height",
+      "name": "height",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "min-width",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "max-width",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "min-height",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "max-height",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "preferred-width",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "preferred-height",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "(true)",
+      "name": "visible",
+      "rust": "bool",
+      "type": "bool"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "(true) for widgets",
+      "name": "enabled",
+      "rust": "bool",
+      "type": "bool"
+    }
+  ],
+  "elements": [
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "VerticalBox",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": "std-widgets.slint",
+      "layout": true,
+      "name": "VerticalBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "HorizontalBox",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": "std-widgets.slint",
+      "layout": true,
+      "name": "HorizontalBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "GridBox",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": "std-widgets.slint",
+      "layout": true,
+      "name": "GridBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between cells",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [
+        [
+          "border-width",
+          "1px"
+        ],
+        [
+          "border-color",
+          "#80808080"
+        ]
+      ],
+      "element": "Rectangle",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Rectangle",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "A colour, theme colour or gradient",
+          "name": "background",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "border-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "border-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Rounded corners",
+          "name": "border-radius",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "A soft shadow: how far it spreads",
+          "name": "drop-shadow-blur",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "drop-shadow-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "drop-shadow-offset-x",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "drop-shadow-offset-y",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Hide what children draw outside it",
+          "name": "clip",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "0 (invisible) to 1",
+          "name": "opacity",
+          "rust": "f32",
+          "type": "float"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [
+        [
+          "title",
+          "\"Group\""
+        ]
+      ],
+      "element": "GroupBox",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "container",
+      "import": "std-widgets.slint",
+      "layout": true,
+      "name": "GroupBox",
+      "one_child": true,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Shown in the frame",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "TabWidget",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "container",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "TabWidget",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The page shown",
+          "name": "current-index",
+          "rust": "i32",
+          "type": "int"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [
+        [
+          "title",
+          "\"Page\""
+        ]
+      ],
+      "element": "Tab",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Tab",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The tab's label",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "ScrollView",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ScrollView",
+      "one_child": true,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Width of the scrolled content",
+          "name": "content-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Height of the scrolled content",
+          "name": "content-height",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
+          "\"Label\""
+        ]
+      ],
+      "element": "Text",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "Text",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "An imported font, or the window's default",
+          "name": "font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "font-size",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "100–900 (400 normal, 700 bold)",
+          "name": "font-weight",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enum": "TextHorizontalAlignment",
+          "help": "",
+          "name": "horizontal-alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "top",
+            "center",
+            "bottom"
+          ],
+          "enum": "TextVerticalAlignment",
+          "help": "",
+          "name": "vertical-alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "no-wrap",
+            "word-wrap",
+            "char-wrap"
+          ],
+          "enum": "TextWrap",
+          "help": "",
+          "name": "wrap",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "clip",
+            "elide"
+          ],
+          "enum": "TextOverflow",
+          "help": "",
+          "name": "overflow",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
+          "\"Button\""
+        ]
+      ],
+      "element": "Button",
+      "events": [
+        {
+          "name": "clicked",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "Button",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The default action's look",
+          "name": "primary",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Stays down when clicked",
+          "name": "checkable",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "checked",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Shown before the text",
+          "name": "icon",
+          "rust": "slint::Image",
+          "type": "image"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "LineEdit",
+      "events": [
+        {
+          "name": "edited",
+          "params": [
+            {
+              "name": "text",
+              "rust": "slint::SharedString",
+              "rust_name": "text",
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "name": "accepted",
+          "params": [
+            {
+              "name": "text",
+              "rust": "slint::SharedString",
+              "rust_name": "text",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "LineEdit",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Shown while empty",
+          "name": "placeholder-text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [
+            "text",
+            "password",
+            "number",
+            "decimal"
+          ],
+          "enum": "InputType",
+          "help": "",
+          "name": "input-type",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "read-only",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "font-size",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enum": "TextHorizontalAlignment",
+          "help": "",
+          "name": "horizontal-alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "TextInput",
+      "events": [
+        {
+          "name": "edited",
+          "params": []
+        },
+        {
+          "name": "accepted",
+          "params": []
+        },
+        {
+          "name": "cursor-position-changed",
+          "params": [
+            {
+              "name": "position",
+              "rust": null,
+              "rust_name": "position",
+              "type": "Point"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "TextInput",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "An imported font, or the window's default",
+          "name": "font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "font-size",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Of the text (and, on most systems, the caret)",
+          "name": "color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "One line (Return accepts), or many",
+          "name": "single-line",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "read-only",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "no-wrap",
+            "word-wrap",
+            "char-wrap"
+          ],
+          "enum": "TextWrap",
+          "help": "",
+          "name": "wrap",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "selection-background-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "selection-foreground-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text-cursor-width",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "TextEdit",
+      "events": [
+        {
+          "name": "edited",
+          "params": [
+            {
+              "name": "text",
+              "rust": "slint::SharedString",
+              "rust_name": "text",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "TextEdit",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Shown while empty",
+          "name": "placeholder-text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "read-only",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [
+            "no-wrap",
+            "word-wrap",
+            "char-wrap"
+          ],
+          "enum": "TextWrap",
+          "help": "",
+          "name": "wrap",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "font-size",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "kind",
+          "ok"
+        ]
+      ],
+      "element": "StandardButton",
+      "events": [
+        {
+          "name": "clicked",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "StandardButton",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [
+            "ok",
+            "cancel",
+            "apply",
+            "close",
+            "reset",
+            "help",
+            "yes",
+            "no",
+            "abort",
+            "retry",
+            "ignore"
+          ],
+          "enum": "StandardButtonKind",
+          "help": "Label, icon and role in a Dialog",
+          "name": "kind",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
+          "\"Check box\""
+        ]
+      ],
+      "element": "CheckBox",
+      "events": [
+        {
+          "name": "toggled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "CheckBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "checked",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
+          "\"Switch\""
+        ]
+      ],
+      "element": "Switch",
+      "events": [
+        {
+          "name": "toggled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "Switch",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "text",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "checked",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "model",
+          "[\"One\", \"Two\", \"Three\"]"
+        ]
+      ],
+      "element": "ComboBox",
+      "events": [
+        {
+          "name": "selected",
+          "params": [
+            {
+              "name": "current-value",
+              "rust": "slint::SharedString",
+              "rust_name": "current_value",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ComboBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "One per line",
+          "name": "model",
+          "rust": null,
+          "type": "[string]"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "current-index",
+          "rust": "i32",
+          "type": "int"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "SpinBox",
+      "events": [
+        {
+          "name": "edited",
+          "params": [
+            {
+              "name": "value",
+              "rust": "i32",
+              "rust_name": "value",
+              "type": "int"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "SpinBox",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "value",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(0)",
+          "name": "minimum",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(100)",
+          "name": "maximum",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(1)",
+          "name": "step-size",
+          "rust": "i32",
+          "type": "int"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "value",
+          "50"
+        ]
+      ],
+      "element": "Slider",
+      "events": [
+        {
+          "name": "changed",
+          "params": [
+            {
+              "name": "value",
+              "rust": "f32",
+              "rust_name": "value",
+              "type": "float"
+            }
+          ]
+        },
+        {
+          "name": "released",
+          "params": [
+            {
+              "name": "value",
+              "rust": "f32",
+              "rust_name": "value",
+              "type": "float"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "Slider",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "value",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(0)",
+          "name": "minimum",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(100)",
+          "name": "maximum",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(1)",
+          "name": "step",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [
+            "horizontal",
+            "vertical"
+          ],
+          "enum": null,
+          "help": "",
+          "name": "orientation",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "progress",
+          "0.5"
+        ]
+      ],
+      "element": "ProgressIndicator",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ProgressIndicator",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "0 to 1",
+          "name": "progress",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "indeterminate",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "Spinner",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "Spinner",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "0 to 1",
+          "name": "progress",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "indeterminate",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "model",
+          "[{ text: \"One\" }, { text: \"Two\" }, { text: \"Three\" }]"
+        ]
+      ],
+      "element": "StandardListView",
+      "events": [
+        {
+          "name": "current-item-changed",
+          "params": [
+            {
+              "name": "current-item",
+              "rust": "i32",
+              "rust_name": "current_item",
+              "type": "int"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "StandardListView",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Selected row (-1: none)",
+          "name": "current-item",
+          "rust": "i32",
+          "type": "int"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "columns",
+          "[{ title: \"Name\" }, { title: \"Value\" }]"
+        ],
+        [
+          "rows",
+          "[[{ text: \"One\" }, { text: \"1\" }], [{ text: \"Two\" }, { text: \"2\" }]]"
+        ]
+      ],
+      "element": "StandardTableView",
+      "events": [
+        {
+          "name": "current-row-changed",
+          "params": [
+            {
+              "name": "current-row",
+              "rust": "i32",
+              "rust_name": "current_row",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "sort-ascending",
+          "params": [
+            {
+              "name": "column",
+              "rust": "i32",
+              "rust_name": "column",
+              "type": "int"
+            }
+          ]
+        },
+        {
+          "name": "sort-descending",
+          "params": [
+            {
+              "name": "column",
+              "rust": "i32",
+              "rust_name": "column",
+              "type": "int"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "StandardTableView",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "[{ title: \"Name\" }, …]",
+          "name": "columns",
+          "rust": null,
+          "type": "[TableColumn]"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "[[{ text: \"a\" }, …], …]",
+          "name": "rows",
+          "rust": null,
+          "type": "[[StandardListViewItem]]"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Selected row (-1: none)",
+          "name": "current-row",
+          "rust": "i32",
+          "type": "int"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "commands",
+          "\"M 0 80 L 25 45 L 50 60 L 75 25 L 100 35\""
+        ],
+        [
+          "viewbox-width",
+          "100"
+        ],
+        [
+          "viewbox-height",
+          "100"
+        ],
+        [
+          "stroke",
+          "#3b82f6"
+        ],
+        [
+          "stroke-width",
+          "2px"
+        ]
+      ],
+      "element": "Path",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "Path",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "SVG path data: M 0 80 L 50 20 …",
+          "name": "commands",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "stroke",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "stroke-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "fill",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Width of the commands' coordinate space",
+          "name": "viewbox-width",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Height of the commands' coordinate space",
+          "name": "viewbox-height",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "viewbox-x",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "viewbox-y",
+          "rust": "f32",
+          "type": "float"
+        },
+        {
+          "choices": [
+            "contain",
+            "cover",
+            "fill",
+            "preserve"
+          ],
+          "enum": "ImageFit",
+          "help": "How the view box fits the element: contain keeps its shape, fill stretches it",
+          "name": "fit",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "Image",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "Image",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "An image in the project",
+          "name": "source",
+          "rust": "slint::Image",
+          "type": "image"
+        },
+        {
+          "choices": [
+            "fill",
+            "contain",
+            "cover",
+            "preserve"
+          ],
+          "enum": "ImageFit",
+          "help": "",
+          "name": "image-fit",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Tint (for icons)",
+          "name": "colorize",
+          "rust": "slint::Brush",
+          "type": "brush"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "image-fit",
+          "fill"
+        ]
+      ],
+      "element": "Image",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "Canvas",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [
+            "fill",
+            "contain",
+            "cover",
+            "preserve"
+          ],
+          "enum": "ImageFit",
+          "help": "",
+          "name": "image-fit",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": "canvas"
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "TouchArea",
+      "events": [
+        {
+          "name": "clicked",
+          "params": []
+        },
+        {
+          "name": "double-clicked",
+          "params": []
+        },
+        {
+          "name": "moved",
+          "params": []
+        },
+        {
+          "name": "pointer-event",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "PointerEvent"
+            }
+          ]
+        }
+      ],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "TouchArea",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [
+            "default",
+            "pointer",
+            "text",
+            "move"
+          ],
+          "enum": "MouseCursor",
+          "help": "",
+          "name": "mouse-cursor",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "alignment",
+          "start"
+        ],
+        [
+          "padding",
+          "4px"
+        ],
+        [
+          "spacing",
+          "4px"
+        ]
+      ],
+      "element": "HorizontalBox",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "menu",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ToolBar",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": "toolbar"
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "MenuBar",
+      "events": [],
+      "free": false,
+      "geometry": false,
+      "group": "menu",
+      "import": null,
+      "layout": false,
+      "name": "MenuBar",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [
+        [
+          "title",
+          "\"Menu\""
+        ]
+      ],
+      "element": "Menu",
+      "events": [],
+      "free": false,
+      "geometry": false,
+      "group": "menu",
+      "import": null,
+      "layout": false,
+      "name": "Menu",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true)",
+          "name": "enabled",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "icon",
+          "rust": "slint::Image",
+          "type": "image"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "title",
+          "\"Item\""
+        ]
+      ],
+      "element": "MenuItem",
+      "events": [
+        {
+          "name": "activated",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "menu",
+      "import": null,
+      "layout": false,
+      "name": "MenuItem",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Menu bar items only",
+          "name": "shortcut",
+          "rust": null,
+          "type": "keys"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true)",
+          "name": "enabled",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Toggles `checked` when chosen",
+          "name": "checkable",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "checked",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "icon",
+          "rust": "slint::Image",
+          "type": "image"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "MenuSeparator",
+      "events": [],
+      "free": false,
+      "geometry": false,
+      "group": "menu",
+      "import": null,
+      "layout": false,
+      "name": "MenuSeparator",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "ContextMenuArea",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "menu",
+      "import": null,
+      "layout": false,
+      "name": "ContextMenuArea",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true)",
+          "name": "enabled",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "interval",
+          "1s"
+        ]
+      ],
+      "element": "Timer",
+      "events": [
+        {
+          "name": "triggered",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "non-visual",
+      "import": null,
+      "layout": false,
+      "name": "Timer",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Time between triggers",
+          "name": "interval",
+          "rust": "i64",
+          "type": "duration"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true)",
+          "name": "running",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "Window",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Window",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Title bar text",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Initial width",
+          "name": "preferred-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Initial height",
+          "name": "preferred-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "min-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "min-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "background",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "icon",
+          "rust": "slint::Image",
+          "type": "image"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Font for all text in the window",
+          "name": "default-font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "default-font-size",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "Dialog",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Dialog",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Title bar text",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Initial width",
+          "name": "preferred-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Initial height",
+          "name": "preferred-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "min-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "min-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "background",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "icon",
+          "rust": "slint::Image",
+          "type": "image"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Font for all text in the window",
+          "name": "default-font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "default-font-size",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    }
+  ],
+  "free_child": [
+    {
+      "choices": [],
+      "enum": null,
+      "help": "From the parent's left",
+      "name": "x",
+      "rust": "f32",
+      "type": "length"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "From the parent's top",
+      "name": "y",
+      "rust": "f32",
+      "type": "length"
+    }
+  ],
+  "grid_child": [
+    {
+      "choices": [],
+      "enum": null,
+      "help": "0-based",
+      "name": "row",
+      "rust": "i32",
+      "type": "int"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "0-based",
+      "name": "col",
+      "rust": "i32",
+      "type": "int"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "rowspan",
+      "rust": "i32",
+      "type": "int"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "",
+      "name": "colspan",
+      "rust": "i32",
+      "type": "int"
+    }
+  ],
+  "layout_child": [
+    {
+      "choices": [],
+      "enum": null,
+      "help": "Share of spare width",
+      "name": "horizontal-stretch",
+      "rust": "f32",
+      "type": "float"
+    },
+    {
+      "choices": [],
+      "enum": null,
+      "help": "Share of spare height",
+      "name": "vertical-stretch",
+      "rust": "f32",
+      "type": "float"
+    }
+  ],
+  "styles": [
+    "fluent",
+    "cupertino",
+    "material",
+    "cosmic"
+  ]
+}

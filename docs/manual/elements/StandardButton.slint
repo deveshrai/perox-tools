@@ -1,0 +1,11 @@
+import { HorizontalBox, StandardButton } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 340px;
+    HorizontalBox {
+        alignment: end;
+        StandardButton { kind: help; }
+        StandardButton { kind: cancel; }
+        StandardButton { kind: ok; }
+    }
+}

@@ -1,0 +1,91 @@
+import { Button, LineEdit, VerticalBox, HorizontalBox, StandardTableView, ProgressIndicator } from "std-widgets.slint";
+
+// ANCHOR: window
+export component MainWindow inherits Window {
+    title: "Manual samples";
+    preferred-width: 640px;
+    preferred-height: 520px;
+
+    // Read and written from Rust as get_name / set_name, and so on.
+    in-out property <string> name <=> name_field.text;
+    in-out property <string> greeting;
+    in-out property <string> status;
+    in-out property <float> progress;
+    in-out property <int> count;
+
+    // Each callback is a method of MainWindowHandlers.
+    callback greet_clicked();
+    callback name_edited(text: string);
+    callback format_price(pence: int) -> string;
+    // ANCHOR_END: window
+
+    // Used by the document, list and background samples.
+    in-out property <string> text;
+    in-out property <string> folder;
+    in-out property <[StandardListViewItem]> names;
+
+    callback open_clicked();
+    callback save_clicked();
+    callback folder_clicked();
+    callback delete_clicked();
+    callback quit_clicked();
+    callback custom_box_clicked();
+    callback about_clicked();
+    callback settings_clicked();
+    callback report_clicked();
+    callback count_clicked();
+    callback snapshot_clicked();
+    callback load_clicked();
+
+    // The canvas: an Image named plot, drawn from Rust.
+    in-out property <image> plot_image;
+    out property <length> plot_width: plot.width;
+    out property <length> plot_height: plot.height;
+    callback plot_resized();
+
+    // ANCHOR: bound_table
+    // A table bound to a query: load_people(&db) runs it and fills the table.
+    in-out property <[[StandardListViewItem]]> people_rows <=> people.rows;
+    out property <string> people_query: "SELECT name, born FROM people ORDER BY born";
+    // ANCHOR_END: bound_table
+
+    VerticalBox {
+        HorizontalBox {
+            name_field := LineEdit {
+                placeholder-text: "Your name";
+                edited(text) => { root.name_edited(text); }
+            }
+            Button { text: "Greet"; clicked => { root.greet_clicked(); } }
+        }
+        Text { text: root.greeting; }
+        HorizontalBox {
+            Button { text: "Open…"; clicked => { root.open_clicked(); } }
+            Button { text: "Save…"; clicked => { root.save_clicked(); } }
+            Button { text: "Folder…"; clicked => { root.folder_clicked(); } }
+            Button { text: "Delete"; clicked => { root.delete_clicked(); } }
+            Button { text: "Quit"; clicked => { root.quit_clicked(); } }
+            Button { text: "Custom"; clicked => { root.custom_box_clicked(); } }
+        }
+        HorizontalBox {
+            Button { text: "About"; clicked => { root.about_clicked(); } }
+            Button { text: "Settings…"; clicked => { root.settings_clicked(); } }
+            Button { text: "Report"; clicked => { root.report_clicked(); } }
+            Button { text: "Count: " + root.count; clicked => { root.count_clicked(); } }
+            Button { text: "Snapshot"; clicked => { root.snapshot_clicked(); } }
+            Button { text: "Load"; clicked => { root.load_clicked(); } }
+        }
+        ProgressIndicator { progress: root.progress; }
+        Text { text: root.status; }
+        HorizontalBox {
+            plot := Image {
+                source: root.plot_image;
+                image-fit: fill;
+                changed width => { root.plot_resized(); }
+                changed height => { root.plot_resized(); }
+            }
+            people := StandardTableView {
+                columns: [{ title: "Name" }, { title: "Born" }];
+            }
+        }
+    }
+}

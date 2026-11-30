@@ -1,0 +1,14 @@
+import { ScrollView } from "std-widgets.slint";
+
+export component Example inherits Window {
+    width: 280px;
+    height: 160px;
+    ScrollView {
+        viewport-height: 400px;
+        VerticalLayout {
+            padding: 12px;
+            spacing: 8px;
+            for i in 12: Text { text: "Line " + (i + 1); }
+        }
+    }
+}

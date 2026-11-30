@@ -1,0 +1,12 @@
+import { StandardButton, VerticalBox } from "std-widgets.slint";
+
+export component Example inherits Dialog {
+    title: "Delete file";
+    preferred-width: 380px;
+    preferred-height: 140px;
+    VerticalBox {
+        Text { text: "Delete “notes.txt”? You can't undo this."; wrap: word-wrap; }
+    }
+    StandardButton { kind: cancel; }
+    StandardButton { kind: ok; }
+}

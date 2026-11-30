@@ -1,0 +1,1 @@
+A menu: in a [MenuBar](MenuBar.md), one of its titles (File, Edit); in another Menu, a submenu; in a [ContextMenuArea](ContextMenuArea.md), the menu that opens on right-click. It holds [MenuItems](MenuItem.md), separators and submenus.

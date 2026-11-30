@@ -1,0 +1,12 @@
+import { StandardButton, VerticalBox, LineEdit } from "std-widgets.slint";
+
+export component SettingsDialog inherits Dialog {
+    title: "Settings";
+    in-out property <string> user_name <=> name.text;
+    VerticalBox {
+        Text { text: "Your name"; }
+        name := LineEdit { }
+    }
+    StandardButton { kind: cancel; }
+    StandardButton { kind: ok; }
+}

@@ -355,7 +355,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("test.list", "List Tests", Access::Read)
                 .description("Every known test with its target and state (not_run, running, passed, failed, ignored), plus counts. `filter` keeps names containing it.")
-                .params(json!({ "type": "object", "properties": { "filter": { "type": "string" } } })),
+                .params(json!({ "type": "object", "properties": { "filter": { "description": "Only tests whose names contain this", "type": "string" } } })),
             |s, inv| {
                 let filter = inv.args.get("filter").and_then(Value::as_str).unwrap_or("").to_owned();
                 let t = &s.build.tests;
@@ -379,9 +379,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("test.run", "Run Tests", Access::Execute)
                 .description("Runs tests through cargo: all of them (no arguments), the failed ones (`failed: true`), one test (`name`, exact), or every test whose name starts with `prefix` (a module path). `target` narrows to one test target by name when names repeat.")
                 .params(json!({ "type": "object", "properties": {
-                    "name": { "type": "string" }, "prefix": { "type": "string" },
-                    "target": { "type": "string" }, "harness": { "type": "string", "description": "A test target's harness id, as test.list gives it." },
-                    "failed": { "type": "boolean" }
+                    "name": { "description": "Run this test only (its full name)", "type": "string" }, "prefix": { "description": "Run the tests whose names start with this (a module)", "type": "string" },
+                    "target": { "description": "Only this target (from test.list)", "type": "string" }, "harness": { "type": "string", "description": "A test target's harness id, as test.list gives it." },
+                    "failed": { "description": "Run the tests that failed last time", "type": "boolean" }
                 } })),
             |s, inv| {
                 let scope = scope_from(s, inv)?;
@@ -391,7 +391,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("test.results", "Test Results", Access::Read)
                 .description("Results of the tests that have run, with the captured output of failures. `failed_only` (default true) leaves out the rest.")
-                .params(json!({ "type": "object", "properties": { "failed_only": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "properties": { "failed_only": { "description": "Only the failed tests", "type": "boolean" } } })),
             |s, inv| {
                 let failed_only = inv.bool_arg("failed_only")?.unwrap_or(true);
                 let t = &s.build.tests;
@@ -416,7 +416,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("test.go_to", "Go to Test", Access::Read)
                 .description("Opens the source of a test (by full name) at its function.")
-                .params(json!({ "type": "object", "required": ["name"], "properties": { "name": { "type": "string" }, "target": { "type": "string" }, "harness": { "type": "string" } } })),
+                .params(json!({ "type": "object", "required": ["name"], "properties": { "name": { "description": "The test's full name", "type": "string" }, "target": { "description": "The test's target (from test.list)", "type": "string" }, "harness": { "description": "The test's harness (from test.list)", "type": "string" } } })),
             |s, inv| {
                 let scope = scope_from(s, inv)?;
                 let Scope::Test(id) = scope else {

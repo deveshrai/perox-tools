@@ -1067,7 +1067,8 @@ fn remote(s: &mut AppState, op: &str) -> Result<Value, CommandError> {
 pub fn register(bus: &mut CommandBus<AppState>) {
     type Handler = fn(&mut AppState, &Invocation) -> Result<Value, CommandError>;
     let paths = json!({ "type": "object", "properties": {
-        "paths": { "type": "array", "items": { "type": "string" } }, "all": { "type": "boolean" }
+        "paths": { "type": "array", "items": { "type": "string" }, "description": "Files, relative to the project root" },
+        "all": { "type": "boolean", "description": "Every changed file" }
     } });
     let commands: Vec<(CommandSpec, Handler)> = vec![
         (
@@ -1081,7 +1082,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("git.diff", "Git Diff", Access::Read)
                 .description("Unified diff. With `path`: the file's unstaged changes, or its staged ones with `staged: true`. Without: everything against the last commit. Only saved changes count. `show: true` also shows it in the Diff pane.")
-                .params(json!({ "type": "object", "properties": { "path": { "type": "string" }, "staged": { "type": "boolean" }, "show": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "properties": { "path": { "description": "Only this file", "type": "string" }, "staged": { "description": "What's staged, rather than what isn't", "type": "boolean" }, "show": { "description": "Also open the Diff panel", "type": "boolean" } } })),
             |s, inv| {
                 need_repo(s)?;
                 let staged = inv.bool_arg("staged")?.unwrap_or(false);
@@ -1133,8 +1134,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             CommandSpec::new("git.discard", "Discard Changes", Access::Execute)
                 .description("Throws away working-tree changes to `paths` (or `all: true`): tracked files go back to their staged or committed text, untracked files are DELETED. Can't be undone, so it needs `confirm: true`.")
                 .params(json!({ "type": "object", "required": ["confirm"], "properties": {
-                    "paths": { "type": "array", "items": { "type": "string" } }, "all": { "type": "boolean" },
-                    "confirm": { "type": "boolean" }
+                    "paths": { "description": "Files to discard, relative to the project root", "type": "array", "items": { "type": "string" } }, "all": { "description": "Every changed file", "type": "boolean" },
+                    "confirm": { "description": "Must be true: discarding can't be undone", "type": "boolean" }
                 } })),
             |s, inv| {
                 need_repo(s)?;
@@ -1154,7 +1155,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("git.commit", "Commit", Access::Execute)
                 .description("Saves all files and commits the staged changes. With nothing staged, or `all: true`, stages every change first.")
-                .params(json!({ "type": "object", "required": ["message"], "properties": { "message": { "type": "string" }, "all": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "required": ["message"], "properties": { "message": { "description": "The commit message", "type": "string" }, "all": { "description": "Stage every change first", "type": "boolean" } } })),
             |s, inv| {
                 need_repo(s)?;
                 let message = inv.str_arg("message")?.to_owned();
@@ -1179,7 +1180,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("git.switch", "Switch Branch", Access::Execute)
                 .description("Checks out a branch; `create: true` makes a new one from the current commit. Fails (changing nothing) if local changes would be overwritten.")
-                .params(json!({ "type": "object", "required": ["branch"], "properties": { "branch": { "type": "string" }, "create": { "type": "boolean" } } })),
+                .params(json!({ "type": "object", "required": ["branch"], "properties": { "branch": { "description": "The branch", "type": "string" }, "create": { "description": "Make it first", "type": "boolean" } } })),
             |s, inv| {
                 need_repo(s)?;
                 let branch = inv.str_arg("branch")?.to_owned();
@@ -1194,7 +1195,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("git.log", "History", Access::Read)
                 .description("Recent commits, newest first: hash, author, when, subject. `count` (default 20); `path` limits to one file's history.")
-                .params(json!({ "type": "object", "properties": { "count": { "type": "integer", "default": 20 }, "path": { "type": "string" } } })),
+                .params(json!({ "type": "object", "properties": { "count": { "description": "How many commits (default 20)", "type": "integer", "default": 20 }, "path": { "description": "Only commits that changed this file", "type": "string" } } })),
             |s, inv| {
                 need_repo(s)?;
                 let n = inv.args.get("count").and_then(Value::as_u64).unwrap_or(20).min(500) as usize;
@@ -1209,7 +1210,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (
             CommandSpec::new("git.show", "Show Commit", Access::Read)
                 .description("A commit's message, changed files and patch, and shows it in the Diff pane.")
-                .params(json!({ "type": "object", "required": ["commit"], "properties": { "commit": { "type": "string" } } })),
+                .params(json!({ "type": "object", "required": ["commit"], "properties": { "commit": { "description": "The commit (a hash or `HEAD~1`)", "type": "string" } } })),
             |s, inv| {
                 need_repo(s)?;
                 let v = s.git.show(inv.str_arg("commit")?).map_err(err)?;

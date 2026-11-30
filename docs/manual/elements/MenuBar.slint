@@ -1,0 +1,22 @@
+export component Example inherits Window {
+    width: 320px;
+    height: 120px;
+    MenuBar {
+        Menu {
+            title: "File";
+            MenuItem { title: "New"; shortcut: @keys(Control + N); }
+            MenuItem { title: "Open…"; shortcut: @keys(Control + O); }
+            MenuSeparator { }
+            MenuItem { title: "Quit"; }
+        }
+        Menu {
+            title: "Edit";
+            MenuItem { title: "Copy"; }
+        }
+        Menu {
+            title: "Help";
+            MenuItem { title: "About"; }
+        }
+    }
+    Text { text: "The window's content"; color: #8d949e; }
+}

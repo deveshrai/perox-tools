@@ -1,5 +1,7 @@
 # PeroxIDE user guide
 
+The full [PeroxIDE manual](https://deveshrai.github.io/perox-tools/manual/) (source in [docs/manual](manual)) covers all of this in depth, with every UI element, API call and IDE command. This page is the short version.
+
 From a new app to an installer, in the order you'll need it. Shortcuts are shown for
 macOS (⌘); on Windows and Linux use Ctrl.
 
