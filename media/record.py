@@ -263,6 +263,8 @@ def main():
     try:
         for c, args in getattr(ep, "SETUP", []):
             ide.x(c, json.loads(json.dumps(args).replace("{WORK}", work)))
+        # A plain status line to start with (not the MCP server's port).
+        ide.x("status.show_message", {"text": "Ready"})
         time.sleep(2.0)
         shutil.rmtree(f"{out}/frames", ignore_errors=True)
         ide.x("record.start", {"dir": f"{out}/frames", "fps": 30, "width": 1280, "height": 720})

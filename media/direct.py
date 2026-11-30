@@ -25,6 +25,7 @@ import imageio_ffmpeg  # noqa: E402
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 FPS = 30
 FEET = (262, 1046)
+CLEAR_X = 520       # the narrator stands left of this
 RAMP = 0.4          # seconds to raise or lower the arm, or ease the camera
 
 
@@ -108,8 +109,16 @@ class Director:
             if k > 0:
                 x, y, w, h = e["rect"]
                 cx, cy = stage.ide_to_screen(x + w / 2, y + h / 2)
-                z = 1 + (e["zoom"] - 1) * k
-                cam = Camera(W / 2 + (cx - W / 2) * k, H / 2 + (cy - H / 2) * k, z)
+                (x0, y0), (x1, y1) = stage.ide_to_screen(x, y), stage.ide_to_screen(x + w, y + h)
+                # The target fits, with a margin, in the room right of the narrator.
+                left = CLEAR_X
+                zmax = min((W - left - 80) / max(x1 - x0, 1), (H - 120) / max(y1 - y0, 1))
+                zt = max(1.0, min(e["zoom"], zmax))
+                z = 1 + (zt - 1) * k
+                # Put the target's centre in the middle of that room.
+                aim_x = (left + W) / 2
+                ccx = cx - (aim_x - W / 2) / zt
+                cam = Camera(W / 2 + (ccx - W / 2) * k, H / 2 + (cy - H / 2) * k, z)
         return cam
 
     def pose(self, stage, cam, t):

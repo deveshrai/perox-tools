@@ -605,14 +605,17 @@ impl PeroxApp {
             ui.horizontal(|ui| {
                 ui.label(&self.state.status);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui
-                        .link(mcp_page::indicator(&self.state))
-                        .on_hover_text("MCP server settings")
-                        .clicked()
-                    {
-                        actions.push("app.settings");
+                    // Not in recordings: the recorder itself is the connected agent.
+                    if !self.state.recorder.is_recording() {
+                        if ui
+                            .link(mcp_page::indicator(&self.state))
+                            .on_hover_text("MCP server settings")
+                            .clicked()
+                        {
+                            actions.push("app.settings");
+                        }
+                        ui.separator();
                     }
-                    ui.separator();
                     if !self.state.lsp.status.is_empty() {
                         if self.state.lsp.busy {
                             crate::perf::spinner(ui);
