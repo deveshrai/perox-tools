@@ -3309,6 +3309,39 @@
     },
     {
       "access": "read",
+      "agents": true,
+      "description": "Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor` or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.",
+      "id": "view.locate",
+      "params": {
+        "properties": {
+          "column": {
+            "description": "Its first column, from 1 (default: 1)",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "end_column": {
+            "description": "The column after the last (default: the end of the line)",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "line": {
+            "description": "A line in the active editor, from 1",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "what": {
+            "description": "What to find: a key from the list this command gives with no arguments",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Locate on Screen"
+    },
+    {
+      "access": "read",
       "agents": false,
       "description": "",
       "id": "view.quick_open",

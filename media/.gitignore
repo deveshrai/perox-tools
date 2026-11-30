@@ -2,3 +2,6 @@ models
 build/
 .venv/
 __pycache__/
+.tts-venv
+character/build/
+voices/

@@ -150,6 +150,19 @@ pub struct EditorState {
     lsp_edits: Vec<crate::text::Edited>,
     /// Breakpoints, as the char offsets of their lines' starts, so they move with edits.
     breakpoints: Vec<usize>,
+    /// Where the text was laid out on the last frame (for `rect_of`).
+    geom: Option<Geom>,
+}
+
+/// The editor's layout on screen, kept from the last frame.
+#[derive(Debug, Clone, Copy)]
+struct Geom {
+    /// Top-left of line 0, column 0's cell (after the gutter), in points.
+    text: Pos2,
+    line_h: f32,
+    char_w: f32,
+    /// The visible part of the editor.
+    clip: Rect,
 }
 
 impl std::fmt::Debug for EditorState {
@@ -161,6 +174,27 @@ impl std::fmt::Debug for EditorState {
 }
 
 impl EditorState {
+    /// Where the text from `col` to `end_col` of `line` (0-based, chars) was drawn on the
+    /// last frame, in points; `None` if it's scrolled out of view or not drawn yet.
+    pub fn rect_of(&self, line: usize, col: usize, end_col: usize) -> Option<Rect> {
+        let g = self.geom?;
+        if line >= self.core.doc.len_lines() {
+            return None;
+        }
+        let text = self.core.doc.line_text(line);
+        let inlays = inlays_on(self, line);
+        let x0 = cell(&text, &inlays, col, false) as f32;
+        let x1 = cell(&text, &inlays, end_col.max(col), false) as f32;
+        let r = Rect::from_min_max(
+            Pos2::new(g.text.x + x0 * g.char_w, g.text.y + line as f32 * g.line_h),
+            Pos2::new(
+                g.text.x + x1.max(x0 + 1.0) * g.char_w,
+                g.text.y + (line + 1) as f32 * g.line_h,
+            ),
+        );
+        g.clip.intersects(r).then_some(r)
+    }
+
     pub fn new(text: &str, lang: Lang) -> Self {
         let core = EditorCore::new(text);
         let syntax = Syntax::new(lang, core.doc.rope());
@@ -182,6 +216,7 @@ impl EditorState {
             lang,
             lsp_edits: Vec::new(),
             breakpoints: Vec::new(),
+            geom: None,
         }
     }
 
@@ -554,6 +589,12 @@ pub fn show(
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
         let text_x = origin.x + m.gutter_w;
+        st.geom = Some(Geom {
+            text: Pos2::new(text_x, origin.y),
+            line_h: m.line_h,
+            char_w: m.char_w,
+            clip: ui.clip_rect(),
+        });
         let to_char = |st: &EditorState, p: Pos2| -> usize {
             let line = (((p.y - origin.y) / m.line_h).floor().max(0.0) as usize)
                 .min(n_lines.saturating_sub(1));

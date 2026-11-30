@@ -2256,6 +2256,44 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("view.locate", "Locate on Screen", Access::Read)
+                .description("Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor` or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.")
+                .params(json!({ "type": "object", "properties": {
+                    "what": { "type": "string", "description": "What to find: a key from the list this command gives with no arguments" },
+                    "line": { "type": "integer", "minimum": 1, "description": "A line in the active editor, from 1" },
+                    "column": { "type": "integer", "minimum": 1, "description": "Its first column, from 1 (default: 1)" },
+                    "end_column": { "type": "integer", "minimum": 1, "description": "The column after the last (default: the end of the line)" }
+                } })),
+            |s, inv| {
+                let screen = s.ctx.content_rect();
+                let rect = if let Some(what) = inv.args["what"].as_str() {
+                    crate::locate::get(&s.ctx, what)
+                        .ok_or_else(|| err(format!("`{what}` isn't on screen. On screen now: {}", crate::locate::keys(&s.ctx).join(", "))))?
+                } else if let Some(line) = opt_usize(inv, "line") {
+                    let (id, _, _) = active(s)?;
+                    let doc = s.docs.get(id).expect("active");
+                    let line0 = line.saturating_sub(1);
+                    let col0 = opt_usize(inv, "column").unwrap_or(1).saturating_sub(1);
+                    let len = doc.editor.core.doc.line_text(line0).trim_end_matches(['\n', '\r']).chars().count();
+                    let end0 = opt_usize(inv, "end_column").map_or(len, |c| c.saturating_sub(1));
+                    doc.editor
+                        .rect_of(line0, col0, end0)
+                        .ok_or_else(|| err(format!("Line {line} isn't on screen in the editor.")))?
+                } else {
+                    return Ok(json!({ "keys": crate::locate::keys(&s.ctx) }));
+                };
+                let f = |v: f32, by: f32| ((v / by) * 10000.0).round() / 10000.0;
+                Ok(json!({
+                    "x": f(rect.min.x - screen.min.x, screen.width()),
+                    "y": f(rect.min.y - screen.min.y, screen.height()),
+                    "w": f(rect.width(), screen.width()),
+                    "h": f(rect.height(), screen.height()),
+                    "points": { "x": rect.min.x, "y": rect.min.y, "w": rect.width(), "h": rect.height() },
+                    "window": { "w": screen.width(), "h": screen.height() },
+                }))
+            },
+        ),
+        (
             CommandSpec::new("view.zoom", "Zoom", Access::Read)
                 .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.")
                 .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger", "type": "number" } } })),

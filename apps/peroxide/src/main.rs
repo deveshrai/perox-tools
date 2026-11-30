@@ -11,6 +11,7 @@ mod ide;
 mod intro;
 mod keymap;
 mod layout;
+mod locate;
 mod lsp;
 mod manual_data;
 mod mcp_host;

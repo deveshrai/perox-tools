@@ -291,7 +291,7 @@ impl PeroxApp {
             }
         };
         egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
+            let r = ui.menu_button("File", |ui| {
                 item(ui, actions, "project.new_dialog");
                 item(ui, actions, "project.open_dialog");
                 ui.separator();
@@ -308,12 +308,14 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "app.quit");
             });
-            ui.menu_button("Go", |ui| {
+            crate::locate::note(ui.ctx(), "menu.File", r.response.rect);
+            let r = ui.menu_button("Go", |ui| {
                 item(ui, actions, "view.quick_open");
                 item(ui, actions, "editor.goto_line_prompt");
                 item(ui, actions, "editor.references");
             });
-            ui.menu_button("Code", |ui| {
+            crate::locate::note(ui.ctx(), "menu.Go", r.response.rect);
+            let r = ui.menu_button("Code", |ui| {
                 item(ui, actions, "editor.code_actions");
                 item(ui, actions, "editor.rename_prompt");
                 item(ui, actions, "editor.format");
@@ -347,7 +349,8 @@ impl PeroxApp {
                 item(ui, actions, "build.clippy_fix");
                 item(ui, actions, "build.fmt");
             });
-            ui.menu_button("View", |ui| {
+            crate::locate::note(ui.ctx(), "menu.Code", r.response.rect);
+            let r = ui.menu_button("View", |ui| {
                 item(ui, actions, "view.command_palette");
                 item(ui, actions, "terminal.show");
                 item(ui, actions, "view.source_control");
@@ -374,7 +377,8 @@ impl PeroxApp {
                     ui.close();
                 }
             });
-            ui.menu_button("Build", |ui| {
+            crate::locate::note(ui.ctx(), "menu.View", r.response.rect);
+            let r = ui.menu_button("Build", |ui| {
                 item(ui, actions, "build.check");
                 item(ui, actions, "build.build");
                 item(ui, actions, "build.run");
@@ -388,7 +392,8 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "build.stop");
             });
-            ui.menu_button("Debug", |ui| {
+            crate::locate::note(ui.ctx(), "menu.Build", r.response.rect);
+            let r = ui.menu_button("Debug", |ui| {
                 item(ui, actions, "debug.continue");
                 item(ui, actions, "debug.step_over");
                 item(ui, actions, "debug.step_in");
@@ -399,7 +404,8 @@ impl PeroxApp {
                 item(ui, actions, "debug.toggle_breakpoint");
                 item(ui, actions, "debug.clear_breakpoints");
             });
-            ui.menu_button("Tools", |ui| {
+            crate::locate::note(ui.ctx(), "menu.Debug", r.response.rect);
+            let r = ui.menu_button("Tools", |ui| {
                 let label = if self.state.mcp.is_on() {
                     "Turn Off MCP Server"
                 } else {
@@ -428,7 +434,9 @@ impl PeroxApp {
                 item(ui, actions, "lsp.restart");
                 item(ui, actions, "setup.show");
             });
-            ui.menu_button("Help", |ui| item(ui, actions, "help.about"));
+            crate::locate::note(ui.ctx(), "menu.Tools", r.response.rect);
+            let r = ui.menu_button("Help", |ui| item(ui, actions, "help.about"));
+            crate::locate::note(ui.ctx(), "menu.Help", r.response.rect);
         });
     }
 
@@ -450,34 +458,29 @@ impl PeroxApp {
                 ("Test", "build.test"),
             ] {
                 let icon = icons::for_command(id).image(ui);
-                if ui
-                    .add_enabled(has_project, egui::Button::image_and_text(icon, label))
-                    .on_hover_text(tip(id))
-                    .clicked()
-                {
+                let r = ui.add_enabled(has_project, egui::Button::image_and_text(icon, label));
+                crate::locate::note(ui.ctx(), format!("toolbar.{id}"), r.rect);
+                if r.on_hover_text(tip(id)).clicked() {
                     actions.push(id);
                 }
             }
             let debugging = self.state.debug.is_live() || self.state.debug.is_preparing();
-            if !debugging
-                && ui
-                    .add_enabled(
-                        has_project,
-                        egui::Button::image_and_text(Icon::BugPlay.image(ui), "Debug"),
-                    )
-                    .on_hover_text(tip("debug.continue"))
-                    .clicked()
-            {
-                actions.push("debug.continue");
+            if !debugging {
+                let r = ui.add_enabled(
+                    has_project,
+                    egui::Button::image_and_text(Icon::BugPlay.image(ui), "Debug"),
+                );
+                crate::locate::note(ui.ctx(), "toolbar.debug.continue", r.rect);
+                if r.on_hover_text(tip("debug.continue")).clicked() {
+                    actions.push("debug.continue");
+                }
             }
-            if ui
-                .add_enabled(
-                    running || debugging,
-                    egui::Button::image_and_text(Icon::Square.image(ui), "Stop"),
-                )
-                .on_hover_text(tip("debug.stop"))
-                .clicked()
-            {
+            let r = ui.add_enabled(
+                running || debugging,
+                egui::Button::image_and_text(Icon::Square.image(ui), "Stop"),
+            );
+            crate::locate::note(ui.ctx(), "toolbar.debug.stop", r.rect);
+            if r.on_hover_text(tip("debug.stop")).clicked() {
                 actions.push("debug.stop");
             }
             if debugging {

@@ -1,0 +1,305 @@
+"""Directs a recorded episode (record.py's OUT folder) into the finished video: the IDE in
+its window on the desktop, the camera, the highlight, and the anvil narrating beside it,
+its mouth moving with the narration, pointing where the script says. Then the intro and
+outro, with the jingle, and the subtitles.
+
+    python direct.py OUT --jingles JINGLE_FOLDER [--seconds N] [--workers 8]
+
+`--seconds` renders only the start (to check a change quickly).
+"""
+import argparse, bisect, json, math, os, random, subprocess, sys, time
+from multiprocessing import Pool
+
+import numpy as np
+import soundfile as sf
+from PIL import Image, ImageDraw, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+sys.path.insert(0, f"{HERE}/character")
+from scene import Stage, Camera, highlight, wallpaper, ease, W, H, FONT  # noqa: E402
+from anvil import Anvil, Pose  # noqa: E402
+
+import imageio_ffmpeg  # noqa: E402
+
+FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
+FPS = 30
+FEET = (262, 1046)
+RAMP = 0.4          # seconds to raise or lower the arm, or ease the camera
+
+
+def ramp(t, start, end, r=RAMP):
+    """0 before `start`, easing to 1 over `r`, 1 until `end`, easing back to 0."""
+    if t < start or t > end + r:
+        return 0.0
+    return ease(min((t - start) / r, 1.0, (end + r - t) / r))
+
+
+# ── the narration, as the mouth sees it ────────────────────────────────────────────
+
+class Voice:
+    """Per-frame loudness (0…1) and roundness (0 bright … 1 dark vowel) of the narration."""
+
+    def __init__(self, wav):
+        y, sr = sf.read(wav, dtype="float32")
+        if y.ndim > 1:
+            y = y.mean(1)
+        hop = sr // FPS
+        n = len(y) // hop
+        frames = y[: n * hop].reshape(n, hop)
+        rms = np.sqrt((frames ** 2).mean(1))
+        ref = np.percentile(rms[rms > 1e-4], 95) if (rms > 1e-4).any() else 1.0
+        env = np.clip(rms / ref, 0, 1) ** 0.7
+        # Smooth: quick to open, a little slower to close, like a mouth.
+        out = np.zeros_like(env)
+        for i in range(1, n):
+            a = 0.65 if env[i] > out[i - 1] else 0.35
+            out[i] = out[i - 1] + (env[i] - out[i - 1]) * a
+        self.env = out
+        # Roundness from where the energy sits: low centroid ≈ "oo", "oh".
+        spec = np.abs(np.fft.rfft(frames * np.hanning(hop), axis=1))
+        freqs = np.fft.rfftfreq(hop, 1 / sr)
+        cen = (spec * freqs).sum(1) / np.maximum(spec.sum(1), 1e-9)
+        self.round = np.clip((1800 - cen) / 1200, 0, 1)
+        # How much it's talking lately (for the body's bob).
+        k = int(FPS * 0.6)
+        self.talk = np.convolve((out > 0.12).astype(np.float32), np.ones(k) / k, mode="same")
+
+    def at(self, t):
+        i = min(max(int(t * FPS), 0), len(self.env) - 1)
+        return float(self.env[i]), float(self.round[i]), float(self.talk[i])
+
+
+# ── the director ────────────────────────────────────────────────────────────────────
+
+class Director:
+    def __init__(self, out, timeline):
+        self.out, self.tl = out, timeline
+        self.events = timeline.get("events", [])
+        times = [tuple(map(float, l.split())) for l in open(f"{out}/frames/frames.txt") if l.strip()]
+        times.sort(key=lambda x: x[1])
+        self.frame_t = [t for _, t in times]
+        self.frame_n = [int(n) for n, _ in times]
+        self.voice = Voice(f"{out}/narration.wav")
+        rng = random.Random(11)
+        # Blinks: every 2.5 to 5.5 s, sometimes a double.
+        self.blinks, t = [], 1.0
+        while t < timeline["end"] + 5:
+            self.blinks.append(t)
+            if rng.random() < 0.18:
+                self.blinks.append(t + 0.32)
+            t += rng.uniform(2.5, 5.5)
+        # Glances: small looks about while talking.
+        self.glances, t = [], 0.5
+        while t < timeline["end"] + 5:
+            self.glances.append((t, (rng.uniform(-0.2, 0.9), rng.uniform(-0.5, 0.25))))
+            t += rng.uniform(1.8, 4.0)
+
+    def ide_frame(self, t):
+        i = max(bisect.bisect_right(self.frame_t, t) - 1, 0)
+        return f"{self.out}/frames/frame-{self.frame_n[i]:06d}.png"
+
+    def camera(self, stage, t):
+        cam = Camera()
+        for e in self.events:
+            if e["kind"] != "zoom":
+                continue
+            k = ramp(t, e["t"], e["t"] + e["dur"], 0.8)
+            if k > 0:
+                x, y, w, h = e["rect"]
+                cx, cy = stage.ide_to_screen(x + w / 2, y + h / 2)
+                z = 1 + (e["zoom"] - 1) * k
+                cam = Camera(W / 2 + (cx - W / 2) * k, H / 2 + (cy - H / 2) * k, z)
+        return cam
+
+    def pose(self, stage, cam, t):
+        env, rnd, talk = self.voice.at(t)
+        p = Pose(t=t, mouth=env, round=rnd)
+        # Blink: shut for a tenth of a second.
+        for b in self.blinks:
+            if b - 0.06 <= t <= b + 0.12:
+                p.blink = 1 - abs(t - b - 0.03) / 0.09
+                break
+        # Glances, eased.
+        look = (0.3, -0.1)
+        for gt, g in self.glances:
+            if gt <= t:
+                look = g
+        p.look = look
+        # Talking: a gentle bob and sway.
+        p.squash = 0.35 * math.sin(t * 2 * math.pi * 2.1) * talk * 0.5
+        p.lean = 1.6 * math.sin(t * 1.3) * talk
+        for e in self.events:
+            k = ramp(t, e["t"], e["t"] + e["dur"])
+            if k <= 0:
+                continue
+            if e["kind"] == "point":
+                x, y, w, h = e["rect"]
+                tx, ty = cam.to_screen(*stage.ide_to_screen(x + w / 2, y + h / 2))
+                p.pointing, p.point = k, (tx, ty)
+                dx, dy = tx - FEET[0], ty - (FEET[1] - 250)
+                n = math.hypot(dx, dy) or 1
+                p.look = (p.look[0] * (1 - k) + dx / n * k, p.look[1] * (1 - k) + dy / n * k)
+                p.lean += 3 * k
+            elif e["kind"] == "wave":
+                p.wave = k
+            elif e["kind"] == "happy":
+                p.happy_eyes = 1.0 if k > 0.5 else 0.0
+            elif e["kind"] == "hop":
+                u = (t - e["t"]) / 0.55
+                if 0 <= u <= 1:
+                    p.hop = 0.16 * 4 * u * (1 - u)
+                    p.squash += -0.5 * math.sin(u * math.pi)
+                elif 1 < u < 1.35:
+                    p.squash += 0.6 * math.sin((u - 1) / 0.35 * math.pi)
+        return p
+
+    def highlights(self, stage, t):
+        out = []
+        for e in self.events:
+            if e["kind"] in ("point", "zoom") and e.get("ring", e["kind"] == "point"):
+                k = ramp(t, e["t"], e["t"] + e["dur"])
+                if k > 0:
+                    out.append(highlight(stage, e["rect"], k, t))
+        return out
+
+
+# Worker state (one per process).
+_W = {}
+
+
+def _init(out, tl):
+    _W["stage"] = Stage(title=tl.get("window_title", "PeroxIDE"))
+    _W["anvil"] = Anvil(height=380)
+    _W["dir"] = Director(out, tl)
+
+
+def _render(t):
+    stage, anvil, d = _W["stage"], _W["anvil"], _W["dir"]
+    cam = d.camera(stage, t)
+    ide = Image.open(d.ide_frame(t))
+
+    def narrator(img, c):
+        anvil.draw(img, FEET, d.pose(stage, c, t))
+
+    img = stage.frame(ide, cam, overlays=[*d.highlights(stage, t), narrator])
+    return img.tobytes()
+
+
+def encode(path, frames_iter, n, audio=None):
+    cmd = [FFMPEG, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24",
+           "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-"]
+    if audio:
+        cmd += ["-i", audio, "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest"]
+    cmd += ["-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p", path]
+    p = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    t0 = time.time()
+    for i, buf in enumerate(frames_iter):
+        p.stdin.write(buf)
+        if i % 150 == 0:
+            el = time.time() - t0
+            print(f"  {i}/{n} frames, {el:.0f}s" + (f", ~{el / max(i, 1) * (n - i) / 60:.1f} min left" if i else ""), flush=True)
+    p.stdin.close()
+    p.wait()
+
+
+# ── intro and outro cards ───────────────────────────────────────────────────────────
+
+def _card_init(tl):
+    _W["wall"] = wallpaper(W, H)
+    _W["big"] = Anvil(height=470)
+    _W["tl"] = tl
+
+
+def _card(job):
+    """One frame of the intro (title, the anvil hopping in and waving) or the outro
+    (what's next, where to download, the anvil waving goodbye)."""
+    kind, seconds, i = job
+    wall, big, tl = _W["wall"], _W["big"], _W["tl"]
+    f_title = ImageFont.truetype(FONT, 96, index=2)
+    f_part = ImageFont.truetype(FONT, 50, index=2)
+    f_small = ImageFont.truetype(FONT, 36, index=7)
+    ink, accent, weak = (34, 36, 44), (194, 96, 47), (96, 102, 114)
+    feet = (560, 900)
+    if True:
+        t = i / FPS
+        img = wall.copy()
+        d = ImageDraw.Draw(img)
+        a = ease((t - (0.9 if kind == "intro" else 0.3)) / 0.8)
+        lines = ([(tl["title"], f_title, ink), (tl["part"], f_part, accent), ("with PeroxIDE", f_small, weak)]
+                 if kind == "intro" else
+                 [(tl.get("next", ""), f_part, ink), ("Download PeroxIDE free", f_small, accent), (tl.get("download", ""), f_small, ink)])
+        y = 400 if kind == "intro" else 420
+        for text, f, col in lines:
+            if not text:
+                continue
+            layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+            ImageDraw.Draw(layer).text((900, y + (1 - a) * 24), text, font=f, fill=col + (int(255 * a),))
+            img.alpha_composite(layer)
+            y += f.size + 34
+        # The anvil: hops in (intro), then waves; talks a little as if saying hello.
+        p = Pose(t=t)
+        if kind == "intro":
+            u = t / 0.7
+            if u < 1:
+                p.hop = 0.5 * (1 - u) ** 2
+                p.squash = -0.4 * (1 - u)
+            elif u < 1.4:
+                p.squash = 0.6 * math.sin((u - 1) / 0.4 * math.pi)
+        p.wave = ramp(t, 1.0, seconds - 1.2, 0.5)
+        p.mouth = 0.45 + 0.35 * math.sin(t * 9) if 1.2 < t < 2.4 else 0.0
+        p.happy_eyes = 1.0 if 2.6 < t < 3.4 else 0.0
+        p.look = (0.5, -0.2)
+        big.draw(img, feet, p)
+        # Fade in and out.
+        f = min(ease(t / 0.4), ease((seconds - t) / 0.5))
+        if f < 1:
+            img = Image.blend(Image.new("RGBA", img.size, (0, 0, 0, 255)), img, f)
+        return img.convert("RGB").tobytes()
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("out")
+    ap.add_argument("--jingles", required=True)
+    ap.add_argument("--seconds", type=float, default=0)
+    ap.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) - 1))
+    a = ap.parse_args()
+    out = os.path.abspath(a.out)
+    tl = json.load(open(f"{out}/timeline.json"))
+    intro_s = sf.info(f"{a.jingles}/jingle-intro.wav").duration
+    outro_s = sf.info(f"{a.jingles}/jingle-outro.wav").duration
+
+    # The narration track: each segment's speech where it was recorded.
+    sr = sf.info(tl["segments"][0]["audio"]).samplerate
+    track = np.zeros(int((tl["end"] + 1) * sr), dtype=np.float32)
+    for s in tl["segments"]:
+        x, _ = sf.read(s["audio"], dtype="float32")
+        i = int(s["start"] * sr)
+        track[i:i + len(x)] += x[: len(track) - i]
+    sf.write(f"{out}/narration.wav", track, sr)
+
+    end = min(tl["end"], a.seconds) if a.seconds else tl["end"]
+    times = [i / FPS for i in range(int(end * FPS))]
+    print(f"main: {len(times)} frames on {a.workers} workers", flush=True)
+    with Pool(a.workers, initializer=_init, initargs=(out, tl)) as pool:
+        encode(f"{out}/part-main-raw.mp4", pool.imap(_render, times, chunksize=8), len(times))
+    ff = lambda *x: subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *x], check=True)
+    ff("-i", f"{out}/part-main-raw.mp4", "-ss", "0", "-t", f"{end:.3f}", "-i", f"{out}/narration.wav",
+       "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,apad",
+       "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", f"{out}/part-main.mp4")
+    print("intro and outro…", flush=True)
+    with Pool(a.workers, initializer=_card_init, initargs=(tl,)) as pool:
+        for kind, secs in (("intro", intro_s), ("outro", outro_s)):
+            n = int(secs * FPS)
+            jobs = [(kind, secs, i) for i in range(n)]
+            encode(f"{out}/part-{kind}.mp4", pool.imap(_card, jobs, chunksize=4), n, f"{a.jingles}/jingle-{kind}.wav")
+    ff("-i", f"{out}/part-intro.mp4", "-i", f"{out}/part-main.mp4", "-i", f"{out}/part-outro.mp4",
+       "-filter_complex", "[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]",
+       "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
+       "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{out}/episode.mp4")
+    print(f"done: {out}/episode.mp4", flush=True)
+
+
+if __name__ == "__main__":
+    main()

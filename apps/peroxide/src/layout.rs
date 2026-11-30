@@ -214,6 +214,11 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
     }
 
     fn pane_ui(&mut self, ui: &mut egui::Ui, _tile: TileId, pane: &mut Pane) -> UiResponse {
+        let key = match &*pane {
+            Pane::Editor(_) => "editor".to_owned(),
+            other => format!("{other:?}").to_lowercase(),
+        };
+        crate::locate::note(ui.ctx(), format!("panel.{key}"), ui.max_rect());
         match pane {
             Pane::Terminal => match self.terminal.as_deref_mut() {
                 Some(t) if !t.exited => t.show(ui, "terminal"),
@@ -391,20 +396,24 @@ impl PaneUi<'_> {
                 let is_active = active == Some(node.path.as_path());
                 let state = self.git.state_of(&node.path);
                 let icon = crate::icons::for_file(&node.path);
-                if ui
-                    .add(egui::Button::selectable(
-                        is_active,
-                        egui::Atoms::new((
-                            icon.image(ui),
-                            match state {
-                                Some(st) => egui::RichText::new(node.name.as_str())
-                                    .color(crate::git::color(ui, st)),
-                                None => egui::RichText::new(node.name.as_str()),
-                            },
-                        )),
-                    ))
-                    .clicked()
+                let r = ui.add(egui::Button::selectable(
+                    is_active,
+                    egui::Atoms::new((
+                        icon.image(ui),
+                        match state {
+                            Some(st) => egui::RichText::new(node.name.as_str())
+                                .color(crate::git::color(ui, st)),
+                            None => egui::RichText::new(node.name.as_str()),
+                        },
+                    )),
+                ));
+                if let Some(root) = self.tree.as_ref().map(|t| t.path.clone())
+                    && let Ok(rel) = node.path.strip_prefix(&root)
                 {
+                    let rel = rel.to_string_lossy().replace('\\', "/");
+                    crate::locate::note(ui.ctx(), format!("explorer.{rel}"), r.rect);
+                }
+                if r.clicked() {
                     self.actions
                         .push(("file.open", json!({ "path": node.path })));
                 }

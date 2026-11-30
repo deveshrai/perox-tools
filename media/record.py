@@ -54,6 +54,7 @@ def spoken(seg, say_as):
 
 
 def speak(segments, out, voice, speed, models, say_as):
+    """Kokoro (the first pipeline): kept for comparison."""
     import numpy as np
     import soundfile as sf
     from kokoro_onnx import Kokoro
@@ -70,7 +71,6 @@ def speak(segments, out, voice, speed, models, say_as):
             ps = pieces(text)
             for j, (piece, gap) in enumerate(ps):
                 samples, sr = k.create(piece, voice=voice, speed=speed, lang="en-gb")
-                # Trim the model's own silence at the ends, then add ours.
                 loud = np.flatnonzero(np.abs(samples) > 0.01)
                 if len(loud):
                     samples = samples[max(0, loud[0] - int(0.02 * sr)): loud[-1] + int(0.08 * sr)]
@@ -81,6 +81,28 @@ def speak(segments, out, voice, speed, models, say_as):
         info = sf.info(path)
         durations.append((path, info.frames / info.samplerate))
     return durations
+
+
+def speak_chatterbox(segments, out, ref, python, say_as, exaggeration=0.4, cfg=0.45):
+    """Chatterbox, a natural voice that runs here. `ref`: a voice sample to speak in (or
+    None for its own). Runs in `python` (the environment with chatterbox-tts)."""
+    import soundfile as sf
+    os.makedirs(f"{out}/audio", exist_ok=True)
+    rkey = hashlib.sha1(open(ref, "rb").read()).hexdigest()[:8] if ref else "default"
+    paths, todo = [], []
+    for i, seg in enumerate(segments):
+        text = spoken(seg, say_as)
+        key = hashlib.sha1(f"cb|{rkey}|{exaggeration}|{cfg}|{text}".encode()).hexdigest()[:12]
+        path = f"{out}/audio/seg-{i:02d}-{key}.wav"
+        paths.append(path)
+        if not os.path.exists(path):
+            todo.append({"text": text, "path": path})
+    if todo:
+        job = f"{out}/audio/job.json"
+        json.dump({"ref": ref, "exaggeration": exaggeration, "cfg": cfg, "items": todo}, open(job, "w"))
+        print(f"speaking {len(todo)} segments…", flush=True)
+        subprocess.run([python, f"{HERE}/tts_chatterbox.py", job], check=True)
+    return [(p, sf.info(p).frames / sf.info(p).samplerate) for p in paths]
 
 
 # ── the IDE ───────────────────────────────────────────────────────────────────────
@@ -141,7 +163,7 @@ def start_ide(out):
 
 # ── actions ───────────────────────────────────────────────────────────────────────
 
-def run_actions(ide, actions, seg_start, elapsed, work):
+def run_actions(ide, actions, seg_start, elapsed, work, events):
     def until(t):
         while elapsed() - seg_start < t:
             time.sleep(0.02)
@@ -179,6 +201,29 @@ def run_actions(ide, actions, seg_start, elapsed, work):
                                       "end_line": n + 1, "end_column": 1, "text": ""})
         elif kind == "goto":
             ide.x("editor.goto_line", {"line": rest[0], "column": rest[1] if len(rest) > 1 else 1})
+        # The narrator's cues: where things are now, for direct.py.
+        elif kind in ("point", "zoom"):
+            what, *more = rest
+            if isinstance(what, (list, tuple)):        # (line, column, end_column)
+                q = {"line": what[0]}
+                if len(what) > 1:
+                    q["column"] = what[1]
+                if len(what) > 2:
+                    q["end_column"] = what[2]
+            else:
+                q = {"what": what}
+            r = ide.x("view.locate", q)
+            e = {"kind": kind, "t": elapsed(), "rect": [r["x"], r["y"], r["w"], r["h"]]}
+            if kind == "zoom":
+                e["zoom"], e["dur"] = more[0], more[1]
+                e["ring"] = bool(more[2]) if len(more) > 2 else False
+            else:
+                e["dur"] = more[0] if more else 2.5
+            events.append(e)
+        elif kind in ("wave", "happy"):
+            events.append({"kind": kind, "t": elapsed(), "dur": rest[0] if rest else 1.5})
+        elif kind == "hop":
+            events.append({"kind": "hop", "t": elapsed(), "dur": 0.6})
         else:
             raise ValueError(f"unknown action {kind}")
 
@@ -191,6 +236,9 @@ def main():
     ap.add_argument("--speed", type=float, default=0.94)
     ap.add_argument("--models", default=f"{HERE}/models")
     ap.add_argument("--only-audio", action="store_true")
+    ap.add_argument("--tts", choices=["chatterbox", "kokoro"], default="chatterbox")
+    ap.add_argument("--ref", help="a voice sample for Chatterbox to speak in")
+    ap.add_argument("--tts-python", default=os.environ.get("PEROX_TTS_PYTHON", f"{HERE}/.tts-venv/bin/python"))
     a = ap.parse_args()
     spec = importlib.util.spec_from_file_location("episode", a.episode)
     ep = importlib.util.module_from_spec(spec)
@@ -198,7 +246,10 @@ def main():
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
 
-    audio = speak(ep.SEGMENTS, out, a.voice, a.speed, a.models, getattr(ep, "SAY_AS", {}))
+    if a.tts == "chatterbox":
+        audio = speak_chatterbox(ep.SEGMENTS, out, a.ref, a.tts_python, getattr(ep, "SAY_AS", {}))
+    else:
+        audio = speak(ep.SEGMENTS, out, a.voice, a.speed, a.models, getattr(ep, "SAY_AS", {}))
     total = sum(d for _, d in audio)
     print(f"narration: {len(audio)} segments, {total / 60:.1f} min", flush=True)
     if a.only_audio:
@@ -208,7 +259,7 @@ def main():
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     proc, ide = start_ide(out)
-    timeline = []
+    timeline, events = [], []
     try:
         for c, args in getattr(ep, "SETUP", []):
             ide.x(c, json.loads(json.dumps(args).replace("{WORK}", work)))
@@ -221,7 +272,7 @@ def main():
             start = elapsed()
             path, dur = audio[i]
             print(f"  {i:02d} at {start:6.1f}s ({dur:4.1f}s): {seg['say'][:60]}…", flush=True)
-            run_actions(ide, seg.get("do", []), start, elapsed, work)
+            run_actions(ide, seg.get("do", []), start, elapsed, work, events)
             # The narration finishes, then a breath before the next.
             while elapsed() - start < dur + seg.get("pause", 0.7):
                 time.sleep(0.02)
@@ -236,7 +287,8 @@ def main():
         proc.wait()
     json.dump({"title": ep.TITLE, "part": ep.PART, "next": getattr(ep, "NEXT", ""), "end": end,
                "youtube": getattr(ep, "YOUTUBE", {}), "download": getattr(ep, "DOWNLOAD", ""),
-               "segments": timeline}, open(f"{out}/timeline.json", "w"), indent=1)
+               "window_title": getattr(ep, "WINDOW_TITLE", "PeroxIDE"),
+               "segments": timeline, "events": events}, open(f"{out}/timeline.json", "w"), indent=1)
     print(f"recorded {end:.0f} s into {out}", flush=True)
 
 
