@@ -63,7 +63,10 @@ mod tests {
             std::fs::write(path, &fresh).unwrap();
             return;
         }
-        let old = std::fs::read_to_string(path).unwrap_or_default();
+        // (Windows checkouts may have CRLF line endings.)
+        let old = std::fs::read_to_string(path)
+            .unwrap_or_default()
+            .replace("\r\n", "\n");
         assert!(
             old == fresh,
             "docs/manual/data/commands.json is out of date: run \

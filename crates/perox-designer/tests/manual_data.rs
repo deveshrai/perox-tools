@@ -97,7 +97,10 @@ fn manual_data_elements_are_current() {
         std::fs::write(path, &fresh).unwrap();
         return;
     }
-    let old = std::fs::read_to_string(path).unwrap_or_default();
+    // (Windows checkouts may have CRLF line endings.)
+    let old = std::fs::read_to_string(path)
+        .unwrap_or_default()
+        .replace("\r\n", "\n");
     assert!(
         old == fresh,
         "docs/manual/data/elements.json is out of date: run \
@@ -126,7 +129,9 @@ fn manual_slint_examples_compile() {
     let mut checked = 0;
     let mut failures = Vec::new();
     for file in files {
-        let text = std::fs::read_to_string(&file).unwrap();
+        let text = std::fs::read_to_string(&file)
+            .unwrap()
+            .replace("\r\n", "\n");
         let blocks: Vec<String> = if file.extension().is_some_and(|x| x == "slint") {
             vec![text]
         } else {
