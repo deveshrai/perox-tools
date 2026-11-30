@@ -12,6 +12,7 @@ TITLE = "Rust from Zero"
 PART = "Part 1 · Your First Program"
 NEXT = "Next: Part 2 · Functions"
 DOWNLOAD = "deveshrai.github.io/perox-tools/download"
+WINDOW_TITLE = "hello — PeroxIDE"
 
 # How words are said (subtitles keep the written form).
 SAY_AS = {"PeroxIDE": "peroxide"}
@@ -34,7 +35,8 @@ SETUP = [
 
 SEGMENTS = [
     {"chapter": "Welcome",
-     "say": "Hello, and welcome to Rust from Zero. Over five short videos, we'll go from never having written a line of code, to writing real programs in Rust. "
+     "do": [("wave", 3.0)],
+     "say": "Hello, and welcome to Rust from Zero! I'm Rivet. Over five short videos, we'll go from never having written a line of code, to writing real programs in Rust. "
             "In this first part, we'll write a program, run it, and look at how a Rust program is put together. You don't need to know anything about programming to follow along."},
     {"chapter": "What is Rust?",
      "say": "First, a word about Rust. Rust is a programming language: a way of writing instructions for a computer, precisely enough that it can follow them. "
@@ -54,7 +56,7 @@ SEGMENTS = [
      "say": "Let's start a new program. From the File menu, choose New App. PeroxIDE offers a few kinds of app to start from. "
             "Most of them have windows, with buttons and text boxes, and we'll come to those later in the series. "
             "For now, we'll pick the simplest: a console program. That's a program that writes text, and reads what you type.",
-     "do": [("at", 2.0), ("caption", "File  ›  New App…", 4), ("cmd", "demo.new_app", {"template": "starter"}),
+     "do": [("at", 1.6), ("point", "menu.File", 2.4), ("cmd", "demo.new_app", {"template": "starter"}),
             ("at", 10.0), ("cmd", "demo.new_app", {"template": "console"})]},
     {"say": "We give it a folder, and PeroxIDE makes the program, and opens it. "
             "On the left is our project: the files that make up the program. In the middle is the main file, called main dot r s. "
@@ -64,43 +66,45 @@ SEGMENTS = [
             # A short, neutral prompt in the terminal: "MyComputer %".
             ("cmd", "terminal.run", {"command": "PS1='MyComputer \\\\$ '; PROMPT='MyComputer %# '; clear"}),
             ("cmd", "view.show", {"panel": "problems"}),
-            ("wait", 1.0), ("caption", "src/main.rs", 4)]},
+            ("at", 3.8), ("point", "panel.explorer", 3.0), ("at", 7.4), ("point", "explorer.src/main.rs", 3.6)]},
     {"say": "The new program already does a little. But we'll begin with the simplest Rust program there is, and build it up ourselves. "
             "So, let's clear it, and start from an empty file.",
      "do": [("at", 6.0), ("clear", M)]},
     {"chapter": "The main function",
      "say": "Every Rust program starts in the same place: a function called main. A function is a named set of instructions. "
             "We write f n, for function. Then its name, main. Then a pair of round brackets, and then, a curly brace.",
-     "do": [("at", 5.5), ("type", "fn main() {", 5)]},
+     "do": [("at", 5.5), ("type", "fn main() {", 5), ("point", (1, 1, 12), 2.5)]},
     {"say": "Notice that PeroxIDE added the closing brace for us. "
             "Everything between these two braces is the body of main: the instructions the program follows, from top to bottom.",
-     "do": [("at", 1.5), ("type", "\n", 4)]},
+     "do": [("at", 0.6), ("type", "\n", 4), ("point", (3, 1, 2), 2.6)]},
     {"chapter": "Printing text",
      "say": "Our first instruction will print a message. We write print line, with an exclamation mark. "
             "Then, in brackets and double quotes, the text we want to show: Hello, world. And we end the instruction with a semicolon.",
-     "do": [("at", 2.5), ("type", 'println!("Hello, world!");', 8)]},
+     "do": [("at", 2.5), ("type", 'println!("Hello, world!");', 8), ("point", (2, 5, 31), 3.0)]},
     {"say": "The exclamation mark tells us that print line is a macro, a special kind of function. Don't worry about the difference yet. "
             "The text in double quotes is called a string. And the semicolon marks the end of a statement, much like a full stop at the end of a sentence."},
     {"chapter": "Running it",
      "say": "Now, let's run it. The Run button, or Command R, builds the program, and starts it. "
             "The first build takes a moment, while Rust turns our text into a program the computer can run. That step is called compiling.",
-     "do": [("at", 3.0), ("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 1.0)]},
-    {"say": "And there it is, in the terminal at the bottom: Hello, world. That's your first Rust program. "
+     "do": [("at", 0.8), ("point", "toolbar.build.run", 2.6), ("at", 3.4), ("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 1.0)]},
+    {"do": [("at", 0.2), ("zoom", "panel.terminal", 1.7, 5.5, True), ("at", 3.2), ("hop",), ("happy", 1.4)],
+     "say": "And there it is, in the terminal at the bottom: Hello, world. That's your first Rust program. "
             "Every program you'll ever write in Rust starts from this same shape: a main function, with instructions inside it."},
     {"chapter": "Variables",
      "say": "Next, variables. A variable is a name for a value, so we can keep it, and use it again. In Rust, we make one with the word let. "
             "Let's add a line: let name equal Ada, in quotes.",
      "do": [("cmd", "editor.goto_line", {"line": 2, "column": 999}), ("type", "\n\n", 4), ("at", 8.5),
-            ("type", 'let name = "Ada";', 8)]},
+            ("type", 'let name = "Ada";', 8), ("point", (4, 5, 22), 2.4)]},
     {"say": "You might notice something appear in grey, just after the name: a colon, and the letters ampersand s t r. We didn't type that. "
             "It's PeroxIDE, showing us the type that Rust has worked out for our variable. Don't worry about it for now. We'll come back to types in a moment.",
-     "do": [("at", 1.0), ("caption", "Shown by PeroxIDE, not typed: the type Rust worked out", 7)]},
+     "do": [("at", 0.8), ("point", (4, 13, 14), 6.5), ("caption", "Shown by PeroxIDE, not typed: the type Rust worked out", 7)]},
     {"say": "Now, we can use our variable. In print line, curly braces around a variable's name put its value into the text. "
             "So, hello, curly braces, name, prints: hello, Ada.",
-     "do": [("at", 2.5), ("type", '\nprintln!("Hello, {name}!");', 8)]},
+     "do": [("at", 2.5), ("type", '\nprintln!("Hello, {name}!");', 8), ("point", (5, 22, 28), 2.6)]},
     {"say": "Let's run it again.",
      "do": [("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 1.0)]},
-    {"say": "There's the new line: Hello, Ada. Rust was quicker this time, because it only had to compile what changed."},
+    {"do": [("at", 0.2), ("zoom", "panel.terminal", 1.6, 4.0)],
+     "say": "There's the new line: Hello, Ada. Rust was quicker this time, because it only had to compile what changed."},
     {"chapter": "Changing a variable: mut",
      "say": "Here's something Rust does differently from many languages. Let's make a variable called count, and set it to one. "
             "Then, we'll try to change it, by adding one to it.",
@@ -108,11 +112,13 @@ SEGMENTS = [
     {"say": "When we run this, Rust refuses. It says: cannot assign twice to an immutable variable. "
             "In Rust, a variable can't be changed after it's set, unless we say so. That's on purpose. "
             "It means a value can't change behind your back, and it makes programs much easier to reason about.",
-     "do": [("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 0.3), ("cmd", "view.show", {"panel": "problems"})]},
+     "do": [("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 0.3), ("cmd", "view.show", {"panel": "problems"}),
+            ("at", 1.6), ("point", "panel.problems", 3.2)]},
     {"say": "To allow a variable to change, we add the word mut, short for mutable, just after let. Let's do that, and run it again.",
-     "do": [("at", 3.5), ("cmd", "editor.goto_line", {"line": 7, "column": 9}), ("type", "mut ", 4), ("at", 7.0),
+     "do": [("at", 3.5), ("cmd", "editor.goto_line", {"line": 7, "column": 9}), ("type", "mut ", 4), ("point", (7, 9, 12), 2.2), ("at", 7.0),
             ("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 1.0)]},
-    {"say": "Now it works: count is two. A good habit is to leave variables unchangeable, and only add mut when you really need it. "
+    {"do": [("at", 0.2), ("zoom", "panel.terminal", 1.6, 3.6, True), ("at", 1.0), ("hop",)],
+     "say": "Now it works: count is two. A good habit is to leave variables unchangeable, and only add mut when you really need it. "
             "Rust will even remind you, if you add it when you don't."},
     {"chapter": "Types",
      "say": "Every value in Rust has a type, which says what kind of value it is. That's what PeroxIDE was showing us, in grey. "
@@ -124,10 +130,12 @@ SEGMENTS = [
     {"say": "For age, we wrote the type ourselves, after a colon: u thirty two, a whole number that can't be negative. "
             "Height is a number with a decimal point, which Rust calls a float. And likes rust is a boolean: true, or false. "
             "Let's print them all.",
-     "do": [("at", 10.0), ("type", 'println!("{name} is {age}, {height} m tall. Likes Rust: {likes_rust}");', 11)]},
+     "do": [("at", 0.3), ("point", (11, 14, 17), 3.0), ("at", 4.4), ("point", (12, 9, 15), 2.4), ("at", 7.0), ("point", (13, 9, 19), 2.4),
+            ("at", 10.0), ("type", 'println!("{name} is {age}, {height} m tall. Likes Rust: {likes_rust}");', 11)]},
     {"say": "And run.",
      "do": [("keys", "⌘R"), ("cmd", "build.run"), ("wait_build", 1.2)]},
-    {"say": "Ada is thirty six, one point six eight metres tall, and she likes Rust. "
+    {"do": [("at", 0.2), ("zoom", "panel.terminal", 1.6, 4.5, True), ("at", 3.6), ("happy", 1.4)],
+     "say": "Ada is thirty six, one point six eight metres tall, and she likes Rust. "
             "Our program now keeps values, prints them, and changes one of them."},
     {"chapter": "Recap",
      "say": "Let's recap. A Rust program starts in a function called main. Instructions inside it run from top to bottom, and each one ends with a semicolon. "
@@ -135,6 +143,6 @@ SEGMENTS = [
             "And every value has a type, which Rust usually works out for us."},
     {"say": "In part two, we'll write our own functions: how to give a set of instructions a name, hand it values, and get an answer back. "
             "If you haven't yet, download PeroxIDE, and follow along. See you there.",
-     "do": [("at", 6.0), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 8)],
+     "do": [("at", 6.0), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 8), ("at", 9.0), ("wave", 3.0)],
      "pause": 1.5},
 ]

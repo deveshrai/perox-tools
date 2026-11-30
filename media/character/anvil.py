@@ -278,13 +278,15 @@ class Anvil:
         # then halve: a single bicubic step from source size would shimmer.
         c2 = canvas.resize((round(canvas.width * s2), round(canvas.height * s2)), Image.LANCZOS)
         fx, fy = foot_src[0] * s2, foot_src[1] * s2
-        ox, oy = fx, fy - p.hop * self.H * s2
+        # The hop moves the whole picture up (below), not the body within it, so its
+        # head is never cut off at the picture's edge.
+        ox, oy = fx, fy
         A, B = ca / sx, sa / sx
         D, E = -sa / sy, ca / sy
         C = fx - A * ox - B * oy
         F = fy - D * ox - E * oy
         out = c2.transform(c2.size, Image.AFFINE, (A, B, C, D, E, F), resample=Image.BICUBIC).reduce(2)
-        at = (round(feet[0] - fx / 2), round(feet[1] - fy / 2))
+        at = (round(feet[0] - fx / 2), round(feet[1] - fy / 2 - p.hop * self.H * self.scale))
         sh = self.shadow(self.W * self.scale * 0.62, p.hop)
         img.alpha_composite(sh, (round(feet[0] - sh.width / 2), round(feet[1] - sh.height / 2)))
         img.alpha_composite(out, at)
