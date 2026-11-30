@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, f"{HERE}/character")
-from scene import Stage, Camera, highlight, wallpaper, ease, W, H, FONT  # noqa: E402
+from scene import Stage, Camera, highlight, browser, caption, wallpaper, ease, W, H, FONT  # noqa: E402
 from anvil import Anvil, Pose  # noqa: E402
 
 import imageio_ffmpeg  # noqa: E402
@@ -39,35 +39,54 @@ def ramp(t, start, end, r=RAMP):
 # ── the narration, as the mouth sees it ────────────────────────────────────────────
 
 class Voice:
-    """Per-frame loudness (0…1) and roundness (0 bright … 1 dark vowel) of the narration."""
+    """Per-frame mouth opening (0…1) and roundness (0 bright … 1 dark vowel) of the
+    narration, for lip-sync.
+
+    Loudness is measured over a window centred 30 ms ahead of each frame, so the mouth
+    leads the sound a touch (it reads as in time; lagging reads as dubbed). A gate
+    keeps it shut in the quiet between words, and it opens at once and closes within
+    two frames, as a mouth does."""
+
+    LEAD = 0.03
 
     def __init__(self, wav):
         y, sr = sf.read(wav, dtype="float32")
         if y.ndim > 1:
             y = y.mean(1)
-        hop = sr // FPS
-        n = len(y) // hop
-        frames = y[: n * hop].reshape(n, hop)
-        rms = np.sqrt((frames ** 2).mean(1))
-        ref = np.percentile(rms[rms > 1e-4], 95) if (rms > 1e-4).any() else 1.0
-        env = np.clip(rms / ref, 0, 1) ** 0.7
-        # Smooth: quick to open, a little slower to close, like a mouth.
-        out = np.zeros_like(env)
+        self.sr = sr
+        n = int(len(y) / sr * FPS) + 1
+        win = int(sr * 0.045)
+        rms = np.zeros(n, np.float32)
+        for i in range(n):
+            c = int((i / FPS + self.LEAD) * sr)
+            seg = y[max(0, c - win // 2): c + win // 2]
+            rms[i] = np.sqrt((seg ** 2).mean()) if len(seg) else 0.0
+        voiced = rms[rms > 1e-3]
+        ref = np.percentile(voiced, 90) if len(voiced) else 1.0
+        gate = 0.16 * ref
+        target = np.clip((rms - gate) / (ref - gate), 0, 1) ** 0.6
+        out = np.zeros_like(target)
         for i in range(1, n):
-            a = 0.65 if env[i] > out[i - 1] else 0.35
-            out[i] = out[i - 1] + (env[i] - out[i - 1]) * a
+            a = 0.85 if target[i] > out[i - 1] else 0.6
+            out[i] = out[i - 1] + (target[i] - out[i - 1]) * a
+        out[out < 0.04] = 0.0
         self.env = out
-        # Roundness from where the energy sits: low centroid ≈ "oo", "oh".
+        # Roundness from where the energy sits: a low centroid is "oo", "oh".
+        hop = sr // FPS
+        frames = np.zeros((n, hop), np.float32)
+        for i in range(n):
+            c = int((i / FPS + self.LEAD) * sr)
+            seg = y[c: c + hop]
+            frames[i, : len(seg)] = seg
         spec = np.abs(np.fft.rfft(frames * np.hanning(hop), axis=1))
         freqs = np.fft.rfftfreq(hop, 1 / sr)
         cen = (spec * freqs).sum(1) / np.maximum(spec.sum(1), 1e-9)
         self.round = np.clip((1800 - cen) / 1200, 0, 1)
-        # How much it's talking lately (for the body's bob).
         k = int(FPS * 0.6)
         self.talk = np.convolve((out > 0.12).astype(np.float32), np.ones(k) / k, mode="same")
 
     def at(self, t):
-        i = min(max(int(t * FPS), 0), len(self.env) - 1)
+        i = min(max(int(round(t * FPS)), 0), len(self.env) - 1)
         return float(self.env[i]), float(self.round[i]), float(self.talk[i])
 
 
@@ -237,6 +256,11 @@ _W = {}
 
 def _init(out, tl):
     _W["stage"] = Stage(title=tl.get("window_title", "PeroxIDE"))
+    page = f"{HERE}/build/download-page.png"
+    if os.path.exists(page):
+        im = Image.open(page).convert("RGBA")
+        cw = _W["stage"].content[2] - _W["stage"].content[0]
+        _W["page"] = im.resize((cw, round(im.height * cw / im.width)), Image.LANCZOS)
     _W["anvil"] = Anvil(height=380)
     _W["dir"] = Director(out, tl, _W["stage"])
 
@@ -255,7 +279,22 @@ def _render(t):
             p.mouth *= 0.6
         anvil.draw(img, (x, FEET[1]), p)
 
-    img = stage.frame(ide, cam, overlays=[*d.highlights(stage, t), narrator])
+    layers = []
+    # The download page, in a browser over the IDE, scrolling top to bottom.
+    for e in d.events:
+        if e["kind"] == "website" and "page" in _W:
+            k = ramp(t, e["t"], e["t"] + e["dur"], 0.5)
+            if k > 0:
+                u = ease(min(max((t - e["t"] - 0.9) / max(e["dur"] - 1.8, 0.5), 0), 1))
+                layers.append(browser(stage, _W["page"], k, u, d.tl.get("download", "")))
+    layers += [*d.highlights(stage, t), narrator]
+    # Captions last: nothing is drawn over them.
+    for e in d.events:
+        if e["kind"] == "caption":
+            k = ramp(t, e["t"], e["t"] + e["dur"], 0.3)
+            if k > 0:
+                layers.append(caption(e["text"], k))
+    img = stage.frame(ide, cam, overlays=layers)
     return img.tobytes()
 
 
@@ -320,7 +359,7 @@ def _card(job):
             elif u < 1.4:
                 p.squash = 0.6 * math.sin((u - 1) / 0.4 * math.pi)
         p.wave = ramp(t, 1.0, seconds - 1.2, 0.5)
-        p.mouth = 0.45 + 0.35 * math.sin(t * 9) if 1.2 < t < 2.4 else 0.0
+        p.mouth = 0.0               # no one is speaking: the jingle plays
         p.happy_eyes = 1.0 if 2.6 < t < 3.4 else 0.0
         p.look = (0.5, -0.2)
         big.draw(img, feet, p)
@@ -353,6 +392,11 @@ def main():
     sf.write(f"{out}/narration.wav", track, sr)
 
     end = min(tl["end"], a.seconds) if a.seconds else tl["end"]
+    # The mouth, frame by frame, for checking lip-sync against the finished file.
+    v = Voice(f"{out}/narration.wav")
+    with open(f"{out}/mouth.txt", "w") as f:
+        f.write(f"{intro_s}\n")
+        f.write("\n".join(f"{x:.3f}" for x in v.env[: int(end * FPS)]))
     times = [i / FPS for i in range(int(end * FPS))]
     print(f"main: {len(times)} frames on {a.workers} workers", flush=True)
     with Pool(a.workers, initializer=_init, initargs=(out, tl)) as pool:

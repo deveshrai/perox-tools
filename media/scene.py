@@ -148,3 +148,61 @@ def highlight(stage, rect, k, t):
         ImageDraw.Draw(layer).rounded_rectangle(box, 10, outline=ACCENT + (int(255 * k),), width=4)
         img.alpha_composite(layer)
     return draw
+
+
+def browser(stage, page, k, scroll, url):
+    """A browser window over the IDE's, showing `page` (an image as wide as the window's
+    content) scrolled `scroll` (0 top … 1 bottom), sliding in as `k` goes 0 → 1."""
+    def draw(img, cam):
+        if k <= 0.01:
+            return
+        x0, y0, x1, y1 = stage.win
+        cx0, cy0, cx1, cy1 = stage.content
+        w, h = cx1 - cx0, cy1 - cy0
+        win = Image.new("RGBA", (x1 - x0, y1 - y0), (0, 0, 0, 0))
+        d = ImageDraw.Draw(win)
+        d.rounded_rectangle((0, 0, win.width - 1, win.height - 1), 12, fill=(36, 37, 42, 255), outline=(70, 72, 80, 255))
+        th = stage.title_h
+        for i, col in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
+            cx, cy = 20 + i * 20, th / 2
+            d.ellipse((cx - 6, cy - 6, cx + 6, cy + 6), fill=col + (255,))
+        # The address bar, with a padlock.
+        f = ImageFont.truetype(FONT, 14, index=7)
+        tw = d.textlength(url, font=f)
+        bw = max(tw + 70, 420)
+        bx0 = (win.width - bw) / 2
+        d.rounded_rectangle((bx0, 7, bx0 + bw, th - 7), 8, fill=(24, 25, 29, 255))
+        lx = (win.width - tw) / 2
+        d.rounded_rectangle((lx - 22, th / 2 - 2, lx - 12, th / 2 + 6), 2, fill=(150, 154, 162, 255))
+        d.arc((lx - 21, th / 2 - 9, lx - 13, th / 2 + 1), 180, 360, fill=(150, 154, 162, 255), width=2)
+        d.text((lx, th / 2), url, font=f, fill=(206, 208, 214, 255), anchor="lm")
+        # The page, scrolled.
+        top = int(scroll * max(page.height - h, 0))
+        view = page.crop((0, top, w, top + h))
+        mask = Image.new("L", view.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, -20, view.width - 1, view.height - 1), 12, fill=255)
+        win.paste(view, (0, th), mask)
+        # Slide up and fade in.
+        e = ease(k)
+        win.putalpha(win.getchannel("A").point(lambda v: int(v * e)))
+        img.alpha_composite(win, (x0, int(y0 + (1 - e) * 40)))
+    return draw
+
+
+def caption(text, k):
+    """An on-screen caption: a dark label at the bottom centre, drawn on top of all."""
+    def draw(img, cam):
+        if k <= 0.01:
+            return
+        f = ImageFont.truetype(FONT, 30, index=2)
+        d0 = ImageDraw.Draw(img)
+        tw = d0.textlength(text, font=f)
+        pw, ph = tw + 56, 62
+        x, y = (W - pw) / 2, H - 40 - ph
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        e = ease(k)
+        d.rounded_rectangle((x, y + (1 - e) * 10, x + pw, y + ph + (1 - e) * 10), 16, fill=(18, 19, 23, int(225 * e)))
+        d.text((W / 2, y + ph / 2 + (1 - e) * 10), text, font=f, fill=(244, 245, 247, int(255 * e)), anchor="mm")
+        img.alpha_composite(layer)
+    return draw

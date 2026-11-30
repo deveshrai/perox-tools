@@ -183,7 +183,11 @@ def run_actions(ide, actions, seg_start, elapsed, work, events):
         elif kind == "keys":
             ide.x("demo.keys", {"keys": rest[0], "seconds": rest[1] if len(rest) > 1 else 1.6})
         elif kind == "caption":
-            ide.x("demo.caption", {"text": rest[0], "seconds": rest[1] if len(rest) > 1 else 4})
+            # Drawn by direct.py on the top layer (above the narrator), not in the IDE.
+            events.append({"kind": "caption", "t": elapsed(), "dur": rest[1] if len(rest) > 1 else 4, "text": rest[0]})
+        elif kind == "website":
+            # The browser with the download page, scrolling, in place of the IDE.
+            events.append({"kind": "website", "t": elapsed(), "dur": rest[0] if rest else 8})
         elif kind == "wait":
             time.sleep(rest[0])
         elif kind == "at":

@@ -51,7 +51,7 @@ SEGMENTS = [
                "It's an editor made for Rust, and everything Rust needs comes installed with it, so there's nothing else to set up. "
                "It's free, for Mac, Windows and Linux. The link to download it is on the screen, and in the description below. "
                "Here it is, just opened.",
-     "do": [("at", 11.0), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 9)]},
+     "do": [("at", 7.2), ("website", 13.6), ("at", 13.9), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 6.4)]},
     {"chapter": "A new program",
      "say": "Let's start a new program. From the File menu, choose New App. PeroxIDE offers a few kinds of app to start from. "
             "Most of them have windows, with buttons and text boxes, and we'll come to those later in the series. "
@@ -143,6 +143,6 @@ SEGMENTS = [
             "And every value has a type, which Rust usually works out for us."},
     {"say": "In part two, we'll write our own functions: how to give a set of instructions a name, hand it values, and get an answer back. "
             "If you haven't yet, download PeroxIDE, and follow along. See you there.",
-     "do": [("at", 6.0), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 8), ("at", 9.0), ("wave", 3.0)],
+     "do": [("at", 7.9), ("website", 4.6), ("at", 8.2), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 5.8), ("at", 12.3), ("wave", 3.0)],
      "pause": 1.5},
 ]
