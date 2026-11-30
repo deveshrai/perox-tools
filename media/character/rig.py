@@ -122,3 +122,35 @@ json.dump(rig, open(f"{HERE}/build/rig.json", "w"), indent=1)
 check = Image.new("RGBA", (w, h), (40, 160, 90, 255))
 check.alpha_composite(Image.fromarray(body_a))
 check.convert("RGB").resize((w // 2, h // 2)).save(f"{HERE}/build/debug-body.png")
+
+# The artist's stub arm (the small one on the viewer's right), cut out on its own with a
+# full outline, so animate can swing it from its shoulder. Drawn behind the body.
+src = np.array(Image.open(f"{HERE}/build/anvil-full.png")).astype(np.float32)
+srgb, sa = src[..., :3], src[..., 3]
+sL = srgb @ np.array([0.299, 0.587, 0.114])
+lab, _ = ndimage.label((sL > 60) & (sa > 200))
+win = np.zeros((h, w), bool)
+win[590:910, 1040:1260] = True
+pieces = [i for i in np.unique(lab[win]) if i and i != lab[700, 900] and (lab == i).sum() > 1000]
+stub = np.isin(lab, pieces)
+dist = ndimage.distance_transform_edt(~stub)
+T = 27.0
+cov = np.clip(T + 0.5 - dist, 0, 1)
+ys, xs = np.nonzero(cov > 0)
+x0, y0, x1, y1 = xs.min() - 2, ys.min() - 2, xs.max() + 3, ys.max() + 3
+sprite = np.zeros((y1 - y0, x1 - x0, 4), np.float32)
+sub_rgb = srgb[y0:y1, x0:x1]
+inside = stub[y0:y1, x0:x1]
+sprite[..., :3] = np.where(inside[..., None], sub_rgb, 0)
+sprite[..., 3] = np.where(inside, 255, cov[y0:y1, x0:x1] * 255)
+Image.fromarray(sprite.clip(0, 255).astype(np.uint8)).save(f"{HERE}/build/arm-stub.png")
+iy, ix = np.nonzero(stub)
+# The shoulder: the middle of where it meets the body (its left side); the tip: the
+# point of it furthest from there.
+near = ix < ix.min() + 14
+pivot = [float(ix[near].mean()), float(iy[near].mean())]
+far = np.argmax((ix - pivot[0]) ** 2 + (iy - pivot[1]) ** 2)
+rig["stub"] = {"origin": [int(x0), int(y0)], "pivot": pivot, "tip": [float(ix[far]), float(iy[far])]}
+rig["dots"] = [[434, 208, [254, 85, 88]], [518, 196, [254, 203, 60]], [602, 187, [51, 204, 88]]]
+json.dump(rig, open(f"{HERE}/build/rig.json", "w"), indent=1)
+print("stub", rig["stub"])

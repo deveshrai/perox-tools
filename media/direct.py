@@ -73,10 +73,15 @@ class Voice:
 
 # ── the director ────────────────────────────────────────────────────────────────────
 
+HOP_S = 0.26        # one hop along the floor
+HOP_DX = 170        # how far one hop goes
+
+
 class Director:
-    def __init__(self, out, timeline):
+    def __init__(self, out, timeline, stage):
         self.out, self.tl = out, timeline
-        self.events = timeline.get("events", [])
+        self.events = [dict(e) for e in timeline.get("events", [])]
+        self.plan_moves(stage)
         times = [tuple(map(float, l.split())) for l in open(f"{out}/frames/frames.txt") if l.strip()]
         times.sort(key=lambda x: x[1])
         self.frame_t = [t for _, t in times]
@@ -95,6 +100,56 @@ class Director:
         while t < timeline["end"] + 5:
             self.glances.append((t, (rng.uniform(-0.2, 0.9), rng.uniform(-0.5, 0.25))))
             t += rng.uniform(1.8, 4.0)
+
+    def plan_moves(self, stage):
+        """Where the narrator stands: at home on the left, or, to point at something far
+        away, hopping along the floor to stand near it (never over it). Before a zoom it
+        hops home again. Points start once it has arrived."""
+        self.moves = []          # (start, x0, x1, hops)
+        x = FEET[0]
+        for e in sorted(self.events, key=lambda e: e["t"]):
+            if e["kind"] == "point":
+                rx, ry, rw, rh = e["rect"]
+                tx, ty = stage.ide_to_screen(rx + rw / 2, ry + rh / 2)
+                if tx < 760:
+                    want = FEET[0]
+                else:
+                    want = tx - 330
+                    if ty > 640:        # low on screen: stand well clear of it
+                        want = stage.ide_to_screen(rx, ry)[0] - 300
+                    want = min(max(want, FEET[0]), W - 260)
+            elif e["kind"] == "zoom":
+                want = FEET[0]
+            else:
+                continue
+            if abs(want - x) > 40:
+                hops = max(1, math.ceil(abs(want - x) / HOP_DX))
+                self.moves.append((e["t"], x, want, hops))
+                travel = hops * HOP_S + 0.15
+                e["t_point"] = e["t"] + travel
+                e["dur"] = max(e["dur"], travel + 1.4)
+                x = want
+        self.moves.sort()
+
+    def place(self, t):
+        """Where the feet are at `t`, how high off the floor (body heights) and squash."""
+        x, hop, squash = FEET[0], 0.0, 0.0
+        for start, x0, x1, hops in self.moves:
+            if t < start:
+                break
+            dur = hops * HOP_S
+            if t >= start + dur:
+                x = x1
+                after = t - start - dur
+                if after < 0.25:
+                    squash = 0.5 * math.sin(after / 0.25 * math.pi)
+                continue
+            u = (t - start) / dur * hops
+            i, f = int(u), u - int(u)
+            x = x0 + (x1 - x0) * (i + ease(f)) / hops
+            hop = 0.075 * math.sin(math.pi * f)
+            squash = -0.35 * math.sin(math.pi * f) if f < 0.85 else 0.4 * math.sin((f - 0.85) / 0.15 * math.pi)
+        return x, hop, squash
 
     def ide_frame(self, t):
         i = max(bisect.bisect_right(self.frame_t, t) - 1, 0)
@@ -121,7 +176,7 @@ class Director:
                 cam = Camera(W / 2 + (ccx - W / 2) * k, H / 2 + (cy - H / 2) * k, z)
         return cam
 
-    def pose(self, stage, cam, t):
+    def pose(self, stage, cam, t, feet):
         env, rnd, talk = self.voice.at(t)
         p = Pose(t=t, mouth=env, round=rnd)
         # Blink: shut for a tenth of a second.
@@ -139,17 +194,20 @@ class Director:
         p.squash = 0.35 * math.sin(t * 2 * math.pi * 2.1) * talk * 0.5
         p.lean = 1.6 * math.sin(t * 1.3) * talk
         for e in self.events:
-            k = ramp(t, e["t"], e["t"] + e["dur"])
+            k = ramp(t, e.get("t_point", e["t"]), e["t"] + e["dur"])
             if k <= 0:
                 continue
             if e["kind"] == "point":
                 x, y, w, h = e["rect"]
                 tx, ty = cam.to_screen(*stage.ide_to_screen(x + w / 2, y + h / 2))
                 p.pointing, p.point = k, (tx, ty)
-                dx, dy = tx - FEET[0], ty - (FEET[1] - 250)
+                # Turn to face it (the stub arm is on the side it faces).
+                p.facing = -1 if tx < feet[0] - 80 else 1
+                dx, dy = tx - feet[0], ty - (feet[1] - 250)
                 n = math.hypot(dx, dy) or 1
                 p.look = (p.look[0] * (1 - k) + dx / n * k, p.look[1] * (1 - k) + dy / n * k)
-                p.lean += 3 * k
+                # Lean towards it.
+                p.lean += (6 if tx >= feet[0] else -6) * k
             elif e["kind"] == "wave":
                 p.wave = k
             elif e["kind"] == "happy":
@@ -167,7 +225,7 @@ class Director:
         out = []
         for e in self.events:
             if e["kind"] in ("point", "zoom") and e.get("ring", e["kind"] == "point"):
-                k = ramp(t, e["t"], e["t"] + e["dur"])
+                k = ramp(t, e.get("t_point", e["t"]), e["t"] + e["dur"])
                 if k > 0:
                     out.append(highlight(stage, e["rect"], k, t))
         return out
@@ -180,7 +238,7 @@ _W = {}
 def _init(out, tl):
     _W["stage"] = Stage(title=tl.get("window_title", "PeroxIDE"))
     _W["anvil"] = Anvil(height=380)
-    _W["dir"] = Director(out, tl)
+    _W["dir"] = Director(out, tl, _W["stage"])
 
 
 def _render(t):
@@ -189,7 +247,13 @@ def _render(t):
     ide = Image.open(d.ide_frame(t))
 
     def narrator(img, c):
-        anvil.draw(img, FEET, d.pose(stage, c, t))
+        x, hop, squash = d.place(t)
+        p = d.pose(stage, c, t, (x, FEET[1]))
+        p.hop += hop
+        p.squash += squash
+        if hop > 0:
+            p.mouth *= 0.6
+        anvil.draw(img, (x, FEET[1]), p)
 
     img = stage.frame(ide, cam, overlays=[*d.highlights(stage, t), narrator])
     return img.tobytes()

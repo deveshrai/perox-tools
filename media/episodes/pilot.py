@@ -15,7 +15,7 @@ SETUP = [
 ]
 
 SEGMENTS = [
-    {"say": "Hello, and welcome to Rust from Zero! I'm going to show you how to write your very first program in Rust.",
+    {"say": "Hello, and welcome to Rust from Zero! I'm Rivet, and I'm going to show you how to write your very first program in Rust.",
      "do": [("wave", 2.6)]},
     {"say": "Let's start a new program. Up here, in the File menu, choose New App, and pick a console program.",
      "do": [("at", 1.4), ("point", "menu.File", 3.2), ("at", 4.6),
