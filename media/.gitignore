@@ -4,4 +4,3 @@ build/
 __pycache__/
 .tts-venv
 character/build/
-voices/
