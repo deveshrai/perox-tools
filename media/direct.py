@@ -415,7 +415,11 @@ def main():
        "-filter_complex", "[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]",
        "-map", "[v]", "-map", "[a]", "-c:v", "libx264", "-preset", "medium", "-crf", "17", "-pix_fmt", "yuv420p",
        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{out}/episode.mp4")
-    print(f"done: {out}/episode.mp4", flush=True)
+    # Subtitles and the YouTube description (chapters from 0:00), as make_video.py made them.
+    from make_video import srt, description
+    srt(out, tl, intro_s)
+    description(out, tl, intro_s)
+    print(f"done: {out}/episode.mp4, subtitles.srt, youtube.txt", flush=True)
 
 
 if __name__ == "__main__":

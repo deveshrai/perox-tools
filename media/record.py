@@ -294,6 +294,7 @@ def main():
     json.dump({"title": ep.TITLE, "part": ep.PART, "next": getattr(ep, "NEXT", ""), "end": end,
                "youtube": getattr(ep, "YOUTUBE", {}), "download": getattr(ep, "DOWNLOAD", ""),
                "window_title": getattr(ep, "WINDOW_TITLE", "PeroxIDE"),
+               "voice": {"tts": a.tts, "ref": os.path.basename(a.ref) if a.ref else None},
                "segments": timeline, "events": events}, open(f"{out}/timeline.json", "w"), indent=1)
     print(f"recorded {end:.0f} s into {out}", flush=True)
 

@@ -132,6 +132,11 @@ def description(out, tl, offset):
         parts += [f"Download PeroxIDE (free, macOS, Windows, Linux): https://{tl['download']}", ""]
     parts += ["Chapters", *chapters, "",
               "PeroxIDE on GitHub: https://github.com/deveshrai/perox-tools", ""]
+    voice = tl.get("voice") or {}
+    ref = (voice.get("ref") or "").removesuffix(".wav")
+    if ref.startswith("p") and ref[1:].isdigit():
+        parts += [f"Narration: Chatterbox (Resemble AI), in a voice modelled on speaker {ref} of the "
+                  "CSTR VCTK Corpus (University of Edinburgh), used under CC BY 4.0.", ""]
     if yt.get("tags"):
         parts += ["Tags: " + ", ".join(yt["tags"])]
     open(f"{out}/youtube.txt", "w").write("\n".join(parts) + "\n")
