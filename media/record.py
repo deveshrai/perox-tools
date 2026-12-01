@@ -628,6 +628,14 @@ def main():
     timeline, events = [], []
     try:
         for c, args in getattr(ep, "SETUP", []):
+            if c == "wait_build":
+                # Built off camera first (a sample's dependencies), so the build on
+                # camera is quick.
+                for _ in range(2400):
+                    if not ide.x("build.status").get("running"):
+                        break
+                    time.sleep(0.5)
+                continue
             ide.x(c, json.loads(json.dumps(args).replace("{WORK}", work)))
         # A plain status line to start with (not the MCP server's port).
         ide.x("status.show_message", {"text": "Ready"})
