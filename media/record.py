@@ -416,7 +416,9 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
                 # "left": the start of the element (a check box's box, which a layout may
                 # have stretched far wider than what takes the click).
                 fx = frac[0] + min(frac[2] / 2, 0.03) if (more and more[0] == "left") else frac[0] + frac[2] / 2
-                run_actions(ide, [("app_click", fx, frac[1] + frac[3] / 2)], seg_start, elapsed, work, events, out)
+                # "top": near the top (a list's first row).
+                fy = frac[1] + min(frac[3] / 2, 0.035) if (more and more[0] == "top") else frac[1] + frac[3] / 2
+                run_actions(ide, [("app_click", fx, fy)], seg_start, elapsed, work, events, out)
             else:
                 run_actions(ide, [(kind.replace("_el", ""), frac, *more)], seg_start, elapsed, work, events, out)
         elif kind in ("app_click", "app_move", "app_press", "app_release"):
@@ -528,7 +530,10 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
             time.sleep(0.75)
             events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
-            ide.x("designer.expose", {"path": FORM["path"], "widget": path, "name": name})
+            args = {"path": FORM["path"], "widget": path, "name": name}
+            if len(rest) > 2:
+                args["as"] = rest[2]      # the name Rust sees, if not <id>_<prop>
+            ide.x("designer.expose", args)
             time.sleep(0.3)
         elif kind == "delete":
             # Select it on the canvas, press Delete: gone, children and all.
