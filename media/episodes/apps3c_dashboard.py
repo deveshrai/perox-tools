@@ -48,6 +48,9 @@ webbrowser = "=1.2.7"
 
 [build-dependencies]
 perox-slint = {{ path = "{_SDK}/perox-slint", features = ["build"] }}
+
+[profile.dev.package."*"]
+opt-level = 2
 '''
 
 
@@ -97,31 +100,31 @@ SEGMENTS = [
     {"chapter": "Stock Dashboard",
      "say": "This is Stock Dashboard, another of PeroxIDE's samples. It's Stock Viewer, redesigned the way apps often look today: "
             "dark, with rounded cards, a watchlist down the side, and a filled chart.",
-     "do": [("at", 0.6), ("point", "designer.window", 5.0)]},
+     "do": [("at", 0.6), ("point", "designer.window", 4.0), ("at", 8.9), ("point", "designer.window", 4.6)]},
     {"chapter": "Made of parts",
      "say": "It's built from four parts, and each one is a component: a little window of its own, made in the designer, "
-            "that other forms can use. Here's the card: a rounded panel, with a title, and room for whatever goes inside.",
-     "do": [("at", 4.0), *show("ui/parts/card.slint"), ("at", 6.0), ("point", "designer.window", 4.0)]},
+            "that other forms can use. Here's a tile, for one number: a label, and a value, on a rounded panel.",
+     "do": [("at", 8.4), *show("ui/parts/stat_tile.slint"), ("at", 10.2), ("point", "designer.window", 4.0)]},
     {"say": "A row of the watchlist: the ticker, the company, the price, and the day's change, in green or red.",
      "do": [("at", 0.2), *show("ui/parts/watch_row.slint"), ("at", 1.0), ("point", "designer.window", 5.0)]},
     {"say": "And once a component is made, it shows up in the palette, and goes onto a window like any other element. "
             "The window is cards, tiles, and rows, laid out together.",
-     "do": [("at", 0.4), *show(FORM), ("at", 2.2), ("point", "designer.panel.palette", 3.0), ("at", 6.0), ("point", "designer.window", 3.6)]},
+     "do": [("at", 0.4), *show(FORM), ("at", 2.6), ("point", "designer.panel.palette", 3.2), ("at", 6.5), ("point", "designer.window", 3.6)]},
     {"chapter": "Running it",
      "say": "Let's run it. The watchlist fetches every price as it starts.",
      "do": [("at", 0.4), *run(3.0)]},
     {"say": "Apple first. Let's pick NVIDIA, and then a year's chart.",
-     "do": [("at", 0.4), ("app_zoom", [0.0, 0.14, 0.24, 0.6], 1.5, 3.0, False), ("at", 2.4), ("app_click", 0.11, 0.321),
-            ("at", 4.6), ("app_click", 0.392, 0.153)]},
+     "do": [("at", 0.4), ("app_zoom", [0.0, 0.14, 0.24, 0.6], 1.5, 3.0, False), ("at", 2.2), ("app_click", 0.11, 0.321),
+            ("at", 3.6), ("app_click", 0.392, 0.153)]},
     {"say": "The chart redraws for the year, with the area under the line filled. And Microsoft.",
-     "do": [("at", 0.2), ("app_zoom", [0.23, 0.17, 0.75, 0.35], 1.4, 3.4, True), ("at", 4.4), ("app_click", 0.11, 0.252)]},
+     "do": [("at", 0.2), ("app_zoom", [0.23, 0.17, 0.75, 0.35], 1.4, 3.2, True), ("at", 3.9), ("app_click", 0.11, 0.252)]},
     {"say": "Same data, same code to fetch it, and a whole new look, made of parts from the designer. Let's close it.",
-     "do": [("at", 1.0), ("happy", 1.4), ("at", 5.8), *stop()]},
+     "do": [("at", 2.6), ("happy", 1.4), ("at", 6.1), *stop()]},
     {"chapter": "Recap",
      "say": "Let's recap. A component is a part you make once in the designer, and use anywhere, from the palette. "
             "And a good-looking window is mostly a few well-made parts, put together."},
-    {"say": "Next, a new set: Drawing and Graphics. We'll draw with the mouse, plot graphs, and animate. "
+    {"say": "Next, a new set: Drawing and Graphics. We'll draw with the mouse, graph some functions, and animate. "
             "If you haven't yet, download PeroxIDE, and follow along. See you there.",
-     "do": [("at", 6.0), ("website", 4.4), ("at", 6.4), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 4.4), ("at", 9.8), ("wave", 3.0)],
+     "do": [("at", 8.0), ("website", 4.4), ("at", 8.4), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 4.4), ("at", 12.2), ("wave", 3.0)],
      "pause": 1.5},
 ]

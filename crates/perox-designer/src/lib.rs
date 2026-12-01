@@ -58,6 +58,8 @@ type Base = (Component, PathBuf);
 
 const DEFAULT_SIZE: Vec2 = Vec2::new(480.0, 320.0);
 const TITLE_BAR: f32 = 28.0;
+/// How much a small part (a component, not a window) is enlarged at most on the canvas.
+const MAX_PART_ZOOM: f32 = 3.0;
 const CANVAS_MARGIN: f32 = 24.0;
 const LABEL_WIDTH: f32 = 112.0;
 
@@ -126,7 +128,7 @@ pub struct Designer {
     /// Where in the element the pointer grabbed it (free placement keeps that offset).
     grab: Vec2,
     /// The canvas's scale: below 1 when the form is shrunk to fit the room there (a
-    /// form wider than the canvas showed only in part). Screen = form units × zoom.
+    /// form wider than the canvas showed only in part), above 1 for a small part enlarged. Screen = form units × zoom.
     pub view_zoom: f32,
     /// An element being resized by its handles: path, which sides move, start rect
     /// (relative to its parent).
@@ -1702,11 +1704,14 @@ impl Designer {
         let title = c.root.str_prop("title").unwrap_or("").to_owned();
         let bar = if is_window { TITLE_BAR } else { 0.0 };
         // A form bigger than the room is shrunk to fit (to 40% at least; past that, the
-        // canvas scrolls), so all of it shows. Its own size doesn't change.
+        // canvas scrolls), so all of it shows. A small part (a component, not a window) is
+        // enlarged, up to three times, so it can be seen and worked on; it's drawn at that
+        // size, so it stays sharp. Its own size doesn't change.
         let room = ui.available_size() - vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
+        let largest = if is_window { 1.0 } else { MAX_PART_ZOOM };
         let zoom = (room.x / size.x.max(1.0))
             .min(room.y / size.y.max(1.0))
-            .clamp(0.4, 1.0);
+            .clamp(0.4, largest);
         self.view_zoom = zoom;
         let shown_size = size * zoom;
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
@@ -1725,7 +1730,7 @@ impl Designer {
                 self.selected.as_deref() == Some(&[]),
             );
 
-            let scale = ui.ctx().pixels_per_point();
+            let scale = ui.ctx().pixels_per_point() * zoom.max(1.0);
             let tex_scope = prof::scope("canvas: preview texture");
             let tex = self.preview.texture(ui.ctx(), size, scale).cloned();
             drop(tex_scope);

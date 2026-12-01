@@ -47,6 +47,9 @@ webbrowser = "=1.2.7"
 
 [build-dependencies]
 perox-slint = {{ path = "{_SDK}/perox-slint", features = ["build"] }}
+
+[profile.dev.package."*"]
+opt-level = 2
 '''
 
 
