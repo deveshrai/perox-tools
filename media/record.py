@@ -180,7 +180,7 @@ def follow_rings(ide, events, elapsed):
                 continue
             if max(abs(u - v) for u, v in zip([r["x"], r["y"], r["w"], r["h"]], e["rect"])) > 0.004:
                 e["dur"] = max(0.3, now - e["t"])
-                e["moved"] = True
+                e["until"] = now   # direct.py never shows it past this, hop or not
 
 
 def run_actions(ide, actions, seg_start, elapsed, work, events):

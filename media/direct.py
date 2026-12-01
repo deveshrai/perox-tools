@@ -29,6 +29,13 @@ CLEAR_X = 520       # the narrator stands left of this
 RAMP = 0.4          # seconds to raise or lower the arm, or ease the camera
 
 
+def end_of(e):
+    """When a point or zoom ends: after its time, but never after `until` (when
+    record.py saw its target move away, as the editor scrolled)."""
+    end = e["t"] + e["dur"]
+    return min(end, e["until"] - RAMP) if "until" in e else end
+
+
 def ramp(t, start, end, r=RAMP):
     """0 before `start`, easing to 1 over `r`, 1 until `end`, easing back to 0."""
     if t < start or t > end + r:
@@ -213,7 +220,7 @@ class Director:
         p.squash = 0.35 * math.sin(t * 2 * math.pi * 2.1) * talk * 0.5
         p.lean = 1.6 * math.sin(t * 1.3) * talk
         for e in self.events:
-            k = ramp(t, e.get("t_point", e["t"]), e["t"] + e["dur"])
+            k = ramp(t, e.get("t_point", e["t"]), end_of(e))
             if k <= 0:
                 continue
             if e["kind"] == "point":
@@ -244,7 +251,7 @@ class Director:
         out = []
         for e in self.events:
             if e["kind"] in ("point", "zoom") and e.get("ring", e["kind"] == "point"):
-                k = ramp(t, e.get("t_point", e["t"]), e["t"] + e["dur"])
+                k = ramp(t, e.get("t_point", e["t"]), end_of(e))
                 if k > 0:
                     out.append(highlight(stage, e["rect"], k, t))
         return out
