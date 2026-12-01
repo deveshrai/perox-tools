@@ -36,6 +36,50 @@ def end_of(e):
     return min(end, e["until"] - RAMP) if "until" in e else end
 
 
+SPEED = 5.0          # how much faster a wait for a build plays
+
+
+def fast_ranges(tl):
+    """The waits worth speeding up: from the last words before an app starts (its build)
+    to its window, when that's more than a few seconds. Source times."""
+    out = []
+    ends = sorted(s["start"] + s["duration"] for s in tl["segments"])
+    for e in tl["events"]:
+        if e["kind"] != "app_run":
+            continue
+        said = max((x for x in ends if x <= e["t"]), default=0.0)
+        t0, t1 = said + 0.8, e["t"] - 0.6
+        if t1 - t0 > 3.0:
+            out.append((t0, t1))
+    return out
+
+
+def out_time(t, fast):
+    """A source time, on the finished video's clock (the sped-up waits shortened)."""
+    cut = sum((min(t, b) - a) * (1 - 1 / SPEED) for a, b in fast if t > a)
+    return t - cut
+
+
+def source_time(o, fast):
+    """The other way: a time on the finished clock, back to the source's."""
+    shift = 0.0
+    for a, b in sorted(fast):
+        a_out = a - shift
+        if o <= a_out:
+            break
+        b_out = a_out + (b - a) / SPEED
+        if o < b_out:
+            return a + (o - a_out) * SPEED
+        shift += (b - a) * (1 - 1 / SPEED)
+    return o + shift
+
+
+def source_times(end, fast):
+    """The source time of each output frame (exactly where out_time puts the sound)."""
+    n = int(out_time(end, fast) * FPS)
+    return [source_time(i / FPS, fast) for i in range(n)]
+
+
 def ramp(t, start, end, r=RAMP):
     """0 before `start`, easing to 1 over `r`, 1 until `end`, easing back to 0."""
     if t < start or t > end + r:
@@ -398,6 +442,7 @@ def _init(out, tl):
         _W["page"] = im.resize((cw, round(im.height * cw / im.width)), Image.LANCZOS)
     _W["anvil"] = Anvil(height=380)
     _W["dir"] = Director(out, tl, _W["stage"])
+    _W["fast"] = fast_ranges(tl)
 
 
 def _render(t):
@@ -405,9 +450,15 @@ def _render(t):
     cam = d.camera(stage, t)
     ide = Image.open(d.ide_frame(t))
 
+    # In a sped-up wait, the narrator keeps his own pace (he isn't sped up).
+    tn = t
+    for f0, f1 in _W.get("fast", ()):
+        if f0 <= t < f1:
+            tn = f0 + (t - f0) / SPEED
+
     def narrator(img, c):
-        x, hop, squash = d.place(t)
-        p = d.pose(stage, c, t, (x, FEET[1]))
+        x, hop, squash = d.place(tn)
+        p = d.pose(stage, c, tn, (x, FEET[1]))
         p.hop += hop
         p.squash += squash
         if hop > 0:
@@ -425,6 +476,10 @@ def _render(t):
     # The pointer, over the narrator, under the captions.
     pos, pk, click, label = d.pointer_at(t)
     layers += [*d.highlights(stage, t), narrator, pointer(pos, pk, click, cam.zoom, label)]
+    for f0, f1 in _W.get("fast", ()):
+        k = ramp(t, f0, f1, 1.2)
+        if k > 0:
+            layers.append(caption("Building…  (sped up)", k))
     # Captions last: nothing is drawn over them.
     for e in d.events:
         if e["kind"] == "caption":
@@ -550,18 +605,30 @@ def main():
     sf.write(f"{out}/narration.wav", track, sr)
 
     end = min(tl["end"], a.seconds) if a.seconds else tl["end"]
+    # Waits for a build play sped up: the frames' source times, and the narration placed
+    # on the finished clock.
+    fast = fast_ranges(tl)
+    times = source_times(end, fast)
+    for f0, f1 in fast:
+        print(f"sped up: {f0:.1f}–{f1:.1f} s ({f1 - f0:.1f} s → {(f1 - f0) / SPEED:.1f} s)", flush=True)
+    heard = np.zeros(int((out_time(tl["end"], fast) + 1) * sr), dtype=np.float32)
+    for s in tl["segments"]:
+        x, _ = sf.read(s["audio"], dtype="float32")
+        i = int(out_time(s["start"], fast) * sr)
+        heard[i:i + len(x)] += x[: len(heard) - i]
+    sf.write(f"{out}/narration-heard.wav", heard, sr)
     # The mouth, frame by frame, for checking lip-sync against the finished file.
     v = Voice(f"{out}/narration.wav")
     with open(f"{out}/mouth.txt", "w") as f:
         f.write(f"{intro_s}\n")
-        f.write("\n".join(f"{x:.3f}" for x in v.env[: int(end * FPS)]))
-    times = [i / FPS for i in range(int(end * FPS))]
+        f.write("\n".join(f"{v.env[min(int(round(t * FPS)), len(v.env) - 1)]:.3f}" for t in times))
+    end_out = len(times) / FPS
     ff = lambda *x: subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *x], check=True)
     if not (a.cards_only and os.path.exists(f"{out}/part-main.mp4")):
         print(f"main: {len(times)} frames on {a.workers} workers", flush=True)
         with Pool(a.workers, initializer=_init, initargs=(out, tl)) as pool:
             encode(f"{out}/part-main-raw.mp4", pool.imap(_render, times, chunksize=8), len(times))
-        ff("-i", f"{out}/part-main-raw.mp4", "-ss", "0", "-t", f"{end:.3f}", "-i", f"{out}/narration.wav",
+        ff("-i", f"{out}/part-main-raw.mp4", "-ss", "0", "-t", f"{end_out:.3f}", "-i", f"{out}/narration-heard.wav",
            "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,apad",
            "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", f"{out}/part-main.mp4")
     print("intro and outro…", flush=True)
@@ -576,8 +643,10 @@ def main():
        "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", f"{out}/episode.mp4")
     # Subtitles and the YouTube description (chapters from 0:00), as make_video.py made them.
     from make_video import srt, description
-    srt(out, tl, intro_s)
-    description(out, tl, intro_s)
+    heard_tl = dict(tl, end=out_time(tl["end"], fast),
+                    segments=[dict(x, start=out_time(x["start"], fast)) for x in tl["segments"]])
+    srt(out, heard_tl, intro_s)
+    description(out, heard_tl, intro_s)
     print(f"done: {out}/episode.mp4, subtitles.srt, youtube.txt", flush=True)
 
 

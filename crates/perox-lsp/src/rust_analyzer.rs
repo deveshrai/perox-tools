@@ -75,6 +75,25 @@ pub const TOKEN_MODIFIERS: &[&str] = &[
     "library",
 ];
 
+/// Where rust-analyzer's own cargo runs build. Its checks go to a folder of their own
+/// (target/rust-analyzer), so a check after a save never holds the lock a Run or a Build
+/// is waiting for ("Blocking waiting for file lock on build directory"). PeroxIDE apps
+/// share their compiled libraries in one build folder (.cargo/config.toml): the checks
+/// get a shared folder of their own beside it, so they're shared between apps too.
+fn cargo_options(root: &Path) -> Value {
+    let shared = std::fs::read_to_string(root.join(".cargo").join("config.toml"))
+        .is_ok_and(|c| c.contains("build/peroxide-apps"));
+    let mut o = json!({ "buildScripts": { "enable": true }, "targetDir": true });
+    if shared {
+        o["extraEnv"] = json!({ "CARGO_BUILD_BUILD_DIR": ANALYZER_BUILD_DIR });
+    }
+    o
+}
+
+/// The build folder rust-analyzer's checks of PeroxIDE apps share (cargo fills in the
+/// `{cargo-cache-home}`).
+pub const ANALYZER_BUILD_DIR: &str = "{cargo-cache-home}/build/peroxide-apps-analyzer";
+
 /// `check_command`: what rust-analyzer runs on save, `"clippy"` or `"check"`.
 pub fn initialize_params(root: &Path, check_command: &str) -> Value {
     let root_uri = uri::from_path(root);
@@ -144,7 +163,7 @@ pub fn initialize_params(root: &Path, check_command: &str) -> Value {
         "initializationOptions": {
             "check": { "command": check_command },
             "checkOnSave": true,
-            "cargo": { "buildScripts": { "enable": true } },
+            "cargo": cargo_options(root),
             "procMacro": { "enable": true },
             "completion": {
                 "autoimport": { "enable": true },
@@ -249,4 +268,26 @@ pub fn start(
         },
         events,
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn checks_build_in_a_folder_of_their_own() {
+        let dir = std::env::temp_dir().join(format!("perox-ra-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".cargo")).unwrap();
+        let o = cargo_options(&dir);
+        assert_eq!(o["targetDir"], true);
+        assert!(o.get("extraEnv").is_none(), "an ordinary project keeps its build folder");
+        std::fs::write(
+            dir.join(".cargo").join("config.toml"),
+            "[build]\nbuild-dir = \"{cargo-cache-home}/build/peroxide-apps\"\n",
+        )
+        .unwrap();
+        let o = cargo_options(&dir);
+        assert_eq!(o["extraEnv"]["CARGO_BUILD_BUILD_DIR"], ANALYZER_BUILD_DIR);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
