@@ -97,9 +97,10 @@ class Stage:
         x0, y0, x1, y1 = self.content
         return (x0 + fx * (x1 - x0), y0 + fy * (y1 - y0))
 
-    def frame(self, ide: Image.Image, cam: Camera, overlays=()):
-        """The desktop, the window with `ide` in it, seen through `cam`; then `overlays`
-        (functions taking the image and the camera), drawn unzoomed on top."""
+    def frame(self, ide: Image.Image, cam: Camera, overlays=(), scene=()):
+        """The desktop, the window with `ide` in it, and `scene` (functions drawing on the
+        2x scene: other windows, which the camera sees too), seen through `cam`; then
+        `overlays` (functions taking the image and the camera), drawn unzoomed on top."""
         s = self.s
         x0, y0, x1, y1 = [v * s for v in self.content]
         # The window's content, rounded at the bottom corners.
@@ -110,6 +111,8 @@ class Stage:
             out = self.wall.copy()
             out.alpha_composite(self.chrome)
             out.paste(ide2, (x0, y0), mask)
+            for draw in scene:
+                draw(out)
             out = out.resize((W, H), Image.LANCZOS)
         else:
             # The part of the 2x scene the camera sees, scaled to the output.
@@ -117,25 +120,28 @@ class Stage:
             # Keep the view inside the scene.
             cam = Camera(min(max(cam.cx, vw / 2), W - vw / 2), min(max(cam.cy, vh / 2), H - vh / 2), cam.zoom)
             box = ((cam.cx - vw / 2) * s, (cam.cy - vh / 2) * s, (cam.cx + vw / 2) * s, (cam.cy + vh / 2) * s)
-            scene = self.wall.copy()
-            scene.alpha_composite(self.chrome)
-            scene.paste(ide2, (x0, y0), mask)
-            out = scene.resize((W, H), Image.LANCZOS, box=box)
+            whole = self.wall.copy()
+            whole.alpha_composite(self.chrome)
+            whole.paste(ide2, (x0, y0), mask)
+            for draw in scene:
+                draw(whole)
+            out = whole.resize((W, H), Image.LANCZOS, box=box)
         for draw in overlays:
             draw(out, cam)
         out.info["camera"] = cam
         return out.convert("RGB")
 
 
-def highlight(stage, rect, k, t):
-    """A soft rounded ring round `rect` (IDE fractions x, y, w, h), at strength k (0…1),
-    breathing gently."""
+def highlight(stage, rect, k, t, to_screen=None):
+    """A soft rounded ring round `rect` (fractions x, y, w, h of the IDE, or of what
+    `to_screen` maps from), at strength k (0…1), breathing gently."""
+    to_screen = to_screen or stage.ide_to_screen
     def draw(img, cam):
         if k <= 0.01:
             return
         x, y, w, h = rect
-        a = stage.ide_to_screen(x, y)
-        b = stage.ide_to_screen(x + w, y + h)
+        a = to_screen(x, y)
+        b = to_screen(x + w, y + h)
         (sx0, sy0), (sx1, sy1) = cam.to_screen(*a), cam.to_screen(*b)
         pad = 7 + 2 * math.sin(t * 4) * k
         grow = (1 - ease(k)) * 18
@@ -204,5 +210,74 @@ def caption(text, k):
         e = ease(k)
         d.rounded_rectangle((x, y + (1 - e) * 10, x + pw, y + ph + (1 - e) * 10), 16, fill=(18, 19, 23, int(225 * e)))
         d.text((W / 2, y + ph / 2 + (1 - e) * 10), text, font=f, fill=(244, 245, 247, int(255 * e)), anchor="mm")
+        img.alpha_composite(layer)
+    return draw
+
+
+def app_window(box, frame, k, title, s=2):
+    """The running app as a window on the desktop: `box` its content (screen coords at
+    zoom 1), `frame` its latest picture, opening as `k` goes 0 → 1. Draws on the 2x
+    scene, so the camera can zoom in on it."""
+    def draw(scene):
+        if k <= 0.01 or frame is None:
+            return
+        x0, y0, x1, y1 = [int(round(v * s)) for v in box]
+        th = 30 * s
+        e = ease(k)
+        r = 10 * s
+        layer = Image.new("RGBA", (x1 - x0 + 160 * s, y1 - y0 + th + 160 * s), (0, 0, 0, 0))
+        ox, oy = 80 * s, 80 * s           # the window inside the layer (room for its shadow)
+        sh = Image.new("L", layer.size, 0)
+        ImageDraw.Draw(sh).rounded_rectangle((ox, oy + 22 * s, ox + x1 - x0, oy + th + y1 - y0 + 22 * s), r, fill=110)
+        sh = sh.filter(ImageFilter.GaussianBlur(30 * s))
+        shadow = Image.new("RGBA", layer.size, (20, 24, 34, 0))
+        shadow.putalpha(sh)
+        layer.alpha_composite(shadow)
+        d = ImageDraw.Draw(layer)
+        d.rounded_rectangle((ox, oy, ox + x1 - x0, oy + th + y1 - y0), r, fill=(232, 232, 235, 255), outline=(150, 152, 160, 255), width=s)
+        for i, col in enumerate([(255, 95, 87), (254, 188, 46), (40, 200, 64)]):
+            cx, cy = ox + (18 + i * 19) * s, oy + th / 2
+            d.ellipse((cx - 6 * s, cy - 6 * s, cx + 6 * s, cy + 6 * s), fill=col + (255,))
+        f = ImageFont.truetype(FONT, 13 * s, index=2)
+        d.text((ox + (x1 - x0) / 2, oy + th / 2), title or "", font=f, fill=(60, 62, 70, 255), anchor="mm")
+        pic = frame.convert("RGBA").resize((x1 - x0, y1 - y0), Image.LANCZOS)
+        mask = Image.new("L", pic.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, -r * 2, pic.width - 1, pic.height - 1), r, fill=255)
+        layer.paste(pic, (ox, oy + th), mask)
+        # Opening: a quick fade and a small rise, as a window appears.
+        if e < 1:
+            layer = layer.resize((max(1, int(layer.width * (0.96 + 0.04 * e))), max(1, int(layer.height * (0.96 + 0.04 * e)))), Image.LANCZOS)
+            layer.putalpha(layer.getchannel("A").point(lambda v: int(v * e)))
+        cx, cy = (x0 + x1) / 2, (y0 - th + y1) / 2
+        scene.alpha_composite(layer, (int(cx - layer.width / 2), int(cy - layer.height / 2 + (1 - e) * 16 * s)))
+    return draw
+
+
+def pointer(pos, k, click, zoom=1.0):
+    """The mouse pointer at `pos` (screen coords at zoom 1), shown as `k` (0…1): an arrow
+    with a soft yellow halo so it's easy to follow, and a ring that spreads out as
+    `click` goes 0 → 1 after a click."""
+    def draw(img, cam):
+        if k <= 0.01 or pos is None:
+            return
+        x, y = cam.to_screen(*pos)
+        size = 30 * min(1.6, max(1.0, zoom ** 0.5))
+        layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(layer)
+        halo = 34 * size / 30
+        d.ellipse((x - halo, y - halo, x + halo, y + halo), fill=(255, 214, 64, int(70 * k)))
+        if 0 < click < 1:
+            rr = halo * (0.6 + 1.4 * ease(click))
+            d.ellipse((x - rr, y - rr, x + rr, y + rr), outline=(255, 196, 40, int(230 * k * (1 - click))), width=4)
+        layer = layer.filter(ImageFilter.GaussianBlur(1.2))
+        # The arrow: tip at the point, white with a dark edge.
+        u = size / 30
+        arrow = [(0, 0), (0, 26), (6.5, 20), (11, 30), (15, 28.4), (10.6, 18.6), (19, 18.6)]
+        pts = [(x + px * u, y + py * u) for px, py in arrow]
+        sh = Image.new("RGBA", img.size, (0, 0, 0, 0))
+        ImageDraw.Draw(sh).polygon([(px + 1.5, py + 2.5) for px, py in pts], fill=(0, 0, 0, int(90 * k)))
+        layer.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2)))
+        d = ImageDraw.Draw(layer)
+        d.polygon(pts, fill=(255, 255, 255, int(255 * k)), outline=(20, 20, 24, int(255 * k)), width=2)
         img.alpha_composite(layer)
     return draw

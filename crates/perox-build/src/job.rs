@@ -84,6 +84,8 @@ pub struct Job {
     pub kind: Kind,
     child: Child,
     events: Receiver<Event>,
+    /// Stopped on request (Stop): its ending isn't a failure.
+    stopped: bool,
 }
 
 impl std::fmt::Debug for Job {
@@ -163,6 +165,7 @@ impl Job {
             kind,
             child,
             events: rx,
+            stopped: false,
         })
     }
 
@@ -187,6 +190,11 @@ impl Job {
     }
 
     /// Stops cargo and whatever it started.
+    /// Whether it was stopped on request, rather than ending by itself.
+    pub fn was_stopped(&self) -> bool {
+        self.stopped
+    }
+
     pub fn stop(&mut self) {
         // Only while cargo is still running: until it's waited for, its process id (and
         // so its process group's) can't be given to another program. Once it has exited
@@ -196,6 +204,7 @@ impl Job {
         if !matches!(self.child.try_wait(), Ok(None)) {
             return;
         }
+        self.stopped = true;
         let pid = self.child.id();
         #[cfg(unix)]
         {

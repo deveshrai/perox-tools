@@ -7,7 +7,7 @@ outro, with the jingle, and the subtitles.
 
 `--seconds` renders only the start (to check a change quickly).
 """
-import argparse, bisect, json, math, os, random, subprocess, sys, time
+import argparse, bisect, glob, json, math, os, random, subprocess, sys, time
 from multiprocessing import Pool
 
 import numpy as np
@@ -17,7 +17,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, f"{HERE}/character")
-from scene import Stage, Camera, highlight, browser, caption, wallpaper, ease, W, H, FONT  # noqa: E402
+from scene import Stage, Camera, highlight, browser, caption, wallpaper, ease, app_window, pointer, W, H, FONT  # noqa: E402
 from anvil import Anvil, Pose  # noqa: E402
 
 import imageio_ffmpeg  # noqa: E402
@@ -103,11 +103,55 @@ HOP_S = 0.26        # one hop along the floor
 HOP_DX = 170        # how far one hop goes
 
 
+class AppRun:
+    """One run of the app, as perox-ui's demo mode recorded it (app/run-*): its frames
+    on the IDE recording's clock, its size, and where its window sits on the desktop."""
+
+    def __init__(self, folder, wall0, stage):
+        rows = [l.split() for l in open(f"{folder}/frames.txt") if l.strip()]
+        rows.sort(key=lambda r: float(r[1]))
+        self.dir = folder
+        self.t = [float(t) - wall0 for _, t in rows]
+        self.n = [int(n) for n, _ in rows]
+        w, h, _scale = map(float, open(f"{folder}/window.txt").read().split())
+        self.t0, self.t1 = (self.t[0], self.t[-1]) if self.t else (0.0, -1.0)
+        # As big, next to the IDE, as it would be on a real screen (the IDE's scale), but
+        # never over the narrator, and inside the screen.
+        # At the IDE's scale, or a little larger for a small app, so its text reads at
+        # 1080p; never bigger than the room right of the narrator.
+        cx0, _, cx1, _ = stage.content
+        f = max((cx1 - cx0) / 1280, min(1.5, 640 / w))
+        f = min(f, (W - CLEAR_X - 120) / w, 820 / h)
+        bw, bh = w * f, h * f
+        # Lower right, over the IDE's window, as an app opens on top of the IDE (and off
+        # the designer's own preview of the form, which sits in the middle).
+        cx = W - 70 - bw / 2
+        cy = min(H - 60 - bh / 2, max(H * 0.58, 70 + bh / 2))
+        self.box = (cx - bw / 2, cy - bh / 2, cx + bw / 2, cy + bh / 2)
+
+    def frame_at(self, t):
+        if not self.t or t < self.t0:
+            return None
+        i = max(bisect.bisect_right(self.t, t) - 1, 0)
+        return f"{self.dir}/frame-{self.n[i]:06d}.png"
+
+    def to_screen(self, fx, fy):
+        x0, y0, x1, y1 = self.box
+        return (x0 + fx * (x1 - x0), y0 + fy * (y1 - y0))
+
+
 class Director:
     def __init__(self, out, timeline, stage):
         self.out, self.tl = out, timeline
+        self.stage = stage
         self.events = [dict(e) for e in timeline.get("events", [])]
+        wall0 = timeline.get("wall0", 0.0)
+        self.runs = []
+        for folder in sorted(glob.glob(f"{out}/app/run-*")):
+            if os.path.exists(f"{folder}/window.txt") and os.path.getsize(f"{folder}/frames.txt") > 0:
+                self.runs.append(AppRun(folder, wall0, stage))
         self.plan_moves(stage)
+        self.plan_pointer()
         times = [tuple(map(float, l.split())) for l in open(f"{out}/frames/frames.txt") if l.strip()]
         times.sort(key=lambda x: x[1])
         self.frame_t = [t for _, t in times]
@@ -127,6 +171,84 @@ class Director:
             self.glances.append((t, (rng.uniform(-0.2, 0.9), rng.uniform(-0.5, 0.25))))
             t += rng.uniform(1.8, 4.0)
 
+    def run_at(self, t):
+        """The app run showing at `t` (the last one started, while it ran, and for a
+        moment after, as its window closes)."""
+        for r in reversed(self.runs):
+            if r.t0 - 0.05 <= t <= r.t1 + RAMP:
+                return r
+        # Before it started or after it ended: the nearest, for events that refer to it.
+        return min(self.runs, key=lambda r: min(abs(t - r.t0), abs(t - r.t1))) if self.runs else None
+
+    def to_screen(self, e, fx, fy):
+        """A point of event `e`'s rect or position (fractions) on the screen at zoom 1."""
+        if e.get("space") == "app":
+            r = self.run_at(e["t"])
+            if r:
+                return r.to_screen(fx, fy)
+        return self.stage.ide_to_screen(fx, fy)
+
+    def plan_pointer(self):
+        """The mouse pointer's moves: to each `mouse` event's spot, arriving at its time,
+        gliding there on a slight curve, slow-fast-slow, as a hand moves a mouse."""
+        self.moves_ptr = []          # (start, end, from, to, drag)
+        self.clicks = []
+        pos = None
+        for e in sorted((e for e in self.events if e["kind"] in ("mouse", "click")), key=lambda e: e["t"]):
+            p = self.to_screen(e, *e["pos"])
+            if e["kind"] == "click":
+                self.clicks.append((e["t"], p))
+                continue
+            if pos is None:
+                pos = (p[0] - 160, p[1] + 120)    # comes in from below left
+            dist = math.hypot(p[0] - pos[0], p[1] - pos[1])
+            d = 0.12 if e.get("drag") else min(max(0.3 + dist / 1600, 0.35), 0.8)
+            self.moves_ptr.append((e["t"] - d, e["t"], pos, p, e.get("drag", False)))
+            pos = p
+
+    def pointer_at(self, t):
+        """Where the pointer is, how visible (it fades out after a while still), and the
+        click ring's progress."""
+        if not self.moves_ptr:
+            return None, 0.0, 0.0
+        pos, last, fade_from = None, None, None
+        prev_end = None
+        for start, end, a, b, drag in self.moves_ptr:
+            if t < start:
+                break
+            # Back after a long while still: fade in again as it starts to move.
+            if prev_end is not None and start - prev_end > 3.5:
+                fade_from = start
+            prev_end = end
+            last = end
+            if t >= end:
+                pos = b
+                continue
+            u = (t - start) / (end - start)
+            if drag:
+                pos = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u)
+            else:
+                v = ease(u)
+                # A gentle arc: the control point off to one side of the straight line.
+                mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+                nx, ny = -(b[1] - a[1]) * 0.12, (b[0] - a[0]) * 0.12
+                cx, cy = mx + nx, my + ny
+                pos = ((1 - v) ** 2 * a[0] + 2 * (1 - v) * v * cx + v * v * b[0],
+                       (1 - v) ** 2 * a[1] + 2 * (1 - v) * v * cy + v * v * b[1])
+        if pos is None:
+            first = self.moves_ptr[0]
+            k = ease((t - (first[0] - 0.3)) / 0.3)
+            return first[2], k, 0.0
+        k = 1.0 if t <= last + 3.0 else ease(1 - (t - last - 3.0) / 0.5)
+        if fade_from is not None and t < fade_from + 0.3:
+            k = min(k, ease((t - fade_from) / 0.3))
+        # Visible again as soon as a new move starts (handled above); hidden when far idle.
+        click = 0.0
+        for tc, _ in self.clicks:
+            if tc <= t <= tc + 0.45:
+                click = (t - tc) / 0.45
+        return pos, k, click
+
     def plan_moves(self, stage):
         """Where the narrator stands: at home on the left, or, to point at something far
         away, hopping along the floor to stand near it (never over it). Before a zoom it
@@ -136,13 +258,13 @@ class Director:
         for e in sorted(self.events, key=lambda e: e["t"]):
             if e["kind"] == "point":
                 rx, ry, rw, rh = e["rect"]
-                tx, ty = stage.ide_to_screen(rx + rw / 2, ry + rh / 2)
+                tx, ty = self.to_screen(e, rx + rw / 2, ry + rh / 2)
                 if tx < 760:
                     want = FEET[0]
                 else:
                     want = tx - 330
                     if ty > 640:        # low on screen: stand well clear of it
-                        want = stage.ide_to_screen(rx, ry)[0] - 300
+                        want = self.to_screen(e, rx, ry)[0] - 300
                     want = min(max(want, FEET[0]), W - 260)
             elif e["kind"] == "zoom":
                 want = FEET[0]
@@ -189,8 +311,8 @@ class Director:
             k = ramp(t, e["t"], e["t"] + e["dur"], 0.8)
             if k > 0:
                 x, y, w, h = e["rect"]
-                cx, cy = stage.ide_to_screen(x + w / 2, y + h / 2)
-                (x0, y0), (x1, y1) = stage.ide_to_screen(x, y), stage.ide_to_screen(x + w, y + h)
+                cx, cy = self.to_screen(e, x + w / 2, y + h / 2)
+                (x0, y0), (x1, y1) = self.to_screen(e, x, y), self.to_screen(e, x + w, y + h)
                 # The target fits, with a margin, in the room right of the narrator.
                 left = CLEAR_X
                 zmax = min((W - left - 80) / max(x1 - x0, 1), (H - 120) / max(y1 - y0, 1))
@@ -220,12 +342,14 @@ class Director:
         p.squash = 0.35 * math.sin(t * 2 * math.pi * 2.1) * talk * 0.5
         p.lean = 1.6 * math.sin(t * 1.3) * talk
         for e in self.events:
+            if "dur" not in e:          # the pointer's and the app's own events
+                continue
             k = ramp(t, e.get("t_point", e["t"]), end_of(e))
             if k <= 0:
                 continue
             if e["kind"] == "point":
                 x, y, w, h = e["rect"]
-                tx, ty = cam.to_screen(*stage.ide_to_screen(x + w / 2, y + h / 2))
+                tx, ty = cam.to_screen(*self.to_screen(e, x + w / 2, y + h / 2))
                 p.pointing, p.point = k, (tx, ty)
                 # Turn to face it (the stub arm is on the side it faces).
                 p.facing = -1 if tx < feet[0] - 80 else 1
@@ -253,7 +377,7 @@ class Director:
             if e["kind"] in ("point", "zoom") and e.get("ring", e["kind"] == "point"):
                 k = ramp(t, e.get("t_point", e["t"]), end_of(e))
                 if k > 0:
-                    out.append(highlight(stage, e["rect"], k, t))
+                    out.append(highlight(stage, e["rect"], k, t, lambda fx, fy, e=e: self.to_screen(e, fx, fy)))
         return out
 
 
@@ -294,14 +418,28 @@ def _render(t):
             if k > 0:
                 u = ease(min(max((t - e["t"] - 0.9) / max(e["dur"] - 1.8, 0.5), 0), 1))
                 layers.append(browser(stage, _W["page"], k, u, d.tl.get("download", "")))
-    layers += [*d.highlights(stage, t), narrator]
+    # The pointer, over the narrator, under the captions.
+    pos, pk, click = d.pointer_at(t)
+    layers += [*d.highlights(stage, t), narrator, pointer(pos, pk, click, cam.zoom)]
     # Captions last: nothing is drawn over them.
     for e in d.events:
         if e["kind"] == "caption":
             k = ramp(t, e["t"], e["t"] + e["dur"], 0.3)
             if k > 0:
                 layers.append(caption(e["text"], k))
-    img = stage.frame(ide, cam, overlays=layers)
+    # The running app, in its own window over the IDE's (the camera sees it too).
+    scene = []
+    run = d.run_at(t)
+    if run and run.t0 - 0.05 <= t <= run.t1 + RAMP:
+        k = ramp(t, run.t0, run.t1, 0.25)
+        path = run.frame_at(t) or run.frame_at(run.t0)
+        cache = _W.setdefault("app_frames", {})
+        if path not in cache:
+            if len(cache) > 8:
+                cache.clear()
+            cache[path] = Image.open(path).convert("RGBA")
+        scene.append(app_window(run.box, cache[path], k, d.tl.get("app_title") or "", stage.s))
+    img = stage.frame(ide, cam, overlays=layers, scene=scene)
     return img.tobytes()
 
 

@@ -36,6 +36,8 @@ pub struct BuildState {
     pub diagnostics: Vec<perox_build::Diagnostic>,
     /// The last finished job and whether it succeeded.
     pub last: Option<(Kind, bool)>,
+    /// The last job was stopped on request (so its ending isn't reported as a failure).
+    pub stopped: bool,
     /// The Test Explorer; it reads the output of test runs.
     pub tests: crate::testing::Tests,
     /// Executables the current (or last) job built.
@@ -103,6 +105,9 @@ impl BuildState {
             }
         }
         let success = finished?;
+        // Stopped on request: not a failure, whatever cargo's exit code says.
+        let stopped = self.job.as_ref().is_some_and(|j| j.was_stopped());
+        self.stopped = stopped;
         self.job = None;
         if kind == Kind::Test {
             self.tests.finish();
@@ -112,7 +117,13 @@ impl BuildState {
         self.output.push(format!(
             "── cargo {} {} ──",
             kind.verb(),
-            if success { "finished" } else { "failed" }
+            if stopped {
+                "stopped"
+            } else if success {
+                "finished"
+            } else {
+                "failed"
+            }
         ));
         Some((kind, success))
     }
@@ -2159,7 +2170,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             |s, _| {
                 Ok(json!({
                     "running": s.build.running().map(Kind::verb),
-                    "last": s.build.last.map(|(k, ok)| json!({ "command": k.verb(), "success": ok })),
+                    "last": s.build.last.map(|(k, ok)| json!({ "command": k.verb(), "success": ok, "stopped": s.build.stopped })),
                     "packaging": s.build.packaging.is_some() || s.build.package_after.is_some(),
                     "packaged": s.build.packaged.as_ref().map(|r| match r {
                         Ok(files) => json!({ "files": files.iter().map(|f| rel(s, f)).collect::<Vec<_>>() }),
@@ -2651,7 +2662,7 @@ fn apply_form_edits(
 }
 
 /// `#0.1` for a path; `#` is the root.
-fn path_key(path: &[usize]) -> String {
+pub(crate) fn path_key(path: &[usize]) -> String {
     let parts: Vec<String> = path.iter().map(usize::to_string).collect();
     format!("#{}", parts.join("."))
 }

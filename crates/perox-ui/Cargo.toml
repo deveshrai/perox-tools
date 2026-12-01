@@ -21,6 +21,12 @@ slint = { workspace = true, features = ["raw-window-handle-06"] }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
 
+# Demo mode (demo.rs) keeps macOS from napping the app while it's recorded. Both are
+# in every Slint app's build already (through its macOS backend).
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
+
 [dev-dependencies]
 slint = { workspace = true, features = ["renderer-software"] }
 

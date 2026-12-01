@@ -327,6 +327,30 @@ impl PaneUi<'_> {
             self.focused = Some(id);
         }
         let actions = designer.show(ui, &source, &doc.path);
+        // Where the designer drew things, for view.locate (the video narrator points at
+        // them, an agent reads a screenshot with them): designer.palette.Button,
+        // designer.element.#0.1 (a path, as designer.tree gives it), designer.prop.text,
+        // designer.window, designer.component.<Name>.
+        {
+            let ctx = ui.ctx();
+            let l = &designer.layout;
+            let path = crate::ide::path_key;
+            for (kind, r) in &l.palette {
+                crate::locate::note(ctx, format!("designer.palette.{kind}"), *r);
+            }
+            for (name, r) in &l.components {
+                crate::locate::note(ctx, format!("designer.component.{name}"), *r);
+            }
+            for (p, r) in l.elements.iter().chain(&l.tray) {
+                crate::locate::note(ctx, format!("designer.element.{}", path(p)), *r);
+            }
+            for (name, r) in &l.props {
+                crate::locate::note(ctx, format!("designer.prop.{name}"), *r);
+            }
+            if let Some(r) = l.window {
+                crate::locate::note(ctx, "designer.window", r);
+            }
+        }
         for action in actions {
             match action {
                 perox_designer::Action::Edit(edits) => {
@@ -673,6 +697,10 @@ impl PaneUi<'_> {
                 }
             }
             None => match self.build.last {
+                Some((k, _)) if self.build.stopped => {
+                    ui.add(perox_icons::Icon::Square.image(ui));
+                    ui.label(format!("cargo {} stopped", k.verb()));
+                }
                 Some((k, true)) => {
                     ui.add(perox_icons::Icon::CircleCheck.image(ui));
                     ui.label(format!("cargo {} finished", k.verb()));

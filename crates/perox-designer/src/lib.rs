@@ -188,6 +188,8 @@ pub struct DrawnLayout {
     pub components: Vec<(String, Rect)>,
     /// The window frame, title bar included.
     pub window: Option<Rect>,
+    /// The selected element's property rows in the inspector, by property name.
+    pub props: Vec<(String, Rect)>,
 }
 
 fn hash(s: &str) -> u64 {
@@ -2373,6 +2375,7 @@ impl Designer {
     // ---- inspector ----
 
     fn inspector(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
+        self.layout.props.clear();
         let Some(path) = self.selected.clone() else {
             ui.weak("Select an element to edit it.");
             return;
@@ -2964,7 +2967,7 @@ impl Designer {
             } else {
                 RichText::new(spec.name.as_ref()).weak()
             };
-            ui.horizontal(|ui| {
+            let row = ui.horizontal(|ui| {
                 let r = label_cell(ui, name);
                 if !spec.help.is_empty() {
                     r.on_hover_text(spec.help);
@@ -3012,6 +3015,9 @@ impl Designer {
                     );
                 }
             });
+            self.layout
+                .props
+                .push((spec.name.to_string(), row.response.rect));
         }
     }
 

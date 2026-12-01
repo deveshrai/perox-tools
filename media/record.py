@@ -9,7 +9,7 @@ the finished video.
 Needs: a release build of PeroxIDE (cargo build --release -p peroxide), and the Kokoro
 model in media/models (see README.md).
 """
-import argparse, hashlib, importlib.util, json, os, shutil, subprocess, sys, time
+import argparse, glob, hashlib, importlib.util, json, os, shutil, subprocess, sys, time
 import urllib.request
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -155,13 +155,117 @@ def start_ide(out):
     token = hashlib.sha256(os.urandom(32)).hexdigest()
     json.dump({"mcp": {"start_on_launch": True, "connect_from": "this_computer", "port": PORT,
                        "token": token, "max_access": "execute"}, "skip_intro": True}, open(f"{cfg}/settings.json", "w"))
-    env = dict(os.environ, PEROXIDE_NO_INTRO="1", PEROXIDE_CONFIG_DIR=cfg)
+    # Apps run from this IDE record themselves (perox-ui's demo mode) and take their
+    # clicks and typing from app-input.txt.
+    open(f"{out}/app-input.txt", "w").close()
+    shutil.rmtree(f"{out}/app", ignore_errors=True)
+    # The runtime crates apps build against, by a path that names no one (cargo prints
+    # it as each builds): through a link to the repo in /Users/Shared (the whole repo:
+    # the crates take settings from its workspace).
+    link = "/Users/Shared/peroxide-src"
+    if sys.platform == "darwin" and not os.path.exists(link):
+        os.symlink(REPO, link)
+    sdk = f"{link}/crates"
+    env = dict(os.environ, PEROXIDE_NO_INTRO="1", PEROXIDE_CONFIG_DIR=cfg, PEROXIDE_SDK=sdk,
+               PEROX_DEMO_DIR=f"{out}/app", PEROX_DEMO_INPUT=f"{out}/app-input.txt")
     proc = subprocess.Popen([f"{REPO}/target/release/peroxide"], env=env,
                             stdout=open(f"{out}/ide.log", "w"), stderr=subprocess.STDOUT)
     return proc, Ide(cfg).connect()
 
 
 # ── actions ───────────────────────────────────────────────────────────────────────
+
+class Profiler:
+    """Profiles PeroxIDE all through a recording, to catch slowness and leaks while the
+    videos are made: every 5 s, perf.stats (frame times, fps, memory, what asked for
+    frames) and the CPU and memory of the IDE and what it started (rust-analyzer, the
+    app). `summary()` lists what to look at."""
+
+    def __init__(self, cfg, pid, elapsed):
+        import threading
+        self.ide = Ide(cfg).connect()
+        self.pid, self.elapsed, self.samples = pid, elapsed, []
+        self.stop = threading.Event()
+        self.thread = threading.Thread(target=self.run, daemon=True)
+        self.thread.start()
+
+    def procs(self):
+        out = subprocess.run(["ps", "-axo", "pid=,ppid=,pcpu=,rss=,comm="], capture_output=True, text=True).stdout
+        rows = {}
+        for line in out.splitlines():
+            parts = line.split(None, 4)
+            if len(parts) == 5:
+                rows[int(parts[0])] = (int(parts[1]), float(parts[2]), int(parts[3]) / 1024, os.path.basename(parts[4]))
+        # The IDE and everything under it.
+        mine, todo = {}, [self.pid]
+        while todo:
+            p = todo.pop()
+            if p in rows:
+                mine[p] = rows[p]
+                todo += [c for c, r in rows.items() if r[0] == p]
+        return [{"pid": p, "cpu": r[1], "mb": round(r[2], 1), "name": r[3]} for p, r in mine.items()]
+
+    def run(self):
+        while not self.stop.wait(5.0):
+            try:
+                st = self.ide.x("perf.stats", {"window_s": 5})
+                self.samples.append({"t": self.elapsed(), "stats": st, "procs": self.procs()})
+            except Exception as e:
+                self.samples.append({"t": None, "error": str(e)})
+
+    def finish(self, out, timeline):
+        self.stop.set()
+        self.thread.join(timeout=10)
+        summary = self.summary(timeline)
+        json.dump({"samples": self.samples, "summary": summary}, open(f"{out}/profile.json", "w"), indent=1)
+        print("profile:", *summary, sep="\n  ", flush=True)
+
+    def summary(self, timeline):
+        def seg(t):
+            for i, s in reversed(list(enumerate(timeline))):
+                if t is not None and t >= s["start"]:
+                    return i
+            return 0
+        notes = []
+        ok = [s for s in self.samples if "stats" in s]
+        if not ok:
+            return ["no samples"]
+        p95 = [s["stats"]["frame_ms"]["p95"] for s in ok]
+        mx = [(s["stats"]["frame_ms"]["max"], s["t"]) for s in ok]
+        mem = [s["stats"].get("memory_mb") or 0 for s in ok]
+        notes.append(f"frame time p95: median {sorted(p95)[len(p95) // 2]:.1f} ms, worst {max(p95):.1f} ms")
+        for m, t in sorted(mx, reverse=True)[:5]:
+            if m > 100:
+                notes.append(f"SLOW frame {m:.0f} ms around {t:.0f} s (segment {seg(t)})")
+        notes.append(f"IDE memory {mem[0]:.0f} → {mem[-1]:.0f} MB (max {max(mem):.0f})")
+        if len(mem) > 6 and mem[-1] > mem[len(mem) // 3] * 1.5 and mem[-1] - mem[len(mem) // 3] > 150:
+            notes.append("CHECK: IDE memory kept growing")
+        cpu = [sum(p["cpu"] for p in s["procs"] if p["pid"] == self.pid) for s in ok]
+        notes.append(f"IDE CPU: median {sorted(cpu)[len(cpu) // 2]:.0f}%, max {max(cpu):.0f}%")
+        others = {}
+        for s in ok:
+            for p in s["procs"]:
+                if p["pid"] != self.pid:
+                    o = others.setdefault(p["name"], [0.0, 0.0])
+                    o[0], o[1] = max(o[0], p["mb"]), max(o[1], p["cpu"])
+        for name, (mb, c) in sorted(others.items(), key=lambda x: -x[1][0])[:5]:
+            notes.append(f"{name}: up to {mb:.0f} MB, {c:.0f}% CPU")
+        # Drawing when nothing should change.
+        causes = {}
+        for s in ok:
+            for c in s["stats"].get("repaint_causes", []):
+                causes[c["at"]] = causes.get(c["at"], 0) + c["frames"]
+        top = sorted(causes.items(), key=lambda x: -x[1])[:4]
+        notes.append("most repaints: " + ", ".join(f"{a} ({n})" for a, n in top))
+        errs = [s for s in self.samples if "error" in s]
+        if errs:
+            notes.append(f"CHECK: {len(errs)} profile samples failed: {errs[0]['error'][:120]}")
+        return notes
+
+
+def events_runs(events):
+    return [e for e in events if e["kind"] == "app_run"]
+
 
 def follow_rings(ide, events, elapsed):
     """After anything that can scroll the editor (a cursor move, typing past the
@@ -183,7 +287,13 @@ def follow_rings(ide, events, elapsed):
                 e["until"] = now   # direct.py never shows it past this, hop or not
 
 
-def run_actions(ide, actions, seg_start, elapsed, work, events):
+def app_say(out, line):
+    """Hands a line to the running app (perox-ui's demo mode reads app-input.txt)."""
+    with open(f"{out}/app-input.txt", "a") as f:
+        f.write(line + "\n")
+
+
+def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
     def until(t):
         while elapsed() - seg_start < t:
             time.sleep(0.02)
@@ -251,6 +361,83 @@ def run_actions(ide, actions, seg_start, elapsed, work, events):
             events.append({"kind": kind, "t": elapsed(), "dur": rest[0] if rest else 1.5})
         elif kind == "hop":
             events.append({"kind": "hop", "t": elapsed(), "dur": 0.6})
+        # ── the running app ──
+        elif kind == "wait_app":
+            # The app has started when a new run folder has a frame in it.
+            runs = lambda: sorted(glob.glob(f"{out}/app/run-*"))
+            before = len(events_runs(events))
+            for _ in range(2400):
+                r = runs()
+                if len(r) > before and os.path.exists(f"{r[-1]}/window.txt"):
+                    events.append({"kind": "app_run", "t": elapsed(), "dir": r[-1]})
+                    break
+                time.sleep(0.25)
+            else:
+                raise RuntimeError("the app didn't start")
+            time.sleep(rest[0] if rest else 0.8)
+        elif kind in ("app_click_el", "app_point_el", "app_zoom_el"):
+            # An element of the running app, found where the designer shows the same
+            # form: its place within the form, as fractions (the app is that form).
+            el, *more = rest
+            root = ide.x("view.locate", {"what": "designer.element.#"})
+            r = ide.x("view.locate", {"what": f"designer.element.{el}"})
+            frac = [(r["x"] - root["x"]) / root["w"], (r["y"] - root["y"]) / root["h"], r["w"] / root["w"], r["h"] / root["h"]]
+            if kind == "app_click_el":
+                run_actions(ide, [("app_click", frac[0] + frac[2] / 2, frac[1] + frac[3] / 2)], seg_start, elapsed, work, events, out)
+            else:
+                run_actions(ide, [(kind.replace("_el", ""), frac, *more)], seg_start, elapsed, work, events, out)
+        elif kind in ("app_click", "app_move", "app_press", "app_release"):
+            fx, fy = rest[0], rest[1]
+            # The pointer glides there first, as a hand would, then clicks.
+            events.append({"kind": "mouse", "space": "app", "t": elapsed() + 0.7, "pos": [fx, fy]})
+            time.sleep(0.75)
+            if kind != "app_move":
+                app_say(out, f"{kind[4:]} {fx:.4f} {fy:.4f}")
+                if kind == "app_click":
+                    events.append({"kind": "click", "space": "app", "t": elapsed(), "pos": [fx, fy]})
+        elif kind == "app_drag":
+            # Press, move along the path (points, fractions), release: drawing.
+            path, secs = rest[0], rest[1] if len(rest) > 1 else 1.5
+            events.append({"kind": "mouse", "space": "app", "t": elapsed() + 0.7, "pos": list(path[0])})
+            time.sleep(0.75)
+            app_say(out, f"press {path[0][0]:.4f} {path[0][1]:.4f}")
+            step = secs / max(len(path) - 1, 1)
+            for x, y in path[1:]:
+                time.sleep(step)
+                app_say(out, f"move {x:.4f} {y:.4f}")
+                events.append({"kind": "mouse", "space": "app", "t": elapsed(), "pos": [x, y], "drag": True})
+            app_say(out, f"release {path[-1][0]:.4f} {path[-1][1]:.4f}")
+        elif kind == "app_type":
+            text, cps = rest[0], (rest[1] if len(rest) > 1 else 9)
+            due = time.monotonic()
+            for ch in text:
+                app_say(out, f"text {ch}")
+                due += 0.05 if ch == " " else 1 / cps
+                time.sleep(max(0.0, due - time.monotonic()))
+        elif kind == "app_key":
+            app_say(out, f"key {rest[0]}")
+        elif kind == "app_scroll":
+            app_say(out, f"scroll {rest[0]:.4f} {rest[1]:.4f} {rest[2]}")
+        elif kind in ("app_point", "app_zoom"):
+            rect, *more = rest
+            e = {"kind": kind[4:], "space": "app", "t": elapsed(), "rect": list(rect)}
+            if kind == "app_zoom":
+                e["zoom"], e["dur"] = more[0], more[1]
+                e["ring"] = bool(more[2]) if len(more) > 2 else False
+            else:
+                e["dur"] = more[0] if more else 2.5
+            events.append(e)
+        elif kind == "mouse":
+            # The pointer to something in the IDE (a view.locate key), and a click there if
+            # asked (what the click does is the next action's job).
+            what, click = rest[0], (len(rest) > 1 and rest[1])
+            r = ide.x("view.locate", {"what": what} if isinstance(what, str) else
+                      {"line": what[0], "column": what[1], "end_column": what[2] if len(what) > 2 else what[1] + 1})
+            pos = [r["x"] + r["w"] / 2, r["y"] + r["h"] / 2]
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            if click:
+                events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
         else:
             raise ValueError(f"unknown action {kind}")
         if kind in ("cmd", "type", "clear", "goto"):
@@ -302,12 +489,15 @@ def main():
         shutil.rmtree(f"{out}/frames", ignore_errors=True)
         ide.x("record.start", {"dir": f"{out}/frames", "fps": 30, "width": 1280, "height": 720})
         elapsed = lambda: ide.x("record.status")["elapsed"]
+        prof = Profiler(f"{out}/ide-config", proc.pid, elapsed)
+        # The app records itself by the wall clock: where the IDE's recording began on it.
+        wall0 = time.time() - elapsed()
         time.sleep(1.0)
         for i, seg in enumerate(ep.SEGMENTS):
             start = elapsed()
             path, dur = audio[i]
             print(f"  {i:02d} at {start:6.1f}s ({dur:4.1f}s): {seg['say'][:60]}…", flush=True)
-            run_actions(ide, seg.get("do", []), start, elapsed, work, events)
+            run_actions(ide, seg.get("do", []), start, elapsed, work, events, out)
             # The narration finishes, then a breath before the next.
             while elapsed() - start < dur + seg.get("pause", 0.7):
                 time.sleep(0.02)
@@ -315,6 +505,7 @@ def main():
                              "chapter": seg.get("chapter")})
         time.sleep(1.0)
         end = elapsed()
+        prof.finish(out, timeline)
         ide.x("record.stop")
         time.sleep(3.0)
     finally:
@@ -324,7 +515,8 @@ def main():
                "youtube": getattr(ep, "YOUTUBE", {}), "download": getattr(ep, "DOWNLOAD", ""),
                "window_title": getattr(ep, "WINDOW_TITLE", "PeroxIDE"),
                "voice": {"tts": a.tts, "ref": os.path.basename(a.ref) if a.ref else None},
-               "segments": timeline, "events": events}, open(f"{out}/timeline.json", "w"), indent=1)
+               "segments": timeline, "events": events, "wall0": wall0,
+               "app_title": getattr(ep, "APP_TITLE", None)}, open(f"{out}/timeline.json", "w"), indent=1)
     print(f"recorded {end:.0f} s into {out}", flush=True)
 
 

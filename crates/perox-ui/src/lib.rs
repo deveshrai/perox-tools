@@ -8,6 +8,7 @@
 //! - [`background`]: slow work on another thread, with progress shown in the window.
 //! - [`canvas`]: drawing in Rust (tiny-skia) for the designer's Canvas.
 //! - [`snapshot`]: a picture of the running window (`PEROX_SNAPSHOT=<file.png>`).
+//! - [`demo`]: recording the running app for tutorial videos (`PEROX_DEMO_DIR`).
 //! - [`data`]: tables as list and table models; SQLite queries (feature `sqlite`).
 //!
 //! ```ignore
@@ -32,6 +33,7 @@
 pub mod background;
 pub mod canvas;
 pub mod data;
+pub mod demo;
 pub mod dialog;
 pub mod files;
 pub mod msgbox;

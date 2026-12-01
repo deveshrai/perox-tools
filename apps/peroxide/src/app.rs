@@ -574,7 +574,13 @@ impl PeroxApp {
             self.state.status = format!(
                 "cargo {} {}",
                 kind.verb(),
-                if ok { "finished" } else { "failed" }
+                if self.state.build.stopped {
+                    "stopped"
+                } else if ok {
+                    "finished"
+                } else {
+                    "failed"
+                }
             );
         }
 
