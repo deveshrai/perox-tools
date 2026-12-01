@@ -165,6 +165,8 @@ pub struct Designer {
     pub error: Option<String>,
     /// Where things were drawn last frame (for tests and agents).
     pub layout: DrawnLayout,
+    /// A property row to scroll into view in the inspector, once (designer.reveal_property).
+    pub reveal_prop: Option<String>,
     /// Where each element is in the preview (relative to the form's top left), and what
     /// that was worked out for: asking the interpreter for every element on every frame
     /// took most of the designer's frame time.
@@ -3023,6 +3025,10 @@ impl Designer {
                     );
                 }
             });
+            if self.reveal_prop.as_deref() == Some(spec.name.as_ref()) {
+                row.response.scroll_to_me(Some(egui::Align::Center));
+                self.reveal_prop = None;
+            }
             self.layout
                 .props
                 .push((spec.name.to_string(), row.response.rect));

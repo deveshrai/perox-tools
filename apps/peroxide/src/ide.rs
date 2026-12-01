@@ -1562,6 +1562,20 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.reveal_property", "Show Property", Access::Read)
+                .description("Scrolls the designer's properties panel to a property of the selected element (as a person scrolls to find it), so it's on screen: for screenshots, and to point at it.")
+                .params(path_schema(json!({ "name": { "type": "string", "description": "The property, e.g. text, placeholder-text" } }))),
+            |s, inv| {
+                let (id, _) = form_text(s, inv)?;
+                let name = inv.str_arg("name")?.to_owned();
+                if let Some(d) = s.docs.get_mut(id).and_then(|doc| doc.designer.as_mut()) {
+                    d.reveal_prop = Some(name.clone());
+                }
+                s.ctx.request_repaint();
+                Ok(json!({ "revealing": name }))
+            },
+        ),
+        (
             CommandSpec::new("designer.view", "Design or Source", Access::Read)
                 .description("Shows a form's Design view (the designer) or its Source (the .slint text), as the switch above the form does. `mode`: `design` (default) or `source`.")
                 .params(path_schema(json!({ "mode": { "type": "string", "enum": ["design", "source"], "description": "Which view" } }))),

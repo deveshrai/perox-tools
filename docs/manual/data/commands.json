@@ -1334,6 +1334,31 @@
       "title": "Form Resources"
     },
     {
+      "access": "read",
+      "agents": true,
+      "description": "Scrolls the designer's properties panel to a property of the selected element (as a person scrolls to find it), so it's on screen: for screenshots, and to point at it.",
+      "id": "designer.reveal_property",
+      "params": {
+        "properties": {
+          "name": {
+            "description": "The property, e.g. text, placeholder-text",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Show Property"
+    },
+    {
       "access": "execute",
       "agents": true,
       "description": "Renders a .slint component (the file's main window by default) to a PNG, exactly as Slint draws it, at its natural size or `width`×`height` points. `style` (fluent, cupertino, material, cosmic; default: the app's, else this OS's), `dark` (default: the app's scheme, else light), `scale` (pixels per point, default 2). Saved under target/peroxide/screenshots/ unless `out` (inside the project) is given; returns the path. Uses unsaved edits if the file is open. Tables bound to queries show the design database's rows.",

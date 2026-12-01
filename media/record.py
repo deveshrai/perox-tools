@@ -490,14 +490,29 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
                 new = element_path(ide, opts["id"]) if "id" in opts else None
                 if new:
                     ide.x("designer.select", {"path": FORM["path"], "widget": new})
+        elif kind == "delete":
+            # Select it on the canvas, press Delete: gone, children and all.
+            run_actions(ide, [("select", rest[0])], seg_start, elapsed, work, events, out)
+            ide.x("demo.keys", {"keys": "⌫", "seconds": 1.2})
+            time.sleep(0.35)
+            ide.x("designer.remove_widget", {"path": FORM["path"], "widget": element_path(ide, rest[0])})
+            time.sleep(0.3)
         elif kind in ("type_prop", "set_prop"):
             widget, name, value = rest[0], rest[1], rest[2]
             path = element_path(ide, widget)
             ide.x("designer.select", {"path": FORM["path"], "widget": path})
-            time.sleep(0.25)
-            pos, r = locate_center(ide, f"designer.prop.{name}")
-            # The value field is the right part of the row.
-            pos = [r["x"] + r["w"] * 0.72, pos[1]]
+            time.sleep(0.15)
+            # Scrolled to, if it's further down the properties.
+            ide.x("designer.reveal_property", {"path": FORM["path"], "name": name})
+            time.sleep(0.35)
+            try:
+                pos, r = locate_center(ide, f"designer.prop.{name}")
+                # The value field is the right part of the row.
+                pos = [r["x"] + r["w"] * 0.72, pos[1]]
+            except RuntimeError:
+                # Scrolled out of the panel's view: towards the panel.
+                pos, r = locate_center(ide, "designer.panel.properties")
+                pos = [r["x"] + r["w"] * 0.72, r["y"] + r["h"] * 0.8]
             events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
             time.sleep(0.75)
             events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
