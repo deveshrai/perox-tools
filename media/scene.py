@@ -253,7 +253,7 @@ def app_window(box, frame, k, title, s=2):
     return draw
 
 
-def pointer(pos, k, click, zoom=1.0):
+def pointer(pos, k, click, zoom=1.0, label=None):
     """The mouse pointer at `pos` (screen coords at zoom 1), shown as `k` (0…1): an arrow
     with a soft yellow halo so it's easy to follow, and a ring that spreads out as
     `click` goes 0 → 1 after a click."""
@@ -279,5 +279,12 @@ def pointer(pos, k, click, zoom=1.0):
         layer.alpha_composite(sh.filter(ImageFilter.GaussianBlur(2)))
         d = ImageDraw.Draw(layer)
         d.polygon(pts, fill=(255, 255, 255, int(255 * k)), outline=(20, 20, 24, int(255 * k)), width=2)
+        if label:
+            # What's being carried, in a chip under the pointer.
+            f = ImageFont.truetype(FONT, 20, index=2)
+            tw = d.textlength(label, font=f)
+            bx, by = x + 18 * u, y + 26 * u
+            d.rounded_rectangle((bx, by, bx + tw + 24, by + 34), 9, fill=(46, 120, 200, int(235 * k)))
+            d.text((bx + 12, by + 17), label, font=f, fill=(255, 255, 255, int(255 * k)), anchor="lm")
         img.alpha_composite(layer)
     return draw

@@ -293,6 +293,35 @@ def app_say(out, line):
         f.write(line + "\n")
 
 
+FORM = {"path": None}       # the .slint file the designer actions work on (the episode's FORM)
+
+
+def element_path(ide, widget):
+    """`#0.1` for an element id (or a path, returned as it is), from designer.tree."""
+    if widget.startswith("#"):
+        return widget
+    tree = ide.x("designer.tree", {"path": FORM["path"]})
+    root = tree.get("tree") or tree.get("root") or tree
+
+    def find(n):
+        if n.get("id") == widget:
+            return n.get("path")
+        for c in n.get("children", []):
+            f = find(c)
+            if f:
+                return f
+        return None
+    found = find(root)
+    if not found:
+        raise RuntimeError(f"no element {widget} in {FORM['path']}")
+    return found
+
+
+def locate_center(ide, what):
+    r = ide.x("view.locate", {"what": what})
+    return [r["x"] + r["w"] / 2, r["y"] + r["h"] / 2], r
+
+
 def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
     def until(t):
         while elapsed() - seg_start < t:
@@ -427,6 +456,62 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             else:
                 e["dur"] = more[0] if more else 2.5
             events.append(e)
+        # ── the designer, as a person uses it ──
+        elif kind == "select":
+            path = element_path(ide, rest[0])
+            pos, _ = locate_center(ide, f"designer.element.{path}")
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            ide.x("designer.select", {"path": FORM["path"], "widget": path})
+            time.sleep(0.3)
+        elif kind == "drag_widget":
+            # From the palette onto an element (into it: a layout or the window), with a
+            # label of what's carried; then it's there. opts: id, props, index.
+            wkind, onto, opts = rest[0], rest[1], (rest[2] if len(rest) > 2 else {})
+            src, _ = locate_center(ide, f"designer.palette.{wkind}")
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": src})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": src})
+            target = element_path(ide, onto)
+            _, r = locate_center(ide, f"designer.element.{target}")
+            # Drop low in the target, where a new last child goes.
+            dst = [r["x"] + r["w"] * 0.5, r["y"] + r["h"] * min(0.85, max(0.5, 1 - 12 / max(r["h"] * 720, 1)))]
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.9, "pos": dst, "label": wkind})
+            time.sleep(0.95)
+            args = {"path": FORM["path"], "kind": wkind, "parent": target}
+            for k in ("id", "props", "index"):
+                if k in opts:
+                    args[k] = opts[k]
+            ide.x("designer.add_widget", args)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": dst})
+            time.sleep(0.3)
+            if opts.get("select", True):
+                new = element_path(ide, opts["id"]) if "id" in opts else None
+                if new:
+                    ide.x("designer.select", {"path": FORM["path"], "widget": new})
+        elif kind in ("type_prop", "set_prop"):
+            widget, name, value = rest[0], rest[1], rest[2]
+            path = element_path(ide, widget)
+            ide.x("designer.select", {"path": FORM["path"], "widget": path})
+            time.sleep(0.25)
+            pos, r = locate_center(ide, f"designer.prop.{name}")
+            # The value field is the right part of the row.
+            pos = [r["x"] + r["w"] * 0.72, pos[1]]
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            if kind == "set_prop":
+                ide.x("designer.set_property", {"path": FORM["path"], "widget": path, "name": name, "value": value})
+            else:
+                cps = rest[3] if len(rest) > 3 else 10
+                due = time.monotonic()
+                for i in range(1, len(value) + 1):
+                    ide.x("designer.set_property", {"path": FORM["path"], "widget": path, "name": name,
+                                                     "value": json.dumps(value[:i])})
+                    due += 0.05 if value[i - 1] == " " else 1 / cps
+                    time.sleep(max(0.0, due - time.monotonic()))
+            time.sleep(0.2)
         elif kind == "mouse":
             # The pointer to something in the IDE (a view.locate key), and a click there if
             # asked (what the click does is the next action's job).
@@ -459,6 +544,7 @@ def main():
     spec = importlib.util.spec_from_file_location("episode", a.episode)
     ep = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(ep)
+    FORM["path"] = getattr(ep, "FORM", None)
     out = os.path.abspath(a.out)
     os.makedirs(out, exist_ok=True)
 

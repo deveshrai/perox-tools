@@ -1561,6 +1561,22 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "selected": path_key(&path) }))
             },
         ),
+        (
+            CommandSpec::new("designer.view", "Design or Source", Access::Read)
+                .description("Shows a form's Design view (the designer) or its Source (the .slint text), as the switch above the form does. `mode`: `design` (default) or `source`.")
+                .params(path_schema(json!({ "mode": { "type": "string", "enum": ["design", "source"], "description": "Which view" } }))),
+            |s, inv| {
+                let (id, _) = form_text(s, inv)?;
+                let design = inv.args["mode"].as_str() != Some("source");
+                if let Some(doc) = s.docs.get_mut(id) {
+                    doc.design_view = design;
+                    if !design {
+                        doc.editor.focus_requested = true;
+                    }
+                }
+                Ok(json!({ "view": if design { "design" } else { "source" } }))
+            },
+        ),
         // ── projects ──
         (
             CommandSpec::new("project.open", "Open Project", Access::Edit)

@@ -203,19 +203,23 @@ class Director:
                 pos = (p[0] - 160, p[1] + 120)    # comes in from below left
             dist = math.hypot(p[0] - pos[0], p[1] - pos[1])
             d = 0.12 if e.get("drag") else min(max(0.3 + dist / 1600, 0.35), 0.8)
-            self.moves_ptr.append((e["t"] - d, e["t"], pos, p, e.get("drag", False)))
+            self.moves_ptr.append((e["t"] - d, e["t"], pos, p, e.get("drag", False), e.get("label")))
             pos = p
 
     def pointer_at(self, t):
         """Where the pointer is, how visible (it fades out after a while still), and the
         click ring's progress."""
         if not self.moves_ptr:
-            return None, 0.0, 0.0
+            return None, 0.0, 0.0, None
         pos, last, fade_from = None, None, None
         prev_end = None
-        for start, end, a, b, drag in self.moves_ptr:
+        label = None
+        for start, end, a, b, drag, lab in self.moves_ptr:
             if t < start:
                 break
+            # Carrying something (from the palette): labelled while it moves, and a
+            # moment after, until it's dropped.
+            label = lab if (lab and t <= end + 0.15) else None
             # Back after a long while still: fade in again as it starts to move.
             if prev_end is not None and start - prev_end > 3.5:
                 fade_from = start
@@ -238,7 +242,7 @@ class Director:
         if pos is None:
             first = self.moves_ptr[0]
             k = ease((t - (first[0] - 0.3)) / 0.3)
-            return first[2], k, 0.0
+            return first[2], k, 0.0, None
         k = 1.0 if t <= last + 3.0 else ease(1 - (t - last - 3.0) / 0.5)
         if fade_from is not None and t < fade_from + 0.3:
             k = min(k, ease((t - fade_from) / 0.3))
@@ -247,7 +251,7 @@ class Director:
         for tc, _ in self.clicks:
             if tc <= t <= tc + 0.45:
                 click = (t - tc) / 0.45
-        return pos, k, click
+        return pos, k, click, label
 
     def plan_moves(self, stage):
         """Where the narrator stands: at home on the left, or, to point at something far
@@ -419,8 +423,8 @@ def _render(t):
                 u = ease(min(max((t - e["t"] - 0.9) / max(e["dur"] - 1.8, 0.5), 0), 1))
                 layers.append(browser(stage, _W["page"], k, u, d.tl.get("download", "")))
     # The pointer, over the narrator, under the captions.
-    pos, pk, click = d.pointer_at(t)
-    layers += [*d.highlights(stage, t), narrator, pointer(pos, pk, click, cam.zoom)]
+    pos, pk, click, label = d.pointer_at(t)
+    layers += [*d.highlights(stage, t), narrator, pointer(pos, pk, click, cam.zoom, label)]
     # Captions last: nothing is drawn over them.
     for e in d.events:
         if e["kind"] == "caption":
@@ -438,7 +442,11 @@ def _render(t):
             if len(cache) > 8:
                 cache.clear()
             cache[path] = Image.open(path).convert("RGBA")
-        scene.append(app_window(run.box, cache[path], k, d.tl.get("app_title") or "", stage.s))
+        titles = d.tl.get("app_title") or ""
+        if isinstance(titles, list):
+            i = d.runs.index(run)
+            titles = titles[min(i, len(titles) - 1)] if titles else ""
+        scene.append(app_window(run.box, cache[path], k, titles, stage.s))
     img = stage.frame(ide, cam, overlays=layers, scene=scene)
     return img.tobytes()
 

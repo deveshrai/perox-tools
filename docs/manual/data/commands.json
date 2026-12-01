@@ -1730,6 +1730,35 @@
       "title": "Use Form Action"
     },
     {
+      "access": "read",
+      "agents": true,
+      "description": "Shows a form's Design view (the designer) or its Source (the .slint text), as the switch above the form does. `mode`: `design` (default) or `source`.",
+      "id": "designer.view",
+      "params": {
+        "properties": {
+          "mode": {
+            "description": "Which view",
+            "enum": [
+              "design",
+              "source"
+            ],
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Design or Source"
+    },
+    {
       "access": "edit",
       "agents": true,
       "description": "Redoes the last undone edit in a file (default: the active one).",

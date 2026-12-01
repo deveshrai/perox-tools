@@ -301,7 +301,9 @@ fn form_header(ui: &mut egui::Ui, doc: &mut crate::docs::OpenDoc) {
                         doc.design_view == design,
                         (icon.image(ui), label),
                     );
-                    if ui.add(b).on_hover_text(tip).clicked() {
+                    let r = ui.add(b);
+                    crate::locate::note(ui.ctx(), format!("designer.tab.{label}"), r.rect);
+                    if r.on_hover_text(tip).clicked() {
                         doc.design_view = design;
                         if !design {
                             doc.editor.focus_requested = true;
@@ -346,6 +348,9 @@ impl PaneUi<'_> {
             }
             for (name, r) in &l.props {
                 crate::locate::note(ctx, format!("designer.prop.{name}"), *r);
+            }
+            for (name, r) in &l.panels {
+                crate::locate::note(ctx, format!("designer.panel.{name}"), *r);
             }
             if let Some(r) = l.window {
                 crate::locate::note(ctx, "designer.window", r);
