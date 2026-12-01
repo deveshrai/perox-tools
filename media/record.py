@@ -377,6 +377,10 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
                 if len(what) > 2:
                     q["end_column"] = what[2]
             else:
+                # designer.element.<id> works too: the id becomes its path.
+                pre = "designer.element."
+                if what.startswith(pre) and not what[len(pre):].startswith("#"):
+                    what = pre + element_path(ide, what[len(pre):])
                 q = {"what": what}
             r = ide.x("view.locate", q)
             e = {"kind": kind, "t": elapsed(), "rect": [r["x"], r["y"], r["w"], r["h"]], "query": q}
