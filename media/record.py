@@ -167,7 +167,10 @@ def start_ide(out):
         os.symlink(REPO, link)
     sdk = f"{link}/crates"
     env = dict(os.environ, PEROXIDE_NO_INTRO="1", PEROXIDE_CONFIG_DIR=cfg, PEROXIDE_SDK=sdk,
-               PEROX_DEMO_DIR=f"{out}/app", PEROX_DEMO_INPUT=f"{out}/app-input.txt")
+               PEROX_DEMO_DIR=f"{out}/app", PEROX_DEMO_INPUT=f"{out}/app-input.txt",
+               # Menu bars drawn in the app's window (not macOS's own, at the top of the
+               # screen), so they're recorded and can be clicked.
+               SLINT_NO_MUDA="1")
     proc = subprocess.Popen([f"{REPO}/target/release/peroxide"], env=env,
                             stdout=open(f"{out}/ide.log", "w"), stderr=subprocess.STDOUT)
     return proc, Ide(cfg).connect()
@@ -265,6 +268,29 @@ class Profiler:
 
 def events_runs(events):
     return [e for e in events if e["kind"] == "app_run"]
+
+
+def open_dialog(events, timeout=20.0):
+    """The dialog the app is waiting on (perox-ui's demo mode writes it to the run's
+    dialogs.txt), and the app's size in points."""
+    import dialogs
+    run = events_runs(events)[-1]["dir"]
+    w, h, _ = map(float, open(f"{run}/window.txt").read().split())
+    for _ in range(int(timeout / 0.1)):
+        ds = dialogs.read(run)
+        if ds and ds[-1].t1 is None:
+            return ds[-1], w, h
+        time.sleep(0.1)
+    raise RuntimeError("the app didn't show a dialog")
+
+
+def glide_click(events, elapsed, pos, click=True):
+    """The pointer glides to `pos` (fractions of the app's window) and clicks: drawn
+    only (a dialog drawn by the video takes no real clicks)."""
+    events.append({"kind": "mouse", "space": "app", "t": elapsed() + 0.7, "pos": list(pos)})
+    time.sleep(0.75)
+    if click:
+        events.append({"kind": "click", "space": "app", "t": elapsed(), "pos": list(pos)})
 
 
 def follow_rings(ide, events, elapsed):
@@ -425,6 +451,46 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
                 run_actions(ide, [("app_click", fx, fy)], seg_start, elapsed, work, events, out)
             else:
                 run_actions(ide, [(kind.replace("_el", ""), frac, *more)], seg_start, elapsed, work, events, out)
+        # ── the system's dialogs, drawn by the video (see dialogs.py) ──
+        elif kind == "app_answer":
+            # A message box's button, or Cancel in a file dialog.
+            import dialogs
+            d, w, h = open_dialog(events)
+            label = rest[0]
+            rows = dialogs.rows_for(d.kind, None, []) if d.kind != "msgbox" else ()
+            box = dialogs.layout(d.kind, w, h, d.labels, d.text, rows)[f"button:{label}"]
+            glide_click(events, elapsed, dialogs.centre(box, w, h))
+            time.sleep(0.15)
+            app_say(out, "answer " + (label if d.kind == "msgbox" else "cancel"))
+        elif kind == "app_save_as":
+            # Save: the name typed (over the suggested one), then Save.
+            import dialogs
+            d, w, h = open_dialog(events)
+            path, cps = rest[0], (rest[1] if len(rest) > 1 else 9)
+            L = dialogs.layout(d.kind, w, h, d.labels)
+            glide_click(events, elapsed, dialogs.centre(L["field"], w, h))
+            due = time.monotonic()
+            for ch in os.path.basename(path):
+                app_say(out, f"text {ch}")
+                due += 1 / cps
+                time.sleep(max(0.0, due - time.monotonic()))
+            time.sleep(0.3)
+            glide_click(events, elapsed, dialogs.centre(L[f"button:{d.labels[-1]}"], w, h))
+            time.sleep(0.15)
+            app_say(out, f"answer {path}")
+        elif kind == "app_open_file":
+            # Open (or a folder): its row picked, then Open.
+            import dialogs
+            d, w, h = open_dialog(events)
+            path = rest[0]
+            rows = dialogs.rows_for(d.kind, path)
+            L = dialogs.layout(d.kind, w, h, d.labels, "", rows)
+            glide_click(events, elapsed, dialogs.centre(L[f"row:{os.path.basename(path)}"], w, h))
+            app_say(out, f"pick {os.path.basename(path)}")
+            time.sleep(0.4)
+            glide_click(events, elapsed, dialogs.centre(L[f"button:{d.labels[-1]}"], w, h))
+            time.sleep(0.15)
+            app_say(out, f"answer {path}")
         elif kind in ("app_click", "app_move", "app_press", "app_release"):
             fx, fy = rest[0], rest[1]
             # The pointer glides there first, as a hand would, then clicks.

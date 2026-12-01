@@ -7,6 +7,7 @@ outro, with the jingle, and the subtitles.
 
 `--seconds` renders only the start (to check a change quickly).
 """
+import dialogs
 import argparse, bisect, glob, json, math, os, random, subprocess, sys, time
 from multiprocessing import Pool
 
@@ -158,6 +159,14 @@ class AppRun:
         self.t = [float(t) - wall0 for _, t in rows]
         self.n = [int(n) for n, _ in rows]
         w, h, _scale = map(float, open(f"{folder}/window.txt").read().split())
+        self.size = (w, h)
+        # The system's dialogs it showed (drawn over its frames), on the same clock.
+        self.dialogs = dialogs.read(folder)
+        for d in self.dialogs:
+            d.t0 -= wall0
+            d.t1 = None if d.t1 is None else d.t1 - wall0
+            d.typed = [(x - wall0, v) for x, v in d.typed]
+            d.picked = [(x - wall0, v) for x, v in d.picked]
         self.t0, self.t1 = (self.t[0], self.t[-1]) if self.t else (0.0, -1.0)
         # As big, next to the IDE, as it would be on a real screen (the IDE's scale), but
         # never over the narrator, and inside the screen.
@@ -501,7 +510,10 @@ def _render(t):
         if isinstance(titles, list):
             i = d.runs.index(run)
             titles = titles[min(i, len(titles) - 1)] if titles else ""
-        scene.append(app_window(run.box, cache[path], k, titles, stage.s))
+        pic = cache[path]
+        for dg in run.dialogs:
+            pic = dialogs.draw(pic, dg, t, *run.size)
+        scene.append(app_window(run.box, pic, k, titles, stage.s))
     img = stage.frame(ide, cam, overlays=layers, scene=scene)
     return img.tobytes()
 

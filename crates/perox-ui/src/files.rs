@@ -22,13 +22,30 @@ fn dialog(parent: &impl ComponentHandle, title: &str, filters: &Filters) -> rfd:
     d.set_parent(&parent.window().window_handle())
 }
 
+/// While a video is recorded, the dialog is drawn by the video and answered by its
+/// script with a path or `cancel` (see [`crate::demo`]). `None`: show the real one.
+fn demo_answer(kind: &str, title: &str, name: &str, filters: &Filters) -> Option<Option<PathBuf>> {
+    let types: Vec<String> = filters
+        .iter()
+        .map(|(n, exts)| format!("{n} ({})", exts.join(", ")))
+        .collect();
+    let a = crate::demo::ask(kind, &[title, name, &types.join("; ")])?;
+    Some((a != "cancel").then(|| PathBuf::from(a)))
+}
+
 /// Asks for a file to open; `None` if cancelled.
 pub fn open(parent: &impl ComponentHandle, title: &str, filters: &Filters) -> Option<PathBuf> {
+    if let Some(a) = demo_answer("open", title, "", filters) {
+        return a;
+    }
     dialog(parent, title, filters).pick_file()
 }
 
 /// Asks for a folder; `None` if cancelled.
 pub fn folder(parent: &impl ComponentHandle, title: &str) -> Option<PathBuf> {
+    if let Some(a) = demo_answer("folder", title, "", &[]) {
+        return a;
+    }
     dialog(parent, title, &[]).pick_folder()
 }
 
@@ -39,6 +56,9 @@ pub fn save(
     name: &str,
     filters: &Filters,
 ) -> Option<PathBuf> {
+    if let Some(a) = demo_answer("save", title, name, filters) {
+        return a;
+    }
     dialog(parent, title, filters)
         .set_file_name(name)
         .save_file()

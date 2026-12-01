@@ -101,8 +101,43 @@ impl MessageBox {
             .set_buttons(buttons)
     }
 
+    /// The buttons' labels, in the order they're read (the default one last).
+    fn labels(&self) -> Vec<String> {
+        let l = |v: &[&str]| v.iter().map(|s| (*s).to_owned()).collect();
+        match &self.buttons {
+            Buttons::Ok => l(&["OK"]),
+            Buttons::OkCancel => l(&["Cancel", "OK"]),
+            Buttons::YesNo => l(&["No", "Yes"]),
+            Buttons::YesNoCancel => l(&["Cancel", "No", "Yes"]),
+            Buttons::Custom(labels) if labels.is_empty() => l(&["OK"]),
+            Buttons::Custom(labels) => labels.iter().rev().cloned().collect(),
+        }
+    }
+
+    /// While a video is recorded, the box is drawn by the video and answered by its
+    /// script (see [`crate::demo`]).
+    fn demo_answer(&self) -> Option<Answer> {
+        let level = match self.level {
+            Level::Info => "info",
+            Level::Warning => "warning",
+            Level::Error => "error",
+        };
+        let labels = self.labels().join("|");
+        let a = crate::demo::ask("msgbox", &[level, &self.title, &self.text, &labels])?;
+        Some(match (&self.buttons, a.as_str()) {
+            (Buttons::Custom(l), _) if !l.is_empty() => Answer::Custom(a),
+            (_, "OK") => Answer::Ok,
+            (_, "Yes") => Answer::Yes,
+            (_, "No") => Answer::No,
+            _ => Answer::Cancel,
+        })
+    }
+
     /// Shows the box over `parent` (or on its own) and waits for an answer.
     pub fn show(&self, parent: Option<&slint::Window>) -> Answer {
+        if let Some(a) = self.demo_answer() {
+            return a;
+        }
         let mut dialog = self.dialog();
         if let Some(w) = parent {
             dialog = dialog.set_parent(&w.window_handle());

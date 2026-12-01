@@ -15,18 +15,85 @@
 //! - writes what it did, with times, to `input.txt` (for the drawn mouse pointer), and
 //!   its size to `window.txt`.
 //!
+//! - stands in for the system's dialogs (message boxes, Open, Save, choosing a folder,
+//!   which aren't part of the window and can't be recorded): instead of opening one, the
+//!   app writes it to `dialogs.txt` (`T show KIND\tFIELD…`) and waits for an
+//!   `answer VALUE` line in the input (a button's label, a path, or `cancel`); other
+//!   lines while it waits (the pointer, typing) are written there too, for the video to
+//!   draw the dialog and what's done in it.
+//!
 //! The generated `connect` calls [`arm`]; without the variable it does nothing.
 
 use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc;
+use std::sync::{Mutex, mpsc};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use slint::platform::{Key, PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition, SharedString};
 
 static ARMED: AtomicBool = AtomicBool::new(false);
+
+/// The input file and how far it's been read, and the run's folder: shared by the
+/// recording timer and [`ask`] (which runs inside a handler the timer dispatched to).
+struct Shared {
+    input: Option<PathBuf>,
+    offset: u64,
+    dir: PathBuf,
+}
+
+static SHARED: Mutex<Option<Shared>> = Mutex::new(None);
+
+/// The next whole line appended to the input file, if there is one.
+fn next_line() -> Option<String> {
+    let mut guard = SHARED.lock().ok()?;
+    let shared = guard.as_mut()?;
+    let path = shared.input.as_ref()?;
+    let mut f = std::fs::File::open(path).ok()?;
+    use std::io::Seek;
+    f.seek(std::io::SeekFrom::Start(shared.offset)).ok()?;
+    let mut line = String::new();
+    let read = std::io::BufReader::new(f).read_line(&mut line).ok()?;
+    // Only whole lines: a line still being written waits for the next look.
+    if read == 0 || !line.ends_with('\n') {
+        return None;
+    }
+    shared.offset += read as u64;
+    // Only the line ending: `text ` types a space.
+    Some(line.trim_end_matches(['\n', '\r']).to_owned())
+}
+
+/// A system dialog while recording: written to `dialogs.txt` (its `kind` and `fields`,
+/// tab-separated), and answered by an `answer VALUE` line in the input, which is
+/// returned. `None` when not recording (show the real dialog).
+pub(crate) fn ask(kind: &str, fields: &[&str]) -> Option<String> {
+    let dir = SHARED.lock().ok()?.as_ref()?.dir.clone();
+    let say = |line: &str| {
+        if let Ok(mut f) = std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(dir.join("dialogs.txt"))
+        {
+            let _ = writeln!(f, "{:.4} {line}", now());
+        }
+    };
+    let flat: Vec<String> = fields
+        .iter()
+        .map(|f| f.replace('\t', " ").replace('\n', "\\n"))
+        .collect();
+    say(&format!("show {kind}\t{}", flat.join("\t")));
+    loop {
+        while let Some(line) = next_line() {
+            if let Some(value) = line.strip_prefix("answer ") {
+                say(&line);
+                return Some(value.to_owned());
+            }
+            say(&line);
+        }
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
 
 fn now() -> f64 {
     SystemTime::now()
@@ -97,11 +164,19 @@ pub fn arm<C: ComponentHandle + 'static>(ui: &C) {
     }
 
     let log = std::fs::File::create(dir.join("input.txt")).ok();
+    let offset = input
+        .as_ref()
+        .map_or(0, |p| std::fs::metadata(p).map_or(0, |m| m.len()));
+    if let Ok(mut shared) = SHARED.lock() {
+        *shared = Some(Shared {
+            input,
+            offset,
+            dir: dir.clone(),
+        });
+    }
     let mut state = State {
         n: 0,
         send,
-        input,
-        offset: 0,
         log,
         dir,
         sized: false,
@@ -109,9 +184,6 @@ pub fn arm<C: ComponentHandle + 'static>(ui: &C) {
         ticks: 0,
         snap_ms: 0.0,
     };
-    if let Some(path) = &state.input {
-        state.offset = std::fs::metadata(path).map_or(0, |m| m.len());
-    }
     let weak = ui.as_weak();
     let timer = Box::leak(Box::new(slint::Timer::default()));
     timer.start(
@@ -128,8 +200,6 @@ pub fn arm<C: ComponentHandle + 'static>(ui: &C) {
 struct State {
     n: u64,
     send: mpsc::Sender<(u64, f64, slint::SharedPixelBuffer<slint::Rgba8Pixel>)>,
-    input: Option<PathBuf>,
-    offset: u64,
     log: Option<std::fs::File>,
     dir: PathBuf,
     sized: bool,
@@ -150,7 +220,8 @@ impl State {
                 self.snap_ms / self.ticks as f64
             ));
         }
-        for line in self.new_lines() {
+        // One line at a time: a line can open a dialog, which reads the lines after it.
+        while let Some(line) = next_line() {
             self.run(window, &line);
         }
         let t = now();
@@ -192,34 +263,6 @@ impl State {
         {
             let _ = writeln!(f, "{:.3} {msg}", now());
         }
-    }
-
-    /// Lines appended to the input file since last time.
-    fn new_lines(&mut self) -> Vec<String> {
-        let Some(path) = &self.input else {
-            return Vec::new();
-        };
-        let Ok(mut f) = std::fs::File::open(path) else {
-            return Vec::new();
-        };
-        use std::io::Seek;
-        if f.seek(std::io::SeekFrom::Start(self.offset)).is_err() {
-            return Vec::new();
-        }
-        let mut out = Vec::new();
-        let mut reader = std::io::BufReader::new(f);
-        let mut line = String::new();
-        // Only whole lines: a line still being written waits for the next tick.
-        while let Ok(read) = reader.read_line(&mut line) {
-            if read == 0 || !line.ends_with('\n') {
-                break;
-            }
-            self.offset += read as u64;
-            // Only the line ending: `text ` types a space.
-            out.push(line.trim_end_matches(['\n', '\r']).to_owned());
-            line.clear();
-        }
-        out
     }
 
     fn run(&mut self, window: &slint::Window, line: &str) {
