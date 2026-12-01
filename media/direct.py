@@ -498,6 +498,10 @@ def _card(job):
         for text, f, col in lines:
             if not text:
                 continue
+            # A long title (or next part) shrinks to fit beside the narrator.
+            room = W - 900 - 60
+            while d.textlength(text, font=f) > room and f.size > 30:
+                f = ImageFont.truetype(FONT, f.size - 4, index=2 if f in (f_title, f_part) or f.size > 40 else 7)
             layer = Image.new("RGBA", img.size, (0, 0, 0, 0))
             ImageDraw.Draw(layer).text((900, y + (1 - a) * 24), text, font=f, fill=col + (int(255 * a),))
             img.alpha_composite(layer)
@@ -529,6 +533,7 @@ def main():
     ap.add_argument("--jingles", required=True)
     ap.add_argument("--seconds", type=float, default=0)
     ap.add_argument("--workers", type=int, default=max(2, (os.cpu_count() or 4) - 1))
+    ap.add_argument("--cards-only", action="store_true", help="remake the intro and outro, keep the main part")
     a = ap.parse_args()
     out = os.path.abspath(a.out)
     tl = json.load(open(f"{out}/timeline.json"))
@@ -551,13 +556,14 @@ def main():
         f.write(f"{intro_s}\n")
         f.write("\n".join(f"{x:.3f}" for x in v.env[: int(end * FPS)]))
     times = [i / FPS for i in range(int(end * FPS))]
-    print(f"main: {len(times)} frames on {a.workers} workers", flush=True)
-    with Pool(a.workers, initializer=_init, initargs=(out, tl)) as pool:
-        encode(f"{out}/part-main-raw.mp4", pool.imap(_render, times, chunksize=8), len(times))
     ff = lambda *x: subprocess.run([FFMPEG, "-hide_banner", "-loglevel", "error", "-y", *x], check=True)
-    ff("-i", f"{out}/part-main-raw.mp4", "-ss", "0", "-t", f"{end:.3f}", "-i", f"{out}/narration.wav",
-       "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,apad",
-       "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", f"{out}/part-main.mp4")
+    if not (a.cards_only and os.path.exists(f"{out}/part-main.mp4")):
+        print(f"main: {len(times)} frames on {a.workers} workers", flush=True)
+        with Pool(a.workers, initializer=_init, initargs=(out, tl)) as pool:
+            encode(f"{out}/part-main-raw.mp4", pool.imap(_render, times, chunksize=8), len(times))
+        ff("-i", f"{out}/part-main-raw.mp4", "-ss", "0", "-t", f"{end:.3f}", "-i", f"{out}/narration.wav",
+           "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11,apad",
+           "-c:a", "aac", "-b:a", "192k", "-ar", "48000", "-ac", "2", "-shortest", f"{out}/part-main.mp4")
     print("intro and outro…", flush=True)
     with Pool(a.workers, initializer=_card_init, initargs=(tl,)) as pool:
         for kind, secs in (("intro", intro_s), ("outro", outro_s)):
