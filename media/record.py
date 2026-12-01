@@ -163,6 +163,26 @@ def start_ide(out):
 
 # ── actions ───────────────────────────────────────────────────────────────────────
 
+def follow_rings(ide, events, elapsed):
+    """After anything that can scroll the editor (a cursor move, typing past the
+    bottom): a ring or zoom still showing whose target has moved since it was located
+    ends now, rather than staying on the old spot."""
+    if not any(e["kind"] in ("point", "zoom") and "query" in e and e["t"] + e["dur"] > elapsed() + 0.1
+               for e in events):
+        return
+    time.sleep(0.07)   # the IDE draws the new position first
+    now = elapsed()
+    for e in events:
+        if e["kind"] in ("point", "zoom") and "query" in e and e["t"] + e["dur"] > now + 0.1:
+            try:
+                r = ide.x("view.locate", e["query"])
+            except RuntimeError:
+                continue
+            if max(abs(u - v) for u, v in zip([r["x"], r["y"], r["w"], r["h"]], e["rect"])) > 0.004:
+                e["dur"] = max(0.3, now - e["t"])
+                e["moved"] = True
+
+
 def run_actions(ide, actions, seg_start, elapsed, work, events):
     def until(t):
         while elapsed() - seg_start < t:
@@ -220,7 +240,7 @@ def run_actions(ide, actions, seg_start, elapsed, work, events):
             else:
                 q = {"what": what}
             r = ide.x("view.locate", q)
-            e = {"kind": kind, "t": elapsed(), "rect": [r["x"], r["y"], r["w"], r["h"]]}
+            e = {"kind": kind, "t": elapsed(), "rect": [r["x"], r["y"], r["w"], r["h"]], "query": q}
             if kind == "zoom":
                 e["zoom"], e["dur"] = more[0], more[1]
                 e["ring"] = bool(more[2]) if len(more) > 2 else False
@@ -233,6 +253,8 @@ def run_actions(ide, actions, seg_start, elapsed, work, events):
             events.append({"kind": "hop", "t": elapsed(), "dur": 0.6})
         else:
             raise ValueError(f"unknown action {kind}")
+        if kind in ("cmd", "type", "clear", "goto"):
+            follow_rings(ide, events, elapsed)
 
 
 def main():
