@@ -205,7 +205,8 @@ impl State {
                 break;
             }
             self.offset += read as u64;
-            out.push(line.trim_end().to_owned());
+            // Only the line ending: `text ` types a space.
+            out.push(line.trim_end_matches(['\n', '\r']).to_owned());
             line.clear();
         }
         out

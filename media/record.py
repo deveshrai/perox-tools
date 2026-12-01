@@ -413,7 +413,10 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             r = ide.x("view.locate", {"what": f"designer.element.{el}"})
             frac = [(r["x"] - root["x"]) / root["w"], (r["y"] - root["y"]) / root["h"], r["w"] / root["w"], r["h"] / root["h"]]
             if kind == "app_click_el":
-                run_actions(ide, [("app_click", frac[0] + frac[2] / 2, frac[1] + frac[3] / 2)], seg_start, elapsed, work, events, out)
+                # "left": the start of the element (a check box's box, which a layout may
+                # have stretched far wider than what takes the click).
+                fx = frac[0] + min(frac[2] / 2, 0.03) if (more and more[0] == "left") else frac[0] + frac[2] / 2
+                run_actions(ide, [("app_click", fx, frac[1] + frac[3] / 2)], seg_start, elapsed, work, events, out)
             else:
                 run_actions(ide, [(kind.replace("_el", ""), frac, *more)], seg_start, elapsed, work, events, out)
         elif kind in ("app_click", "app_move", "app_press", "app_release"):

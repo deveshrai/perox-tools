@@ -126,7 +126,7 @@ SEGMENTS = [
     {"say": "Our word counter. Let's type a few words. The text box takes them, and the check box ticks. "
             "It doesn't count yet: that's for part three.",
      "do": [("at", 1.4), ("app_click_el", "input"), ("app_type", "Rust makes windows easy", 12),
-            ("at", 5.2), ("app_click_el", "ignore_numbers"), ("at", 7.2), ("app_point_el", "result", 3.0)]},
+            ("at", 5.2), ("app_click_el", "ignore_numbers", "left"), ("at", 7.2), ("app_point_el", "result", 3.0)]},
     {"say": "Every piece of this window came from the palette, and every setting from the properties. Let's close it.",
      "do": [("at", 2.6), ("happy", 1.4), ("at", 5.4), *stop()]},
     {"chapter": "Recap",
