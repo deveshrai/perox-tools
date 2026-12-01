@@ -113,6 +113,9 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "PeroxIDE",
         options,
-        Box::new(move |cc| Ok(Box::new(app::PeroxApp::new(&cc.egui_ctx, open)))),
+        Box::new(move |cc| {
+            app::on_terminate(&cc.egui_ctx);
+            Ok(Box::new(app::PeroxApp::new(&cc.egui_ctx, open)))
+        }),
     )
 }

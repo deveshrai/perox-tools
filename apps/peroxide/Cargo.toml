@@ -50,6 +50,11 @@ chrono.workspace = true
 notify.workspace = true
 similar.workspace = true
 
+# SIGTERM (logging out, shutting down, `kill`) quits cleanly: the running program
+# is stopped, not left behind (see app.rs).
+[target.'cfg(unix)'.dependencies]
+signal-hook = "0.4"
+
 [lints]
 workspace = true
 

@@ -157,6 +157,12 @@ impl PeroxApp {
 
     /// Quitting (menu, ⌘Q or the window's close button) asks first if there are unsaved changes.
     fn handle_quit(&mut self, ctx: &egui::Context) {
+        // Asked to end from outside (SIGTERM): no one to ask, so no question; the same
+        // tidying up as a quit.
+        if TERMINATE.load(std::sync::atomic::Ordering::SeqCst) && !self.quitting {
+            self.quitting = true;
+            self.quit_prompt = false;
+        }
         let close_button = ctx.input(|i| i.viewport().close_requested());
         let asked = std::mem::take(&mut self.state.quit_requested) || close_button;
         let dirty: Vec<String> = self
@@ -218,6 +224,11 @@ impl PeroxApp {
         if self.quitting {
             self.state.save_session();
             self.state.lsp.stop();
+            // The program it's running (an app's window, a console program) goes too:
+            // left running, nothing could stop it any more.
+            if let Some(job) = self.state.build.job.as_mut() {
+                job.stop();
+            }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
     }
@@ -479,7 +490,17 @@ impl PeroxApp {
                 running || debugging,
                 egui::Button::image_and_text(Icon::Square.image(ui), "Stop"),
             );
-            crate::locate::note(ui.ctx(), "toolbar.debug.stop", r.rect);
+            // One Stop for both: a run (build.stop) or a debug session.
+            crate::locate::note(ui.ctx(), "toolbar.stop", r.rect);
+            crate::locate::note(
+                ui.ctx(),
+                if debugging {
+                    "toolbar.debug.stop"
+                } else {
+                    "toolbar.build.stop"
+                },
+                r.rect,
+            );
             if r.on_hover_text(tip("debug.stop")).clicked() {
                 actions.push("debug.stop");
             }
@@ -491,22 +512,18 @@ impl PeroxApp {
                 } else {
                     (Icon::Pause, "debug.pause")
                 };
-                if ui
-                    .add(egui::Button::image(icon.image(ui)))
-                    .on_hover_text(tip(id))
-                    .clicked()
-                {
+                let r = ui.add(egui::Button::image(icon.image(ui)));
+                crate::locate::note(ui.ctx(), format!("toolbar.{id}"), r.rect);
+                if r.on_hover_text(tip(id)).clicked() {
                     actions.push(id);
                 }
                 for id in ["debug.step_over", "debug.step_in", "debug.step_out"] {
-                    if ui
-                        .add_enabled(
-                            stopped,
-                            egui::Button::image(icons::for_command(id).image(ui)),
-                        )
-                        .on_hover_text(tip(id))
-                        .clicked()
-                    {
+                    let r = ui.add_enabled(
+                        stopped,
+                        egui::Button::image(icons::for_command(id).image(ui)),
+                    );
+                    crate::locate::note(ui.ctx(), format!("toolbar.{id}"), r.rect);
+                    if r.on_hover_text(tip(id)).clicked() {
                         actions.push(id);
                     }
                 }
@@ -994,4 +1011,29 @@ impl eframe::App for PeroxApp {
         self.state.perf.show(ui.ctx());
         self.state.recorder.frame(ui.ctx());
     }
+}
+
+/// Set when the IDE is asked to end from outside (SIGTERM).
+static TERMINATE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ending from outside (logging out, shutting down, `kill`) quits as the menu does, so
+/// the program the IDE is running is stopped rather than left behind with nothing to
+/// stop it.
+pub fn on_terminate(ctx: &egui::Context) {
+    #[cfg(unix)]
+    {
+        let Ok(mut signals) = signal_hook::iterator::Signals::new([signal_hook::consts::SIGTERM])
+        else {
+            return;
+        };
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            for _ in signals.forever() {
+                TERMINATE.store(true, std::sync::atomic::Ordering::SeqCst);
+                ctx.request_repaint();
+            }
+        });
+    }
+    #[cfg(not(unix))]
+    let _ = ctx;
 }
