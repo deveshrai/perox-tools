@@ -259,7 +259,11 @@ def main():
     if a.only_audio:
         return
 
-    work = f"{out}/work"
+    # The episode's programs are made in a folder whose path says nothing about this
+    # computer or its user: cargo prints it ("Compiling hello v0.1.0 (/path)") in the
+    # Output panel as each build starts.
+    work = os.environ.get("PEROX_VIDEO_WORK") or (
+        "/Users/Shared/rust-from-zero" if sys.platform == "darwin" else "/tmp/rust-from-zero")
     shutil.rmtree(work, ignore_errors=True)
     os.makedirs(work)
     proc, ide = start_ide(out)

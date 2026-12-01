@@ -242,6 +242,16 @@ perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
         ]);
     }
     files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
+    // Made inside another project's workspace (a folder of projects with a Cargo.toml
+    // higher up): cargo won't open the app until it's a member there, or its own
+    // workspace. A new app is its own.
+    if in_workspace(dir) {
+        for (rel, text) in files.iter_mut() {
+            if *rel == "Cargo.toml" {
+                text.push_str(STANDALONE);
+            }
+        }
+    }
     // With the crates installed with PeroxIDE: pin them, and put them in cargo's cache,
     // so the first build downloads nothing.
     if !t.console
@@ -258,6 +268,21 @@ perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
         std::fs::write(&path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     Ok(dir.join(t.open))
+}
+
+/// Added to a new app's Cargo.toml when it's made inside another workspace.
+const STANDALONE: &str =
+    "\n# Its own workspace, not part of the project in a folder above it.\n[workspace]\n";
+
+/// Whether a Cargo.toml in a folder above `dir` declares a workspace.
+fn in_workspace(dir: &Path) -> bool {
+    dir.ancestors().skip(1).any(|d| {
+        std::fs::read_to_string(d.join("Cargo.toml")).is_ok_and(|text| {
+            text.lines()
+                .map(str::trim)
+                .any(|l| l == "[workspace]" || l.starts_with("[workspace."))
+        })
+    })
 }
 
 /// Apps made from the templates share their compiled libraries (Slint and the rest) in
@@ -585,6 +610,38 @@ fn pathdiff(path: &Path, base: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_app_made_inside_a_workspace_is_its_own() {
+        let dir = std::env::temp_dir().join(format!("perox-in-ws-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+        let sdk = Path::new("/nowhere");
+        create_app(&dir.join("work/inside"), sdk, template("console").unwrap()).unwrap();
+        let toml = std::fs::read_to_string(dir.join("work/inside/Cargo.toml")).unwrap();
+        assert!(toml.ends_with("\n[workspace]\n"), "{toml}");
+        // Outside any workspace: no table.
+        std::fs::remove_file(dir.join("Cargo.toml")).unwrap();
+        create_app(&dir.join("outside"), sdk, template("console").unwrap()).unwrap();
+        let toml = std::fs::read_to_string(dir.join("outside/Cargo.toml")).unwrap();
+        assert!(!toml.contains("[workspace]"), "{toml}");
+        // cargo agrees, when it's here.
+        if let Ok(cargo) = std::env::var("CARGO") {
+            std::fs::write(dir.join("Cargo.toml"), "[workspace]\nmembers = []\n").unwrap();
+            let out = std::process::Command::new(cargo)
+                .args(["metadata", "--no-deps", "--format-version", "1"])
+                .current_dir(dir.join("work/inside"))
+                .output()
+                .unwrap();
+            assert!(
+                out.status.success(),
+                "{}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn new_forms_are_exported_from_the_main_file() {

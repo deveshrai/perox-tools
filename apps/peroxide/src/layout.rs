@@ -161,7 +161,9 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                         .build
                         .diagnostics
                         .iter()
-                        .filter(|d| !self.lsp.already_reports(d))
+                        // As the list shows them: with a file (not cargo's "could
+                        // not compile" summary), and not reported already.
+                        .filter(|d| d.file.is_some() && !self.lsp.already_reports(d))
                         .count();
                 if n == 0 {
                     "Problems".into()

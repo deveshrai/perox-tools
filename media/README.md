@@ -43,7 +43,9 @@ by frame. An episode can be re-made whenever the IDE changes.
   you know, a chemical that causes rusting".
 - Point out what the IDE does by itself that a beginner may notice (the grey type hints,
   the closing brace), and tell them not to worry.
-- The terminal prompt is "MyComputer" (never the real user or host name).
+- The terminal prompt is "MyComputer" (never the real user or host name). The programs
+  are made under `/Users/Shared/rust-from-zero` (`PEROX_VIDEO_WORK`), so the path cargo
+  prints in the Output panel names no one either. Check a still of each build.
 - Every episode steers viewers to PeroxIDE: the download link is said, shown as a
   caption, shown on the website, and on the outro, and is in the description.
 - The YouTube description has chapters from 0:00 and credits the voice (VCTK, CC BY 4.0).
@@ -72,7 +74,7 @@ by frame. An episode can be re-made whenever the IDE changes.
 ```sh
 cd media
 # Once: the two Python environments (the voice model downloads on first use, ~3 GB).
-uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python numpy scipy pillow soundfile imageio-ffmpeg opencv-python-headless
+uv venv --python 3.12 .venv && uv pip install --python .venv/bin/python numpy scipy pillow soundfile imageio-ffmpeg opencv-python-headless faster-whisper
 uv venv --python 3.11 .tts-venv && uv pip install --python .tts-venv/bin/python chatterbox-tts "setuptools<81"
 .venv/bin/python character/cutout.py && .venv/bin/python character/rig.py   # Rivet's rig, into character/build
 # The jingles: build/jingles/jingle-intro.wav and jingle-outro.wav, cut from the stinger.
@@ -85,6 +87,9 @@ cargo build --release -p peroxide
 .venv/bin/python direct.py build/ep01 --jingles build/jingles --workers 7
 .venv/bin/python check_lipsync.py build/ep01 --strip 30 --face 60 720 460 1000
 ```
+
+`words.py` prints when each word of the narration is said (after `record.py
+--only-audio`), to set the `("at", s)` cues before recording.
 
 `direct.py --seconds 20` renders only the start, to check a change. Narration is cached
 by text and voice, so re-recording after a script change only speaks what changed. The
