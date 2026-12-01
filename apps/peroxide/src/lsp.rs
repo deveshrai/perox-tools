@@ -702,6 +702,8 @@ impl Lsp {
                     .map(|d| {
                         let n = |v: &Value| v.as_u64().unwrap_or(0) as usize;
                         let r = &d["range"];
+                        let empty = r["start"] == r["end"];
+                        let message = d["message"].as_str().unwrap_or_default();
                         Problem {
                             path: path.clone(),
                             line: n(&r["start"]["line"]),
@@ -709,7 +711,7 @@ impl Lsp {
                             end_line: n(&r["end"]["line"]),
                             end_col: n(&r["end"]["character"]),
                             severity: severity(d["severity"].as_u64()),
-                            message: d["message"].as_str().unwrap_or_default().to_owned(),
+                            message: readable_suggestion(message, empty),
                             source: d["source"].as_str().unwrap_or("rust-analyzer").to_owned(),
                             raw: d.clone(),
                         }
@@ -1173,10 +1175,43 @@ fn semantic(
     out
 }
 
+/// rust-analyzer shows a rustc suggestion as its text after the message: "you might
+/// have meant to compare for equality: `=`". Where the suggestion is an insertion (an
+/// empty range), that reads as if `=` were the fix, when `=` is to be added (making
+/// `==`): say so.
+fn readable_suggestion(message: &str, insertion: bool) -> String {
+    if insertion
+        && let Some(i) = message.rfind(": `")
+        && message.ends_with('`')
+        && !message[i + 3..message.len() - 1].contains('`')
+    {
+        return format!(
+            "{}: add `{}`",
+            &message[..i],
+            &message[i + 3..message.len() - 1]
+        );
+    }
+    message.to_owned()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use perox_editor::syntax::Lang;
+
+    #[test]
+    fn insertion_suggestions_say_add() {
+        assert_eq!(
+            readable_suggestion("you might have meant to compare for equality: `=`", true),
+            "you might have meant to compare for equality: add `=`"
+        );
+        // A replacement (a range to change) keeps its text; so does a plain message.
+        assert_eq!(readable_suggestion("use `x`: `y`", false), "use `x`: `y`");
+        assert_eq!(
+            readable_suggestion("remove this semicolon", true),
+            "remove this semicolon"
+        );
+    }
 
     #[test]
     fn one_mistake_is_one_problem() {
