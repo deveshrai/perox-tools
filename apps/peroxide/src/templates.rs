@@ -223,6 +223,12 @@ slint = "=1.19.0"
 
 [build-dependencies]
 perox-slint = {{ path = "{slint_tools}", features = ["build"] }}
+
+# Slint and the other libraries are optimised even in debug builds, so the window draws
+# smoothly while your own code still builds quickly and debugs fully. (They're compiled
+# once, into the build folder PeroxIDE apps share.)
+[profile.dev.package."*"]
+opt-level = 2
 "#
                 ),
             ),

@@ -107,6 +107,7 @@ pub fn arm<C: ComponentHandle + 'static>(ui: &C) {
         sized: false,
         errors: 0,
         ticks: 0,
+        snap_ms: 0.0,
     };
     if let Some(path) = &state.input {
         state.offset = std::fs::metadata(path).map_or(0, |m| m.len());
@@ -134,19 +135,28 @@ struct State {
     sized: bool,
     errors: u64,
     ticks: u64,
+    /// Time spent taking snapshots, for the log.
+    snap_ms: f64,
 }
 
 impl State {
     fn tick(&mut self, window: &slint::Window) {
         self.ticks += 1;
         if self.ticks.is_multiple_of(150) {
-            self.note(&format!("{} ticks, {} frames", self.ticks, self.n));
+            self.note(&format!(
+                "{} ticks, {} frames, snapshots {:.1} ms on average",
+                self.ticks,
+                self.n,
+                self.snap_ms / self.ticks as f64
+            ));
         }
         for line in self.new_lines() {
             self.run(window, &line);
         }
         let t = now();
+        let started = std::time::Instant::now();
         let shot = window.take_snapshot();
+        self.snap_ms += started.elapsed().as_secs_f64() * 1000.0;
         if let Err(e) = &shot {
             self.errors += 1;
             if self.errors <= 3 || self.errors.is_multiple_of(100) {
