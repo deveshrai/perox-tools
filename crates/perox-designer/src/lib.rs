@@ -125,6 +125,9 @@ pub struct Designer {
     live: Vec<(Vec<usize>, String, String)>,
     /// Where in the element the pointer grabbed it (free placement keeps that offset).
     grab: Vec2,
+    /// The canvas's scale: below 1 when the form is shrunk to fit the room there (a
+    /// form wider than the canvas showed only in part). Screen = form units × zoom.
+    pub view_zoom: f32,
     /// An element being resized by its handles: path, which sides move, start rect
     /// (relative to its parent).
     widget_resize: Option<(Vec<usize>, [i8; 2], Rect)>,
@@ -1698,14 +1701,22 @@ impl Designer {
                 .is_some_and(|k| matches!(k, "Window" | "Dialog"));
         let title = c.root.str_prop("title").unwrap_or("").to_owned();
         let bar = if is_window { TITLE_BAR } else { 0.0 };
+        // A form bigger than the room is shrunk to fit (to 40% at least; past that, the
+        // canvas scrolls), so all of it shows. Its own size doesn't change.
+        let room = ui.available_size() - vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
+        let zoom = (room.x / size.x.max(1.0))
+            .min(room.y / size.y.max(1.0))
+            .clamp(0.4, 1.0);
+        self.view_zoom = zoom;
+        let shown_size = size * zoom;
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            let total = size + vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
+            let total = shown_size + vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
             let (outer, _) = ui.allocate_exact_size(total, Sense::hover());
             let window = Rect::from_min_size(
                 outer.min + Vec2::splat(CANVAS_MARGIN),
-                size + vec2(0.0, bar),
+                shown_size + vec2(0.0, bar),
             );
-            let content = Rect::from_min_size(window.min + vec2(0.0, bar), size);
+            let content = Rect::from_min_size(window.min + vec2(0.0, bar), shown_size);
             window_chrome(
                 ui,
                 window,
@@ -1757,11 +1768,12 @@ impl Designer {
             }
             let mut rects: Vec<(Vec<usize>, Rect)> = vec![(Vec::new(), content)];
             if let Some((_, found)) = &self.element_rects {
-                rects.extend(
-                    found
-                        .iter()
-                        .map(|(p, r)| (p.clone(), r.translate(content.min.to_vec2()))),
-                );
+                rects.extend(found.iter().map(|(p, r)| {
+                    (
+                        p.clone(),
+                        Rect::from_min_size(content.min + r.min.to_vec2() * zoom, r.size() * zoom),
+                    )
+                }));
             }
             drop(rects_scope);
             self.layout.elements = rects.clone();
@@ -2050,6 +2062,15 @@ impl Designer {
         }
     }
 
+    /// The canvas's scale (1 until it's first drawn).
+    fn zoom(&self) -> f32 {
+        if self.view_zoom > 0.0 {
+            self.view_zoom
+        } else {
+            1.0
+        }
+    }
+
     fn drawn_rect(&self, path: &[usize]) -> Option<Rect> {
         self.layout
             .elements
@@ -2086,8 +2107,12 @@ impl Designer {
         let Some(origin) = self.drawn_rect(&target.parent) else {
             return;
         };
+        // Form units, from screen ones (the canvas may be shrunk to fit).
+        let z = self.zoom();
         let size = match &moving {
-            Some(p) => self.drawn_rect(p).map_or(vec2(80.0, 24.0), |r| r.size()),
+            Some(p) => self
+                .drawn_rect(p)
+                .map_or(vec2(80.0, 24.0), |r| r.size() / z),
             None => catalog::free_default_size(kind)
                 .map_or(vec2(80.0, 24.0), |(w, h)| vec2(w as f32, h as f32)),
         };
@@ -2096,10 +2121,10 @@ impl Designer {
         } else {
             Vec2::ZERO
         };
-        let rel = pointer - grab - origin.min;
+        let rel = (pointer - grab - origin.min) / z;
         let at = Pos2::new(self.snap(rel.x), self.snap(rel.y));
         let accent = ui.visuals().selection.bg_fill;
-        let ghost = Rect::from_min_size(origin.min + at.to_vec2(), size);
+        let ghost = Rect::from_min_size(origin.min + at.to_vec2() * z, size * z);
         ui.painter().rect(
             ghost,
             2.0,
@@ -2200,7 +2225,12 @@ impl Designer {
                     });
                 }
                 if r.drag_started() {
-                    let start = rect.translate(-parent.min.to_vec2());
+                    // In form units (the canvas may be shrunk to fit).
+                    let z = self.zoom();
+                    let start = Rect::from_min_size(
+                        ((rect.min - parent.min) / z).to_pos2(),
+                        rect.size() / z,
+                    );
                     self.widget_resize = Some((path.clone(), [sx, sy], start));
                 }
                 if r.dragged()
@@ -2210,7 +2240,7 @@ impl Designer {
                         r.interact_pointer_pos(),
                     )
                 {
-                    let d = now - o;
+                    let d = (now - o) / self.zoom();
                     let mut nr = start;
                     if sx < 0 {
                         nr.min.x = self.snap(start.min.x + d.x).min(start.max.x - 8.0);
@@ -2306,7 +2336,7 @@ impl Designer {
                 r.interact_pointer_pos(),
             )
         {
-            let new = (start + (now - origin)).max(vec2(120.0, 80.0));
+            let new = (start + (now - origin) / self.zoom()).max(vec2(120.0, 80.0));
             self.resize = Some(new.round());
         }
         if r.drag_stopped()
