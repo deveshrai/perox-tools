@@ -525,7 +525,18 @@ impl PaneUi<'_> {
                 ));
             }
         }
-        rows.sort_by(|a, b| a.0.cmp(&b.0).then(a.1.cmp(&b.1)).then(a.2.cmp(&b.2)));
+        // Errors first; then notes in the project's own files; notes pointing into Rust's
+        // library or a crate last (the help that says what to change is in the project,
+        // and must not drop below the fold behind them).
+        let outside = |p: &std::path::Path| root.is_some_and(|r| !p.starts_with(r));
+        rows.sort_by(|a, b| {
+            (a.0 != Severity::Error)
+                .cmp(&(b.0 != Severity::Error))
+                .then(outside(&a.6).cmp(&outside(&b.6)))
+                .then(a.0.cmp(&b.0))
+                .then(a.1.cmp(&b.1))
+                .then(a.2.cmp(&b.2))
+        });
         if rows.is_empty() {
             ui.weak("No problems.");
             return;
