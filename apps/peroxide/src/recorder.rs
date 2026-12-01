@@ -15,6 +15,8 @@ use eframe::egui;
 #[derive(Debug, Default)]
 pub struct Recorder {
     active: Option<Active>,
+    /// Keeps macOS from napping the IDE while it records (see `keep_awake`).
+    awake: Option<Awake>,
     /// A shortcut shown in the corner, until then.
     keys: Option<(String, Instant)>,
     /// A caption along the bottom, until then.
@@ -50,7 +52,9 @@ impl Recorder {
         let written = Arc::new(Mutex::new(0u64));
         let (send, recv) = mpsc::channel::<(u64, f64, Arc<egui::ColorImage>)>();
         let recv = Arc::new(Mutex::new(recv));
-        // PNG encoding is the slow part: several threads.
+        // PNG encoding is the slow part: several threads, at low priority, so they
+        // never take time from drawing the IDE (each frame's capture is copied out on
+        // the UI thread, and a starved UI thread draws fewer frames).
         for _ in 0..8 {
             let (recv, index, written, dir) =
                 (recv.clone(), index.clone(), written.clone(), dir.clone());
@@ -90,6 +94,9 @@ impl Recorder {
                     }
                 }
             });
+        }
+        if self.awake.is_none() {
+            self.awake = Some(keep_awake());
         }
         let now = Instant::now();
         self.active = Some(Active {
@@ -213,4 +220,40 @@ impl Recorder {
         }
         ctx.request_repaint_after(a.next.saturating_duration_since(now));
     }
+}
+
+/// macOS naps an app that isn't in front: after half a minute or so its timers slow
+/// and it draws a few frames a second, and a recording made in the background (as the
+/// tutorial videos are) turns choppy. While the IDE records, it tells macOS it's doing
+/// work a person is waiting for. Kept until the IDE quits (ending it early is unsafe
+/// in the bindings, and a recording IDE quits when it's done).
+#[cfg(target_os = "macos")]
+struct Awake(
+    #[allow(dead_code)]
+    objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
+);
+
+#[cfg(not(target_os = "macos"))]
+struct Awake;
+
+impl std::fmt::Debug for Awake {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Awake")
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn keep_awake() -> Awake {
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    Awake(
+        NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiated | NSActivityOptions::LatencyCritical,
+            &NSString::from_str("Recording the IDE"),
+        ),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+fn keep_awake() -> Awake {
+    Awake
 }

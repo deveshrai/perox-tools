@@ -481,12 +481,7 @@ impl PaneUi<'_> {
 
     fn problems(&mut self, ui: &mut egui::Ui) {
         let root = self.project_root;
-        let show = |p: &std::path::Path| {
-            root.and_then(|r| p.strip_prefix(r).ok())
-                .unwrap_or(p)
-                .display()
-                .to_string()
-        };
+        let show = |p: &std::path::Path| crate::shown_path::shown(p, root);
         let mut rows: Vec<(
             Severity,
             String,
@@ -630,11 +625,7 @@ impl PaneUi<'_> {
             .auto_shrink(false)
             .show(ui, |ui| {
                 for (path, line, col, text) in self.references {
-                    let shown = root
-                        .and_then(|r| path.strip_prefix(r).ok())
-                        .unwrap_or(path)
-                        .display()
-                        .to_string();
+                    let shown = crate::shown_path::shown(path, root);
                     let resp = ui
                         .horizontal(|ui| {
                             ui.weak(format!("{shown}:{line}"));

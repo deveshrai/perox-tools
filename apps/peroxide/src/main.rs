@@ -21,6 +21,7 @@ mod perf;
 mod recorder;
 mod settings;
 mod setup_ui;
+mod shown_path;
 mod templates;
 mod testing;
 mod watcher;

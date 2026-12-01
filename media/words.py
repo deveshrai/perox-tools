@@ -6,7 +6,7 @@ the second (into the segment) at which each is said. Run after `record.py --only
 SEGMENTS: segment numbers, comma-separated (all by default). Uses faster-whisper
 (`small.en`, downloaded on first use).
 """
-import glob, importlib.util, sys
+import glob, importlib.util, os, sys
 import numpy as np
 import soundfile as sf
 from scipy.signal import resample_poly
@@ -22,7 +22,8 @@ def main():
     for i, seg in enumerate(ep.SEGMENTS):
         if only is not None and i not in only:
             continue
-        path = sorted(glob.glob(f"{sys.argv[2]}/audio/seg-{i:02d}-*.wav"))[-1]
+        # The newest take (re-spoken text leaves the old one beside it).
+        path = max(glob.glob(f"{sys.argv[2]}/audio/seg-{i:02d}-*.wav"), key=os.path.getmtime)
         y, sr = sf.read(path, dtype="float32")
         if y.ndim > 1:
             y = y.mean(axis=1)

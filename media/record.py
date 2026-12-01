@@ -176,10 +176,13 @@ def run_actions(ide, actions, seg_start, elapsed, work, events):
             ide.x(cmd, args)
         elif kind == "type":
             text, cps = rest[0], (rest[1] if len(rest) > 1 else 13)
+            due = time.monotonic()
             for ch in text:
                 ide.x("editor.type", {"text": ch})
-                # A person pauses a little after a line, and types spaces quickly.
-                time.sleep(0.35 if ch == "\n" else (0.04 if ch == " " else 1 / cps))
+                # A person pauses a little after a line, and types spaces quickly. Paced
+                # by the clock: each call to the IDE takes time of its own.
+                due += 0.35 if ch == "\n" else (0.04 if ch == " " else 1 / cps)
+                time.sleep(max(0.0, due - time.monotonic()))
         elif kind == "keys":
             ide.x("demo.keys", {"keys": rest[0], "seconds": rest[1] if len(rest) > 1 else 1.6})
         elif kind == "caption":

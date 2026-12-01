@@ -895,10 +895,10 @@ pub fn show(ui: &mut egui::Ui, dbg: &mut Debug, root: Option<&Path>) -> Vec<Pane
                             continue;
                         }
                         let f = &ses.frames[i];
-                        let file = f.path.as_deref().map(|p| {
-                            let p = root.and_then(|r| p.strip_prefix(r).ok()).unwrap_or(p);
-                            format!("{}:{}", p.display(), f.line)
-                        });
+                        let file = f
+                            .path
+                            .as_deref()
+                            .map(|p| format!("{}:{}", crate::shown_path::shown(p, root), f.line));
                         let name = if mine(f) {
                             RichText::new(&f.name)
                         } else {
@@ -994,7 +994,7 @@ pub fn show(ui: &mut egui::Ui, dbg: &mut Debug, root: Option<&Path>) -> Vec<Pane
                 let placed = dbg.debugger.as_ref().map(|d| &d.session.breakpoints);
                 for (path, lines) in &dbg.breakpoints {
                     for &l in lines {
-                        let shown = root.and_then(|r| path.strip_prefix(r).ok()).unwrap_or(path);
+                        let shown = crate::shown_path::shown(path, root);
                         let verified = placed
                             .and_then(|p| p.get(path))
                             .and_then(|bs| bs.iter().find(|b| b.line == l))
@@ -1012,7 +1012,7 @@ pub fn show(ui: &mut egui::Ui, dbg: &mut Debug, root: Option<&Path>) -> Vec<Pane
                             } else {
                                 ui.painter().circle_filled(rect.center(), 5.0, red);
                             }
-                            if ui.link(format!("{}:{l}", shown.display())).clicked() {
+                            if ui.link(format!("{shown}:{l}")).clicked() {
                                 out.push(PaneAction::Open(path.clone(), l));
                             }
                             if ui

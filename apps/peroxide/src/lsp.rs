@@ -627,11 +627,19 @@ impl Lsp {
     pub fn already_reports(&self, d: &perox_build::Diagnostic) -> bool {
         let Some(file) = &d.file else { return false };
         let first = |m: &str| m.lines().next().unwrap_or("").trim().to_owned();
+        // The same kind of problem at the same place is the same problem, even worded
+        // a little differently ("doesn't implement `std::fmt::Debug`" from one,
+        // "doesn't implement `Debug`" from the other).
+        let same_kind = |s: Severity| match d.level {
+            perox_build::Level::Error => s == Severity::Error,
+            perox_build::Level::Warning => s == Severity::Warning,
+            perox_build::Level::Note => !matches!(s, Severity::Error | Severity::Warning),
+        };
         self.diagnostics.get(file).is_some_and(|ps| {
             ps.iter().any(|p| {
                 p.line + 1 == d.line
                     && p.col + 1 == d.column
-                    && first(&p.message) == first(&d.message)
+                    && (same_kind(p.severity) || first(&p.message) == first(&d.message))
             })
         })
     }
@@ -1169,6 +1177,53 @@ fn semantic(
 mod tests {
     use super::*;
     use perox_editor::syntax::Lang;
+
+    #[test]
+    fn one_mistake_is_one_problem() {
+        let mut lsp = Lsp::new(egui::Context::default());
+        let file = PathBuf::from("/p/src/main.rs");
+        let problem = |severity, message: &str| Problem {
+            path: file.clone(),
+            line: 8,
+            col: 14,
+            end_line: 8,
+            end_col: 25,
+            severity,
+            message: message.into(),
+            source: "rustc".into(),
+            raw: Value::Null,
+        };
+        lsp.diagnostics.insert(
+            file.clone(),
+            vec![problem(
+                Severity::Error,
+                "`Room` doesn't implement `std::fmt::Debug`",
+            )],
+        );
+        let built = |level, message: &str, column| perox_build::Diagnostic {
+            level,
+            message: message.into(),
+            file: Some(file.clone()),
+            line: 9,
+            column,
+            end_line: 9,
+            end_column: 26,
+            rendered: String::new(),
+        };
+        // cargo's wording differs a little: still the same problem.
+        assert!(lsp.already_reports(&built(
+            perox_build::Level::Error,
+            "`Room` doesn't implement `Debug`",
+            15
+        )));
+        // A warning there, or an error elsewhere, is another.
+        assert!(!lsp.already_reports(&built(perox_build::Level::Warning, "unused", 15)));
+        assert!(!lsp.already_reports(&built(
+            perox_build::Level::Error,
+            "`Room` doesn't implement `Debug`",
+            3
+        )));
+    }
 
     #[test]
     fn converts_a_rust_analyzer_completion_item() {

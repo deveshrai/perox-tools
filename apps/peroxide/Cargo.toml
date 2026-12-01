@@ -56,3 +56,6 @@ workspace = true
 # The same winit eframe uses; only to turn off its default macOS menu (see main.rs).
 [target.'cfg(target_os = "macos")'.dependencies]
 winit = "=0.30.13"
+# Keeping the IDE from App Nap while it records (recorder.rs).
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
