@@ -408,6 +408,7 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             # An element of the running app, found where the designer shows the same
             # form: its place within the form, as fractions (the app is that form).
             el, *more = rest
+            el = element_path(ide, el)
             root = ide.x("view.locate", {"what": "designer.element.#"})
             r = ide.x("view.locate", {"what": f"designer.element.{el}"})
             frac = [(r["x"] - root["x"]) / root["w"], (r["y"] - root["y"]) / root["h"], r["w"] / root["w"], r["h"] / root["h"]]
@@ -490,6 +491,42 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
                 new = element_path(ide, opts["id"]) if "id" in opts else None
                 if new:
                     ide.x("designer.select", {"path": FORM["path"], "widget": new})
+        elif kind == "out":
+            # Past the closing brace the editor added (as a person presses ↓ then End).
+            c = ide.x("editor.cursor")
+            ide.x("editor.goto_line", {"line": c["line"] + 1, "column": 999})
+            time.sleep(0.15)
+        elif kind == "handler":
+            # Double-click an element in the designer: its event wired to a Rust method,
+            # shown in the code, the cursor in it.
+            widget, event = rest[0], (rest[1] if len(rest) > 1 else None)
+            path = element_path(ide, widget)
+            pos, _ = locate_center(ide, f"designer.element.{path}")
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            time.sleep(0.12)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            args = {"path": FORM["path"], "widget": path}
+            if event:
+                args["event"] = event
+            ide.x("designer.go_to_handler", args)
+            time.sleep(0.5)
+        elif kind == "expose":
+            # The <> beside a property: Rust can read and write it.
+            widget, name = rest[0], rest[1]
+            path = element_path(ide, widget)
+            ide.x("designer.select", {"path": FORM["path"], "widget": path})
+            time.sleep(0.15)
+            ide.x("designer.reveal_property", {"path": FORM["path"], "name": name})
+            time.sleep(0.35)
+            _, r = locate_center(ide, f"designer.prop.{name}")
+            pos = [r["x"] + r["w"] * 0.46, r["y"] + r["h"] / 2]
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            ide.x("designer.expose", {"path": FORM["path"], "widget": path, "name": name})
+            time.sleep(0.3)
         elif kind == "delete":
             # Select it on the canvas, press Delete: gone, children and all.
             run_actions(ide, [("select", rest[0])], seg_start, elapsed, work, events, out)

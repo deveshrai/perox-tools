@@ -1,0 +1,26 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox, TextEdit, CheckBox } from "std-widgets.slint";
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    title: "Word Counter";
+    preferred-width: 480px;
+    preferred-height: 320px;
+    // Typing goes to the name field as the window opens.
+
+    // What the Rust code reads and writes.
+
+    callback about_clicked();
+
+    VerticalBox {
+        Text { text: "Paste or type some text:"; }
+        input := TextEdit { placeholder-text: "Text to count"; }
+        HorizontalBox {
+            padding: 0px;
+            ignore_numbers := CheckBox { text: "Ignore numbers"; }
+            Rectangle { }
+            about := Button { text: "About"; clicked => { root.about_clicked(); } }
+            clear := Button { text: "Clear"; }
+        }
+        result := Text { text: "0 words"; font-weight: 700; }
+    }
+}
