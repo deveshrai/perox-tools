@@ -6,7 +6,7 @@ pub mod apksig;
 pub mod axml;
 
 use std::io::Write;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use axml::{El, Val};
 
@@ -26,6 +26,8 @@ pub struct ApkSpec {
     pub libs: Vec<(String, PathBuf)>,
     /// `(path in the apk, file)`: assets and anything else.
     pub files: Vec<(String, PathBuf)>,
+    /// `(path in the apk, folder)`: whole trees (PeroxIDE's bundle under `assets/bundle/`).
+    pub trees: Vec<(String, PathBuf)>,
     pub debuggable: bool,
     /// `android.permission.*` names (`INTERNET`, ...).
     pub permissions: Vec<String>,
@@ -104,16 +106,72 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
         })
         .collect();
     entries.extend(s.files.iter().map(|(n, p)| (n.clone(), p)));
+    let mut tree_files: Vec<(String, PathBuf)> = Vec::new();
+    for (prefix, dir) in &s.trees {
+        walk(dir, dir, prefix, &mut tree_files)?;
+    }
+    tree_files.sort();
+    entries.extend(tree_files.iter().map(|(n, p)| (n.clone(), p)));
     for (name, path) in entries {
         let bytes =
             std::fs::read(path).map_err(|e| format!("couldn't read {}: {e}", path.display()))?;
-        zip.start_file(name, deflate.large_file(bytes.len() > u32::MAX as usize))
-            .map_err(err)?;
+        // Executables stay executable once unpacked on the device.
+        let mode = file_mode(path);
+        zip.start_file(
+            name,
+            deflate
+                .large_file(bytes.len() > u32::MAX as usize)
+                .unix_permissions(mode),
+        )
+        .map_err(err)?;
         zip.write_all(&bytes).map_err(|e| e.to_string())?;
     }
     let zip = zip.finish().map_err(err)?.into_inner();
     let apk = apksig::sign(&zip, id)?;
     std::fs::write(out, apk).map_err(|e| format!("couldn't write {}: {e}", out.display()))
+}
+
+/// Files under `dir`, as `prefix` + their path relative to `base` (`/` separators).
+/// Symbolic links are followed; folders that can't be read are an error.
+fn walk(
+    base: &Path,
+    dir: &Path,
+    prefix: &str,
+    out: &mut Vec<(String, PathBuf)>,
+) -> Result<(), String> {
+    let entries =
+        std::fs::read_dir(dir).map_err(|e| format!("couldn't read {}: {e}", dir.display()))?;
+    for e in entries.flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            walk(base, &p, prefix, out)?;
+        } else if p.is_file() {
+            let rel = p.strip_prefix(base).unwrap_or(&p);
+            let rel: Vec<String> = rel
+                .components()
+                .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                .collect();
+            out.push((format!("{}{}", prefix, rel.join("/")), p));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(unix)]
+fn file_mode(p: &Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(p).map_or(0o644, |m| {
+        if m.permissions().mode() & 0o111 != 0 {
+            0o755
+        } else {
+            0o644
+        }
+    })
+}
+
+#[cfg(not(unix))]
+fn file_mode(_: &Path) -> u32 {
+    0o644
 }
 
 #[cfg(test)]
@@ -132,6 +190,7 @@ mod tests {
             lib_name: "test".into(),
             libs: vec![],
             files: vec![],
+            trees: vec![],
             debuggable: false,
             permissions: vec!["INTERNET".into()],
         };

@@ -213,7 +213,8 @@ pub fn checks() -> Vec<Check> {
             Some(v) => format!("{v}, {source}"),
             None => format!("Rust {} isn't installed", tools::RUST_VERSION),
         },
-        fix: version.is_none().then(|| {
+        // On Android the toolchain comes inside the app: nothing to install by hand.
+        fix: (version.is_none() && !cfg!(target_os = "android")).then(|| {
             Fix::Terminal(if cfg!(windows) {
                 format!(
                     "winget install --id Rustlang.Rustup -e; rustup toolchain install {v} --component rust-src rust-analyzer clippy rustfmt",
@@ -238,7 +239,21 @@ pub fn checks() -> Vec<Check> {
     });
 
     // The C compiler and linker.
-    let (ok, detail, fix) = if cfg!(target_os = "macos") {
+    let (ok, detail, fix) = if cfg!(target_os = "android") {
+        // No C compiler on Android: perox-ld links with rust-lld (tools/perox-ld).
+        match tools::toolchain_dir().map(|d| d.join("bin/perox-ld")) {
+            Some(p) if p.is_file() => (
+                true,
+                "perox-ld with rust-lld, installed with PeroxIDE".into(),
+                None,
+            ),
+            _ => (
+                false,
+                "the linker (perox-ld) isn't installed: PeroxIDE's toolchain is incomplete".into(),
+                None,
+            ),
+        }
+    } else if cfg!(target_os = "macos") {
         match runs("xcode-select", &["-p"]) {
             Some(p) => (true, format!("Xcode command line tools in {p}"), None),
             None => (
@@ -273,7 +288,11 @@ pub fn checks() -> Vec<Check> {
     };
     out.push(Check {
         id: "c-toolchain",
-        title: "C compiler and linker",
+        title: if cfg!(target_os = "android") {
+            "Linker"
+        } else {
+            "C compiler and linker"
+        },
         required: true,
         ok,
         detail,

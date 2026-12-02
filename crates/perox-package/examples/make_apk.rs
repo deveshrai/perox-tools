@@ -26,6 +26,10 @@ fn main() {
         lib_name: "peroxide".into(),
         libs,
         files: vec![],
+        // `BUNDLE=<folder>`: its toolchain/, sdk/, crates/ go in as assets/bundle/.
+        trees: std::env::var_os("BUNDLE")
+            .map(|b| vec![("assets/bundle/".to_string(), b.into())])
+            .unwrap_or_default(),
         debuggable: true,
         permissions: vec!["INTERNET".into()],
     };

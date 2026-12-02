@@ -5940,6 +5940,7 @@ dependencies = [
  "signal-hook",
  "similar",
  "winit",
+ "zip",
 ]
 
 [[package]]

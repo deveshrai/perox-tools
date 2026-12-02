@@ -79,6 +79,8 @@ impl PeroxApp {
         };
         // What building needs: checked in the background; Set Up opens if something
         // required is missing.
+        // On Android the checks wait for the toolchain to be unpacked (android.rs).
+        #[cfg(not(target_os = "android"))]
         app.state.setup.start(ctx);
         if !app.state.settings.skip_intro && std::env::var_os("PEROXIDE_NO_INTRO").is_none() {
             app.intro = Some(crate::intro::Intro::new(ctx, 560.0));
@@ -712,7 +714,13 @@ impl PeroxApp {
 
         let bars = perox_designer::prof::scope("ide: menu, toolbar, status");
         #[cfg(target_os = "android")]
-        crate::android::reserve_system_bars(ui);
+        {
+            crate::android::reserve_system_bars(ui);
+            crate::android::bundle_progress(&ctx);
+            if crate::android::bundle_became_ready() {
+                self.state.setup.start(&ctx);
+            }
+        }
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
 

@@ -97,6 +97,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
             .with_tag("PeroxIDE"),
     );
     std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
+    android::set_app(&app);
     if let Some(home) = app.internal_data_path() {
         let tmp = home.join("tmp");
         let _ = std::fs::create_dir_all(&tmp);
@@ -119,15 +120,22 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
             );
             std::env::set_var("CARGO_HOME", home.join(".cargo"));
             std::env::set_var("ENV", home.join(".shrc"));
+            // What the APK carries, unpacked here: toolchain/, sdk/, crates/.
+            std::env::set_var("PEROXIDE_BUNDLE", &home);
+            // rustc links through perox-ld (no C compiler on Android).
+            std::env::set_var(
+                "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
+                home.join("toolchain/bin/perox-ld"),
+            );
             if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
                 std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
             }
         }
         android::write_shell_startup(&home);
+        android::unpack_bundle(&home);
         log::info!("home {}", home.display());
     }
     perf::started();
-    android::set_app(&app);
     let options = eframe::NativeOptions {
         android_app: Some(app),
         ..Default::default()

@@ -87,7 +87,6 @@ fn system_insets() -> Option<(i32, i32)> {
                 &[],
             )?
             .i()?;
-        std::mem::forget(activity);
         Ok(Some((top, bottom)))
     })
     .ok()
@@ -132,4 +131,171 @@ if [ -z "$PEROX_GREETED" ]; then
 fi
 "#;
     let _ = crate::atomic::write(&home.join(".shrc"), rc.as_bytes());
+}
+
+// --- The bundle: the toolchain, SDK and crates the APK carries ---
+
+use std::sync::atomic::{AtomicU8, AtomicU64, Ordering};
+
+/// Where unpacking is: 0 not started, 1 unpacking, 2 ready, 3 failed.
+static STATE: AtomicU8 = AtomicU8::new(0);
+static DONE: AtomicU64 = AtomicU64::new(0);
+static TOTAL: AtomicU64 = AtomicU64::new(0);
+static FAILURE: std::sync::Mutex<String> = std::sync::Mutex::new(String::new());
+
+const PREFIX: &str = "assets/bundle/";
+
+/// The APK's path (`Context.getPackageCodePath()`).
+#[allow(unsafe_code)]
+fn apk_path() -> Option<std::path::PathBuf> {
+    use jni::objects::{JObject, JString};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get()?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<Option<std::path::PathBuf>> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let path = env
+            .call_method(
+                &activity,
+                jni_str!("getPackageCodePath"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let path = JString::cast_local(env, path)?;
+        let s = path.try_to_string(env)?;
+        Ok(Some(s.into()))
+    })
+    .ok()
+    .flatten()
+}
+
+/// Unpacks the bundle into `home` in the background when the APK is new or updated
+/// (a stamp records which APK it came from). Ready at once when it's current.
+pub fn unpack_bundle(home: &std::path::Path) {
+    let home = home.to_owned();
+    std::thread::Builder::new()
+        .name("unpack bundle".into())
+        .spawn(move || {
+            let r = unpack(&home);
+            match r {
+                Ok(()) => STATE.store(2, Ordering::Relaxed),
+                Err(e) => {
+                    log::error!("unpacking the bundle: {e}");
+                    *FAILURE.lock().unwrap_or_else(|e| e.into_inner()) = e;
+                    STATE.store(3, Ordering::Relaxed);
+                }
+            }
+        })
+        .ok();
+}
+
+fn unpack(home: &std::path::Path) -> Result<(), String> {
+    let apk = apk_path().ok_or("couldn't find the APK")?;
+    let meta = std::fs::metadata(&apk).map_err(|e| e.to_string())?;
+    let stamp_text = format!(
+        "{} {}",
+        meta.len(),
+        meta.modified()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+            .map_or(0, |d| d.as_secs())
+    );
+    let stamp = home.join(".bundle-stamp");
+    if std::fs::read_to_string(&stamp).is_ok_and(|s| s == stamp_text) {
+        log::info!("bundle current");
+        return Ok(());
+    }
+    let file = std::fs::File::open(&apk).map_err(|e| e.to_string())?;
+    let mut zip = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut tops = std::collections::BTreeSet::new();
+    let mut total = 0;
+    for i in 0..zip.len() {
+        let e = zip.by_index_raw(i).map_err(|e| e.to_string())?;
+        let name = e.name().map_err(|e| e.to_string())?.into_owned();
+        if let Some(rest) = name.strip_prefix(PREFIX) {
+            total += e.size();
+            if let Some(top) = rest.split('/').next().filter(|t| !t.is_empty()) {
+                tops.insert(top.to_owned());
+            }
+        }
+    }
+    if tops.is_empty() {
+        return Err("this APK carries no toolchain".into());
+    }
+    TOTAL.store(total, Ordering::Relaxed);
+    STATE.store(1, Ordering::Relaxed);
+    log::info!("unpacking {} MB: {tops:?}", total >> 20);
+    let _ = std::fs::remove_file(&stamp);
+    for t in &tops {
+        let _ = std::fs::remove_dir_all(home.join(t));
+    }
+    let started = std::time::Instant::now();
+    for i in 0..zip.len() {
+        let mut e = zip.by_index(i).map_err(|e| e.to_string())?;
+        let name = e.name().map_err(|e| e.to_string())?.into_owned();
+        let Some(rest) = name.strip_prefix(PREFIX).map(str::to_owned) else {
+            continue;
+        };
+        // Only plain relative paths.
+        if rest
+            .split('/')
+            .any(|c| c == ".." || c.is_empty() && !rest.ends_with('/'))
+        {
+            continue;
+        }
+        let out = home.join(&rest);
+        if e.is_dir() {
+            std::fs::create_dir_all(&out).map_err(|e| e.to_string())?;
+            continue;
+        }
+        if let Some(p) = out.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        let mut f = std::fs::File::create(&out).map_err(|e| format!("{rest}: {e}"))?;
+        std::io::copy(&mut e, &mut f).map_err(|e| format!("{rest}: {e}"))?;
+        if let Some(mode) = e.unix_mode() {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&out, std::fs::Permissions::from_mode(mode & 0o777));
+        }
+        DONE.fetch_add(e.size(), Ordering::Relaxed);
+    }
+    std::fs::write(&stamp, stamp_text).map_err(|e| e.to_string())?;
+    log::info!("unpacked in {:.1} s", started.elapsed().as_secs_f32());
+    Ok(())
+}
+
+/// While the bundle unpacks (or if it failed): a window saying so, over the IDE.
+pub fn bundle_progress(ctx: &egui::Context) {
+    let state = STATE.load(Ordering::Relaxed);
+    if state != 1 && state != 3 {
+        return;
+    }
+    egui::Window::new("Setting up PeroxIDE")
+        .collapsible(false)
+        .resizable(false)
+        .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+        .show(ctx, |ui| {
+            if state == 3 {
+                ui.label("The Rust toolchain couldn't be unpacked:");
+                ui.label(FAILURE.lock().map(|f| f.clone()).unwrap_or_default());
+                return;
+            }
+            let (done, total) = (DONE.load(Ordering::Relaxed), TOTAL.load(Ordering::Relaxed));
+            ui.label("Unpacking the Rust toolchain and the crates new apps use. This happens once, after installing or updating PeroxIDE.");
+            ui.add(
+                egui::ProgressBar::new(done as f32 / total.max(1) as f32)
+                    .text(format!("{} of {} MB", done >> 20, total >> 20)),
+            );
+        });
+    ctx.request_repaint_after(std::time::Duration::from_millis(200));
+}
+
+/// `true` once, on the first call after the bundle is unpacked and current: the IDE
+/// then runs its Set Up checks (before that, the toolchain isn't there to find).
+pub fn bundle_became_ready() -> bool {
+    static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    STATE.load(Ordering::Relaxed) == 2 && !SEEN.swap(true, Ordering::Relaxed)
 }

@@ -16,9 +16,15 @@ fn exe(name: &str) -> String {
     }
 }
 
-/// A folder installed with the IDE: beside its executable, in a macOS bundle's
+/// A folder installed with the IDE: in `PEROXIDE_BUNDLE` (Android), beside its executable, in a macOS bundle's
 /// `Contents/Resources`, or in `/usr/lib/peroxide` (Linux packages, the AppImage).
 pub fn bundled(name: &str) -> Option<PathBuf> {
+    // Android: the bundle is unpacked into the app's storage (PEROXIDE_BUNDLE).
+    if let Some(b) = std::env::var_os("PEROXIDE_BUNDLE").map(PathBuf::from)
+        && b.join(name).is_dir()
+    {
+        return Some(b.join(name));
+    }
     let exe_dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
     [
         exe_dir.join(name),
@@ -33,27 +39,37 @@ pub fn bundled(name: &str) -> Option<PathBuf> {
 /// The toolchain's folder (with `bin/cargo` in it), if one was set or installed with
 /// the IDE.
 pub fn toolchain_dir() -> Option<PathBuf> {
-    static P: OnceLock<Option<PathBuf>> = OnceLock::new();
-    P.get_or_init(|| {
-        let has_cargo = |d: &std::path::Path| d.join("bin").join(exe("cargo")).is_file();
-        std::env::var_os("PEROXIDE_TOOLCHAIN")
-            .map(PathBuf::from)
-            .filter(|d| has_cargo(d))
-            .or_else(|| {
-                let d = bundled("toolchain").filter(|d| has_cargo(d))?;
-                // Downloaded apps carry the quarantine flag onto every file in them, and
-                // macOS may refuse to run a flagged program the IDE starts (cargo, rustc).
-                // The person has already chosen to open the app; its own tools follow.
-                if cfg!(target_os = "macos") {
-                    let _ = Command::new("xattr")
-                        .args(["-dr", "com.apple.quarantine"])
-                        .arg(&d)
-                        .output();
-                }
-                Some(d)
-            })
-    })
-    .clone()
+    // Found once and kept; not found is looked for again (on Android the toolchain is
+    // unpacked while the IDE is already running).
+    static P: OnceLock<PathBuf> = OnceLock::new();
+    if let Some(p) = P.get() {
+        return Some(p.clone());
+    }
+    let found = find_toolchain();
+    if let Some(p) = &found {
+        let _ = P.set(p.clone());
+    }
+    found
+}
+
+fn find_toolchain() -> Option<PathBuf> {
+    let has_cargo = |d: &std::path::Path| d.join("bin").join(exe("cargo")).is_file();
+    std::env::var_os("PEROXIDE_TOOLCHAIN")
+        .map(PathBuf::from)
+        .filter(|d| has_cargo(d))
+        .or_else(|| {
+            let d = bundled("toolchain").filter(|d| has_cargo(d))?;
+            // Downloaded apps carry the quarantine flag onto every file in them, and
+            // macOS may refuse to run a flagged program the IDE starts (cargo, rustc).
+            // The person has already chosen to open the app; its own tools follow.
+            if cfg!(target_os = "macos") {
+                let _ = Command::new("xattr")
+                    .args(["-dr", "com.apple.quarantine"])
+                    .arg(&d)
+                    .output();
+            }
+            Some(d)
+        })
 }
 
 fn locate(name: &str) -> Option<PathBuf> {
@@ -81,14 +97,24 @@ fn locate(name: &str) -> Option<PathBuf> {
 
 /// `cargo`, cached.
 pub fn cargo() -> Option<PathBuf> {
-    static P: OnceLock<Option<PathBuf>> = OnceLock::new();
-    P.get_or_init(|| locate("cargo")).clone()
+    static P: OnceLock<PathBuf> = OnceLock::new();
+    found_once(&P, "cargo")
 }
 
 /// `rust-analyzer`, cached.
 pub fn rust_analyzer() -> Option<PathBuf> {
-    static P: OnceLock<Option<PathBuf>> = OnceLock::new();
-    P.get_or_init(|| locate("rust-analyzer")).clone()
+    static P: OnceLock<PathBuf> = OnceLock::new();
+    found_once(&P, "rust-analyzer")
+}
+
+/// Kept once found; looked for again while it isn't.
+fn found_once(cell: &OnceLock<PathBuf>, name: &str) -> Option<PathBuf> {
+    if let Some(p) = cell.get() {
+        return Some(p.clone());
+    }
+    let p = locate(name)?;
+    let _ = cell.set(p.clone());
+    Some(p)
 }
 
 /// Environment for every tool the IDE starts (cargo, rust-analyzer, and through them

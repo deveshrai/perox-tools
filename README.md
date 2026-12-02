@@ -31,6 +31,7 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | Rust 1.100.0 that runs on Android (`aarch64-linux-android` host) | Building from source |
 | cargo for Android | Built from the 1.100.0 source with OpenSSL, curl, libgit2 and libssh2 compiled in (44 MB, no other libraries); runs from the app's storage |
 | Running the toolchain from inside the app | Working for cargo (targetSdk 28); rustc next |
+| The bundle inside the APK | Working: `assets/bundle/{toolchain,sdk,crates}` unpacked into the app's storage on first start and after updates, with progress; Set Up waits for it |
 | Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
 | File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
 | Building and installing an app's APK on the device | Next |
