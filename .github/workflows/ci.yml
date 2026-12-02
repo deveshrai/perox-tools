@@ -3,7 +3,16 @@ name: CI
 on:
   push:
     branches: [main]
+    # The tutorial videos' scripts and tools: nothing CI builds or tests.
+    paths-ignore: ["media/**"]
   pull_request:
+    paths-ignore: ["media/**"]
+
+# A newer push to the same branch replaces a run still going (each run builds on three
+# OSes; under a macOS runner shortage, queued jobs are cancelled and the run fails).
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
