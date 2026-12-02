@@ -40,6 +40,8 @@ pub struct AppState {
     pub code_actions: Option<(DocId, Vec<(String, Value)>)>,
     /// The rename prompt's text while it's open.
     pub rename: Option<String>,
+    /// Keeps macOS from napping the IDE once an agent has called it (recorder.rs).
+    pub agent_awake: Option<crate::recorder::Awake>,
     /// A save that didn't happen because the file changed on disk: the window asks
     /// whether to overwrite that change or reload.
     pub save_conflict: Option<DocId>,
@@ -124,6 +126,7 @@ impl AppState {
             code_actions: None,
             rename: None,
             save_conflict: None,
+            agent_awake: None,
             watcher: None,
             terminal: None,
             git: Default::default(),

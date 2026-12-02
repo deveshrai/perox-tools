@@ -221,13 +221,13 @@ impl Recorder {
 /// work a person is waiting for. Kept until the IDE quits (ending it early is unsafe
 /// in the bindings, and a recording IDE quits when it's done).
 #[cfg(target_os = "macos")]
-struct Awake(
+pub(crate) struct Awake(
     #[allow(dead_code)]
     objc2::rc::Retained<objc2::runtime::ProtocolObject<dyn objc2::runtime::NSObjectProtocol>>,
 );
 
 #[cfg(not(target_os = "macos"))]
-struct Awake;
+pub(crate) struct Awake;
 
 impl std::fmt::Debug for Awake {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -248,6 +248,28 @@ fn keep_awake() -> Awake {
 
 #[cfg(not(target_os = "macos"))]
 fn keep_awake() -> Awake {
+    Awake
+}
+
+/// While agents work through the IDE: no napping, so their commands run at full speed
+/// with the window in the background (napped, each designer edit took seven times as
+/// long, measured: 8-10 s for twenty edits, 1.1-1.5 s held awake). The Mac may still
+/// sleep. Held until the IDE quits; an idle IDE draws
+/// nothing, so it costs next to nothing.
+#[cfg(target_os = "macos")]
+pub(crate) fn keep_awake_for_agents() -> Awake {
+    use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSString};
+    Awake(
+        NSProcessInfo::processInfo().beginActivityWithOptions_reason(
+            NSActivityOptions::UserInitiatedAllowingIdleSystemSleep
+                | NSActivityOptions::LatencyCritical,
+            &NSString::from_str("An agent is using PeroxIDE"),
+        ),
+    )
+}
+
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn keep_awake_for_agents() -> Awake {
     Awake
 }
 

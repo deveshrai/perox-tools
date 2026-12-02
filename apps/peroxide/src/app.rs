@@ -103,6 +103,9 @@ impl PeroxApp {
             (Err(e), _) => format!("{id} failed: {e}"),
         };
         self.state.activity.push(agent, entry);
+        if agent && self.state.agent_awake.is_none() {
+            self.state.agent_awake = Some(crate::recorder::keep_awake_for_agents());
+        }
         if let (Err(e), false) = (&result, agent) {
             self.state.status = e.to_string();
         }
