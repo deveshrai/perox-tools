@@ -165,7 +165,7 @@
       "params": {
         "properties": {
           "formats": {
-            "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`); default: every one this system can make",
+            "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`, `apk`); default: every one this system can make",
             "items": {
               "enum": [
                 "app",
@@ -173,7 +173,8 @@
                 "deb",
                 "appimage",
                 "msi",
-                "zip"
+                "zip",
+                "apk"
               ],
               "type": "string"
             },

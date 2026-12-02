@@ -2,6 +2,7 @@
 //! menus, toolbar, panes and shortcuts collect commands; everything runs through
 //! `PeroxApp::run`, which logs it to Activity.
 
+use crate::file_browser::{Kind, Request};
 use std::sync::mpsc::Receiver;
 use std::time::Duration;
 
@@ -25,6 +26,8 @@ use crate::settings::Settings;
 use perox_icons::Icon;
 
 pub struct PeroxApp {
+    /// PeroxIDE's own Open/Save window (Android), and what to do with its answer.
+    browser: Option<(crate::file_browser::Browser, Picked)>,
     /// Showing "save before quitting?"; set when quitting with unsaved changes.
     quit_prompt: bool,
     /// The user chose to quit; don't ask again.
@@ -76,6 +79,7 @@ impl PeroxApp {
             intro: None,
             about_icon: None,
             new_app: None,
+            browser: None,
         };
         // What building needs: checked in the background; Set Up opens if something
         // required is missing.
@@ -962,15 +966,16 @@ impl PeroxApp {
             if let Some((base, file)) = picked {
                 self.state.inherit_picker = None;
                 let suggested = format!("custom_{}.slint", perox_designer::catalog::snake(&base));
-                if let Some(path) = rfd::FileDialog::new()
-                    .set_title("New inherited form: its file name becomes the type name")
-                    .set_file_name(suggested)
-                    .add_filter("Slint", &["slint"])
-                    .set_directory(file.parent().unwrap_or(std::path::Path::new(".")))
-                    .save_file()
-                {
-                    self.run_user("form.new", json!({ "path": path, "inherits": base }));
-                }
+                self.pick(
+                    Request::new(
+                        Kind::Save,
+                        "New inherited form: its file name becomes the type name",
+                    )
+                    .file_name(suggested)
+                    .filter("Slint", &["slint"])
+                    .dir(file.parent().unwrap_or(std::path::Path::new("."))),
+                    Picked::FormInheriting(base),
+                );
             }
         }
         if let Some(kind) = self.state.new_form_requested.take() {
@@ -988,28 +993,32 @@ impl PeroxApp {
                     "info_card.slint",
                 ),
             };
-            let mut dialog = rfd::FileDialog::new()
-                .set_title(title)
-                .set_file_name(file)
-                .add_filter("Slint", &["slint"]);
+            let mut req = Request::new(Kind::Save, title)
+                .file_name(file)
+                .filter("Slint", &["slint"]);
             if let Some(p) = &self.state.project {
-                dialog = dialog.set_directory(p.root.join("ui"));
+                req = req.dir(p.root.join("ui"));
             }
-            if let Some(path) = dialog.save_file() {
-                let kind = match kind {
-                    crate::templates::FormKind::Window => "window",
-                    crate::templates::FormKind::Dialog => "dialog",
-                    crate::templates::FormKind::Component => "component",
-                };
-                self.run_user("form.new", json!({ "path": path, "kind": kind }));
-            }
+            let kind = match kind {
+                crate::templates::FormKind::Window => "window",
+                crate::templates::FormKind::Dialog => "dialog",
+                crate::templates::FormKind::Component => "component",
+            };
+            self.pick(req, Picked::Form(kind));
         }
-        if std::mem::take(&mut self.state.open_dialog_requested)
-            && let Some(dir) = rfd::FileDialog::new()
-                .set_title("Open a Cargo project")
-                .pick_folder()
+        if std::mem::take(&mut self.state.open_dialog_requested) {
+            self.pick(
+                Request::new(Kind::OpenFolder, "Open a Cargo project"),
+                Picked::Project,
+            );
+        }
+        // PeroxIDE's own Open/Save window, where it stands in for the system's.
+        if let Some((b, _)) = &mut self.browser
+            && let Some(answer) = b.show(&ctx)
+            && let Some((_, then)) = self.browser.take()
+            && let Some(path) = answer
         {
-            self.run_user("project.open", json!({ "path": dir }));
+            self.picked(then, path);
         }
         for req in std::mem::take(&mut self.state.layout_requests) {
             match req {
@@ -1093,12 +1102,54 @@ impl PeroxApp {
         if create {
             self.new_app = None;
             let t = &templates[picked];
-            if let Some(dir) = rfd::FileDialog::new()
-                .set_title(format!("New {} app: its folder name and location", t.title))
-                .set_file_name("my_app")
-                .save_file()
-            {
-                self.run_user("project.new", json!({ "path": dir, "template": t.id }));
+            let id = t.id;
+            self.pick(
+                Request::new(
+                    Kind::Save,
+                    format!("New {} app: its folder name and location", t.title),
+                )
+                .file_name("my_app"),
+                Picked::NewApp(id),
+            );
+        }
+    }
+}
+
+/// What a chosen path is for.
+#[derive(Debug, Clone)]
+enum Picked {
+    FormInheriting(String),
+    Form(&'static str),
+    Project,
+    NewApp(&'static str),
+}
+
+impl PeroxApp {
+    /// Asks for a path: the system's dialog where there is one (it answers now), else
+    /// PeroxIDE's own window (it answers in a later frame). Either way `then` follows.
+    fn pick(&mut self, req: Request, then: Picked) {
+        if crate::file_browser::native() {
+            if let Some(path) = req.ask_native() {
+                self.picked(then, path);
+            }
+        } else {
+            self.browser = Some((crate::file_browser::Browser::new(req), then));
+        }
+    }
+
+    fn picked(&mut self, then: Picked, path: std::path::PathBuf) {
+        match then {
+            Picked::FormInheriting(base) => {
+                self.run_user("form.new", json!({ "path": path, "inherits": base }));
+            }
+            Picked::Form(kind) => {
+                self.run_user("form.new", json!({ "path": path, "kind": kind }));
+            }
+            Picked::Project => {
+                self.run_user("project.open", json!({ "path": path }));
+            }
+            Picked::NewApp(template) => {
+                self.run_user("project.new", json!({ "path": path, "template": template }));
             }
         }
     }

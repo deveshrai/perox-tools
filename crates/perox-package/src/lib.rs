@@ -41,6 +41,8 @@ pub enum Format {
     AppImage,
     Msi,
     Zip,
+    /// Android: an APK, signed with this computer's key for apps.
+    Apk,
 }
 
 impl Format {
@@ -52,6 +54,7 @@ impl Format {
             Format::AppImage => "appimage",
             Format::Msi => "msi",
             Format::Zip => "zip",
+            Format::Apk => "apk",
         }
     }
 
@@ -63,6 +66,7 @@ impl Format {
             "appimage" => Format::AppImage,
             "msi" => Format::Msi,
             "zip" => Format::Zip,
+            "apk" => Format::Apk,
             _ => return None,
         })
     }
@@ -162,6 +166,9 @@ pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), S
 /// What can be made on this computer, by default: each OS packages for itself. A
 /// console program gets a zip of the program (a .deb on Linux), not an app bundle.
 pub fn host_formats_for(info: &AppInfo) -> Vec<Format> {
+    if cfg!(target_os = "android") && !info.console {
+        return vec![Format::Apk];
+    }
     if !info.console {
         return host_formats();
     }
@@ -176,7 +183,9 @@ pub fn host_formats_for(info: &AppInfo) -> Vec<Format> {
 
 /// What a windowed app is packaged as on this computer, by default.
 pub fn host_formats() -> Vec<Format> {
-    if cfg!(target_os = "macos") {
+    if cfg!(target_os = "android") {
+        vec![Format::Apk]
+    } else if cfg!(target_os = "macos") {
         vec![Format::MacApp, Format::Dmg]
     } else if cfg!(target_os = "windows") {
         let mut f = vec![Format::Zip];
@@ -250,6 +259,17 @@ pub fn package(
             Format::AppImage => made.push(deb::appimage(info, out, log)?),
             Format::Msi => made.push(windows::msi(info, out, log)?),
             Format::Zip => made.push(windows::zip(info, out, log)?),
+            Format::Apk if info.console => {
+                return Err(format!(
+                    "{} is a console program: an APK is for windowed apps.",
+                    info.display_name
+                ));
+            }
+            Format::Apk => {
+                let dir = info.binary.parent().unwrap_or(out);
+                let lib = format!("lib{}.so", info.name.replace('-', "_"));
+                made.push(apk::package_app(info, &dir.join(lib), out, false, log)?);
+            }
         }
     }
     Ok(made)

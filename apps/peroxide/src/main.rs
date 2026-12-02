@@ -8,6 +8,7 @@ mod code_behind;
 mod commands;
 mod debug;
 mod docs;
+mod file_browser;
 mod git;
 mod icons;
 mod ide;

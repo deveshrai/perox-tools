@@ -98,6 +98,93 @@ pub fn manifest(s: &ApkSpec) -> El {
         )
 }
 
+/// The key apps are signed with on this computer: `PEROX_ANDROID_KEY`, else
+/// `~/.config/peroxide/android-apps.key`, made on first use. One key for every app: an
+/// update installs over the last version only when both were signed with the same key.
+pub fn app_key(log: &mut dyn FnMut(&str)) -> Result<apksig::Identity, String> {
+    let path = match std::env::var_os("PEROX_ANDROID_KEY") {
+        Some(p) => PathBuf::from(p),
+        None => {
+            let home = std::env::var_os("HOME").ok_or("no HOME")?;
+            PathBuf::from(home).join(".config/peroxide/android-apps.key")
+        }
+    };
+    if !path.is_file() {
+        if let Some(d) = path.parent() {
+            std::fs::create_dir_all(d).map_err(|e| e.to_string())?;
+        }
+        let mut f = {
+            let mut o = std::fs::OpenOptions::new();
+            o.write(true).create_new(true);
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::OpenOptionsExt;
+                o.mode(0o600);
+            }
+            o.open(&path)
+                .map_err(|e| format!("couldn't make {}: {e}", path.display()))?
+        };
+        f.write_all(&apksig::Identity::new_secret())
+            .map_err(|e| e.to_string())?;
+        log(&format!(
+            "Made the signing key for apps: {} (keep it).",
+            path.display()
+        ));
+    }
+    let secret = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    apksig::Identity::from_secret(&secret, "PeroxIDE apps")
+}
+
+/// Packages an app's Android library (`lib<name>.so`, built for aarch64-linux-android)
+/// as `<out>/<name>.apk`. The package id is `dev.perox.app.<name>`.
+pub fn package_app(
+    info: &crate::AppInfo,
+    so: &Path,
+    out: &Path,
+    debuggable: bool,
+    log: &mut dyn FnMut(&str),
+) -> Result<PathBuf, String> {
+    if !so.is_file() {
+        return Err(format!(
+            "{} wasn't built: does Cargo.toml have Android's [lib] section (apps made on Android do)?",
+            so.display()
+        ));
+    }
+    let lib = info.name.replace('-', "_");
+    let id = app_key(log)?;
+    let spec = ApkSpec {
+        package: format!("dev.perox.app.{lib}"),
+        label: info.display_name.clone(),
+        version_code: 1,
+        version_name: info.version.clone(),
+        min_sdk: 30,
+        target_sdk: 35,
+        lib_name: lib.clone(),
+        libs: vec![("arm64-v8a".into(), so.to_owned())],
+        files: vec![],
+        trees: vec![],
+        debuggable,
+        permissions: vec![],
+        dex: None,
+        providers: vec![],
+    };
+    std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
+    let apk = out.join(format!("{}.apk", info.name));
+    log(&format!(
+        "Packaging {} ({})…",
+        info.display_name, spec.package
+    ));
+    let t = std::time::Instant::now();
+    build(&spec, &id, &apk)?;
+    let mb = std::fs::metadata(&apk).map_or(0, |m| m.len() >> 20);
+    log(&format!(
+        "{} ({mb} MB) in {:.1} s",
+        apk.display(),
+        t.elapsed().as_secs_f32()
+    ));
+    Ok(apk)
+}
+
 /// Builds and signs the APK at `out`.
 pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Result<(), String> {
     use zip::write::SimpleFileOptions;

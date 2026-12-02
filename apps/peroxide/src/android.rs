@@ -344,59 +344,16 @@ pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
 fn package_and_install(
     home: &std::path::Path,
     info: &perox_package::AppInfo,
-    lib: &str,
+    _lib: &str,
     so: &std::path::Path,
     log: &dyn Fn(&str),
 ) -> Result<std::path::PathBuf, String> {
-    use perox_package::apk::{ApkSpec, apksig::Identity, build};
-    if !so.is_file() {
-        return Err(format!(
-            "{} wasn't built: does Cargo.toml have Android's [lib] section (apps made on Android do)?",
-            so.display()
-        ));
-    }
-    // One key for every app this device builds: an update installs over the last
-    // version only when both were signed with the same key.
-    let key_path = home.join(".config/peroxide/android-apps.key");
-    if !key_path.is_file() {
-        let _ = std::fs::create_dir_all(key_path.parent().unwrap_or(home));
-        crate::atomic::write_private(&key_path, &Identity::new_secret())
-            .map_err(|e| format!("couldn't make a signing key: {e}"))?;
-        log("Made this device's signing key for apps (.config/peroxide/android-apps.key).");
-    }
-    let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
-    let id = Identity::from_secret(&secret, "PeroxIDE apps")?;
-    let package = format!("dev.perox.app.{lib}");
-    let spec = ApkSpec {
-        package: package.clone(),
-        label: info.display_name.clone(),
-        version_code: 1,
-        version_name: info.version.clone(),
-        min_sdk: 30,
-        target_sdk: 35,
-        lib_name: lib.into(),
-        libs: vec![("arm64-v8a".into(), so.to_owned())],
-        files: vec![],
-        trees: vec![],
-        debuggable: true,
-        permissions: vec![],
-        dex: None,
-        providers: vec![],
-    };
-    let dir = home.join("apks");
-    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-    let apk = dir.join(format!("{lib}.apk"));
-    log(&format!("Packaging {} ({package})…", info.display_name));
-    let t = std::time::Instant::now();
-    build(&spec, &id, &apk)?;
-    let mb = std::fs::metadata(&apk).map_or(0, |m| m.len() >> 20);
-    log(&format!(
-        "{} ({mb} MB) in {:.1} s",
-        apk.display(),
-        t.elapsed().as_secs_f32()
-    ));
-    open_installer(&format!("{lib}.apk"))
-        .map_err(|e| format!("couldn't open Android's installer: {e}"))?;
+    let apk = perox_package::apk::package_app(info, so, &home.join("apks"), true, &mut |l| log(l))?;
+    let name = apk
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    open_installer(&name).map_err(|e| format!("couldn't open Android's installer: {e}"))?;
     log("Android's installer is open: Install, then Open.");
     Ok(apk)
 }

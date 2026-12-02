@@ -22,6 +22,11 @@ export component MainWindow inherits Window {
     callback save_clicked();
 
     VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         HorizontalBox {
             padding: 0px;
             for c in [#1f2328, #1f6feb, #2da44e, #d29922, #cf222e, #8250df]: Rectangle {
