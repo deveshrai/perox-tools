@@ -14,7 +14,7 @@
 //! APK and unpacked on the device): the toolchain is Rust built for Android hosts
 //! (`PEROX_ANDROID_DIST`: x.py's dist folder), with cargo for Android
 //! (`PEROX_ANDROID_CARGO`), perox-ld built for Android, and `PEROX_ANDROID_EXTRA`'s
-//! `android-ndk/` and `skia/`; the SDK carries `third_party/`; the crates cover apps'
+//! `android-ndk/`, `skia/` and `libc++_shared.so`; the SDK carries `third_party/`; the crates cover apps'
 //! Android builds.
 
 use std::path::{Path, PathBuf};
@@ -118,6 +118,9 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
         &[],
     )?;
     bytes += copy_tree(&extra.join("skia"), &dir.join("skia"), &[])?;
+    // LLVM in rustc and rust-lld is C++: the NDK's shared libc++ goes beside them.
+    let cxx = extra.join("libc++_shared.so");
+    bytes += std::fs::copy(&cxx, dir.join("lib/libc++_shared.so")).map_err(io(&cxx))?;
     for b in ["cargo", "perox-ld"] {
         set_executable(&bin.join(b))?;
     }

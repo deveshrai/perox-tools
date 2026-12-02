@@ -34,12 +34,16 @@ fn main() {
     if std::env::var_os("PEROX_LD_VERBOSE").is_some() {
         eprintln!("perox-ld: {} {}", lld.display(), line.join(" "));
     }
-    match Command::new(&lld)
-        .arg("-flavor")
-        .arg("gnu")
-        .args(&line)
-        .status()
-    {
+    // rust-lld (LLVM) needs libc++_shared.so, which sits in the toolchain's lib/.
+    let mut libs = vec![here.join("../lib")];
+    if let Some(old) = std::env::var_os("LD_LIBRARY_PATH") {
+        libs.extend(std::env::split_paths(&old));
+    }
+    let mut cmd = Command::new(&lld);
+    if let Ok(p) = std::env::join_paths(libs) {
+        cmd.env("LD_LIBRARY_PATH", p);
+    }
+    match cmd.arg("-flavor").arg("gnu").args(&line).status() {
         Ok(s) => std::process::exit(s.code().unwrap_or(1)),
         Err(e) => {
             eprintln!("perox-ld: couldn't run {}: {e}", lld.display());
