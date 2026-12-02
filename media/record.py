@@ -348,6 +348,15 @@ def locate_center(ide, what):
     return [r["x"] + r["w"] / 2, r["y"] + r["h"] / 2], r
 
 
+def locate_element(ide, path):
+    """Where an element is: on the canvas, or (menus, items: not drawn there) its row in
+    the Objects tree."""
+    try:
+        return locate_center(ide, f"designer.element.{path}")
+    except RuntimeError:
+        return locate_center(ide, f"designer.object.{path}")
+
+
 def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
     def until(t):
         while elapsed() - seg_start < t:
@@ -466,7 +475,7 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             # Save: the name typed (over the suggested one), then Save.
             import dialogs
             d, w, h = open_dialog(events)
-            path, cps = rest[0], (rest[1] if len(rest) > 1 else 9)
+            path, cps = rest[0].replace("{WORK}", work), (rest[1] if len(rest) > 1 else 9)
             L = dialogs.layout(d.kind, w, h, d.labels)
             glide_click(events, elapsed, dialogs.centre(L["field"], w, h))
             due = time.monotonic()
@@ -482,7 +491,7 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             # Open (or a folder): its row picked, then Open.
             import dialogs
             d, w, h = open_dialog(events)
-            path = rest[0]
+            path = rest[0].replace("{WORK}", work)
             rows = dialogs.rows_for(d.kind, path)
             L = dialogs.layout(d.kind, w, h, d.labels, "", rows)
             glide_click(events, elapsed, dialogs.centre(L[f"row:{os.path.basename(path)}"], w, h))
@@ -535,11 +544,26 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
         # ── the designer, as a person uses it ──
         elif kind == "select":
             path = element_path(ide, rest[0])
-            pos, _ = locate_center(ide, f"designer.element.{path}")
+            pos, _ = locate_element(ide, path)
             events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
             time.sleep(0.75)
             events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
             ide.x("designer.select", {"path": FORM["path"], "widget": path})
+            time.sleep(0.3)
+        elif kind == "add_part":
+            # The inspector's Add menu / Add item, on the selected menu bar or menu: the
+            # new part, named, and selected. opts: id, index.
+            pkind, parent, opts = rest[0], rest[1], (rest[2] if len(rest) > 2 else {})
+            pos, _ = locate_center(ide, f"designer.add.{pkind}")
+            events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
+            time.sleep(0.75)
+            events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})
+            args = {"path": FORM["path"], "kind": pkind, "parent": element_path(ide, parent)}
+            for k in ("id", "index"):
+                if k in opts:
+                    args[k] = opts[k]
+            r = ide.x("designer.add_widget", args)
+            ide.x("designer.select", {"path": FORM["path"], "widget": r["added"]})
             time.sleep(0.3)
         elif kind == "drag_widget":
             # From the palette onto an element (into it: a layout or the window), with a
@@ -576,7 +600,7 @@ def run_actions(ide, actions, seg_start, elapsed, work, events, out=None):
             # shown in the code, the cursor in it.
             widget, event = rest[0], (rest[1] if len(rest) > 1 else None)
             path = element_path(ide, widget)
-            pos, _ = locate_center(ide, f"designer.element.{path}")
+            pos, _ = locate_element(ide, path)
             events.append({"kind": "mouse", "space": "ide", "t": elapsed() + 0.7, "pos": pos})
             time.sleep(0.75)
             events.append({"kind": "click", "space": "ide", "t": elapsed(), "pos": pos})

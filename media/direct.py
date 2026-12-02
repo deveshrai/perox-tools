@@ -167,6 +167,21 @@ class AppRun:
             d.t1 = None if d.t1 is None else d.t1 - wall0
             d.typed = [(x - wall0, v) for x, v in d.typed]
             d.picked = [(x - wall0, v) for x, v in d.picked]
+        # Clicks, to tell a dialog opened from a menu (a click in the menu bar, then on
+        # an item) from one opened by a button. The click that opened the dialog is
+        # logged after it closes (its handler waited on it), so the last click before
+        # the dialog is the menu's.
+        clicks = []
+        if os.path.exists(f"{folder}/input.txt"):
+            for line in open(f"{folder}/input.txt"):
+                p = line.split()
+                if len(p) >= 4 and p[1] == "click":
+                    clicks.append((float(p[0]) - wall0, float(p[3])))
+        for d in self.dialogs:
+            before = [c for c in clicks if c[0] <= d.t0]
+            d.before_menu = None
+            if before and before[-1][1] < 0.07 and d.t0 - before[-1][0] < 4.0:
+                d.before_menu = before[-1][0] - 0.05
         self.t0, self.t1 = (self.t[0], self.t[-1]) if self.t else (0.0, -1.0)
         # As big, next to the IDE, as it would be on a real screen (the IDE's scale), but
         # never over the narrator, and inside the screen.
@@ -185,6 +200,12 @@ class AppRun:
     def frame_at(self, t):
         if not self.t or t < self.t0:
             return None
+        # Under a dialog opened from a menu, the window as it was before the menu opened:
+        # Slint closes its menu after the item's handler returns, and the handler is
+        # waiting on the dialog (a system menu would be gone already).
+        for d in self.dialogs:
+            if d.t0 <= t <= (d.t1 if d.t1 is not None else t) and d.before_menu is not None:
+                t = d.before_menu
         i = max(bisect.bisect_right(self.t, t) - 1, 0)
         return f"{self.dir}/frame-{self.n[i]:06d}.png"
 

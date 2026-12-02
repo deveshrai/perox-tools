@@ -332,7 +332,8 @@ impl PaneUi<'_> {
         // Where the designer drew things, for view.locate (the video narrator points at
         // them, an agent reads a screenshot with them): designer.palette.Button,
         // designer.element.#0.1 (a path, as designer.tree gives it), designer.prop.text,
-        // designer.window, designer.component.<Name>.
+        // designer.window, designer.component.<Name>, designer.object.#0.1 (its row in
+        // the Objects tree), designer.add.Menu (the inspector's Add menu, Add item…).
         {
             let ctx = ui.ctx();
             let l = &designer.layout;
@@ -351,6 +352,12 @@ impl PaneUi<'_> {
             }
             for (name, r) in &l.panels {
                 crate::locate::note(ctx, format!("designer.panel.{name}"), *r);
+            }
+            for (p, r) in &l.objects {
+                crate::locate::note(ctx, format!("designer.object.{}", path(p)), *r);
+            }
+            for (kind, r) in &l.adds {
+                crate::locate::note(ctx, format!("designer.add.{kind}"), *r);
             }
             if let Some(r) = l.window {
                 crate::locate::note(ctx, "designer.window", r);

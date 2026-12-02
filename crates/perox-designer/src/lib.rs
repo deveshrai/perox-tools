@@ -199,6 +199,12 @@ pub struct DrawnLayout {
     pub props: Vec<(String, Rect)>,
     /// The panels: palette, objects, properties.
     pub panels: Vec<(&'static str, Rect)>,
+    /// The Objects tree's rows that are showing, by element path.
+    pub objects: Vec<(Vec<usize>, Rect)>,
+    /// The inspector's buttons that add a part (Add menu, Add item…), by the kind added.
+    pub adds: Vec<(&'static str, Rect)>,
+    /// The selection the Objects tree last scrolled to.
+    tree_shown: Option<Vec<usize>>,
 }
 
 fn hash(s: &str) -> u64 {
@@ -2401,6 +2407,13 @@ impl Designer {
         }
         let mut path = Vec::new();
         let mut clicked = None;
+        self.layout.objects.clear();
+        // A selection made elsewhere (on the canvas, by an Add button, by a command)
+        // scrolls the tree to its row, once.
+        let reveal = (self.layout.tree_shown != self.selected)
+            .then(|| self.selected.clone())
+            .flatten();
+        self.layout.tree_shown = self.selected.clone();
         tree_node(
             ui,
             &c.root,
@@ -2408,6 +2421,8 @@ impl Designer {
             &mut path,
             self.selected.as_deref(),
             &mut clicked,
+            &mut self.layout.objects,
+            reveal.as_deref(),
         );
         if let Some(p) = clicked {
             self.selected = Some(p);
@@ -2976,12 +2991,12 @@ impl Designer {
         if offers.is_empty() {
             return;
         }
+        self.layout.adds.clear();
         ui.horizontal_wrapped(|ui| {
             for (kind, label, icon) in offers {
-                if ui
-                    .add(egui::Button::image_and_text(icon.image(ui), *label))
-                    .clicked()
-                {
+                let r = ui.add(egui::Button::image_and_text(icon.image(ui), *label));
+                self.layout.adds.push((kind, r.rect));
+                if r.clicked() {
                     // A context menu's menu goes first, before the content it covers.
                     let index = if el.kind == "ContextMenuArea" {
                         0
@@ -3927,6 +3942,7 @@ fn inherited_node(ui: &mut egui::Ui, el: &Element) {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn tree_node(
     ui: &mut egui::Ui,
     el: &Element,
@@ -3934,6 +3950,8 @@ fn tree_node(
     path: &mut Vec<usize>,
     selected: Option<&[usize]>,
     clicked: &mut Option<Vec<usize>>,
+    rows: &mut Vec<(Vec<usize>, Rect)>,
+    reveal: Option<&[usize]>,
 ) {
     let is_sel = selected == Some(path.as_slice());
     let mut text = egui::text::LayoutJob::default();
@@ -3977,11 +3995,19 @@ fn tree_node(
         egui::FontSelection::Default,
         Align::Center,
     );
-    let row = |ui: &mut egui::Ui| {
-        ui.add(egui::Button::selectable(
+    let mut row = |ui: &mut egui::Ui| {
+        let r = ui.add(egui::Button::selectable(
             is_sel,
             (catalog::icon(&el.kind).image(ui), text.clone()),
-        ))
+        ));
+        if reveal == Some(path.as_slice()) {
+            r.scroll_to_me(None);
+        }
+        // Where it is, while it's in sight (the tree scrolls).
+        if ui.clip_rect().contains_rect(r.rect) {
+            rows.push((path.clone(), r.rect));
+        }
+        r
     };
     if el.children.is_empty() {
         ui.horizontal(|ui| {
@@ -4002,7 +4028,7 @@ fn tree_node(
         .body(|ui| {
             for (i, child) in el.children.iter().enumerate() {
                 path.push(i);
-                tree_node(ui, child, comp, path, selected, clicked);
+                tree_node(ui, child, comp, path, selected, clicked, rows, reveal);
                 path.pop();
             }
         });
