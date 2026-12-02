@@ -36,6 +36,60 @@ pub struct AppInfo {
     /// packaging (`before-package = ["cargo", "run", "-p", "make-bundle"]`), to put the
     /// resources together.
     pub before_package: Vec<String>,
+    /// Android: `[package.metadata.peroxide.android]`.
+    pub android: AndroidInfo,
+}
+
+/// How an app is packaged for Android.
+#[derive(Debug, Clone, PartialEq)]
+pub struct AndroidInfo {
+    /// The application id (`dev.perox.stock_dashboard`): `package`, else the identifier
+    /// made valid for Android (letters, digits and `_`, each part starting with a
+    /// letter). An installed app is updated only by an APK with the same id.
+    pub package: String,
+    /// Must go up with each release that's to install over the last: `version-code`,
+    /// else from the version (1.2.3 -> 1002003).
+    pub version_code: u32,
+    /// `android.permission.*` names the app asks for (`INTERNET`, `CAMERA`, ...).
+    pub permissions: Vec<String>,
+}
+
+/// `dev.perox.stock-dashboard` -> `dev.perox.stock_dashboard`: what Android accepts.
+pub fn android_package_id(identifier: &str) -> String {
+    let parts: Vec<String> = identifier
+        .split('.')
+        .filter(|p| !p.is_empty())
+        .map(|p| {
+            let mut s: String = p
+                .chars()
+                .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+                .collect();
+            if !s.starts_with(|c: char| c.is_ascii_alphabetic()) {
+                s.insert(0, 'a');
+            }
+            s
+        })
+        .collect();
+    match parts.len() {
+        0 => "dev.perox.app".into(),
+        1 => format!("dev.perox.{}", parts[0]),
+        _ => parts.join("."),
+    }
+}
+
+/// 1.2.3 -> 1002003 (each part up to 999).
+pub fn version_code(version: &str) -> u32 {
+    let mut n = [0u32; 3];
+    for (i, p) in version.split(['.', '-', '+']).take(3).enumerate() {
+        n[i] = p
+            .chars()
+            .take_while(char::is_ascii_digit)
+            .collect::<String>()
+            .parse()
+            .unwrap_or(0)
+            .min(999);
+    }
+    (n[0] * 1_000_000 + n[1] * 1_000 + n[2]).max(1)
 }
 
 /// Dependencies that make a program windowed.
@@ -147,13 +201,37 @@ impl AppInfo {
                     .collect()
             })
             .unwrap_or_default();
+        let identifier = s(&meta, "identifier")
+            .unwrap_or_else(|| format!("dev.perox.{}", name.replace('_', "-")));
+        let am = meta
+            .get("android")
+            .and_then(|a| a.as_table())
+            .cloned()
+            .unwrap_or_default();
+        let android = AndroidInfo {
+            package: s(&am, "package").unwrap_or_else(|| android_package_id(&identifier)),
+            version_code: am
+                .get("version-code")
+                .and_then(|v| v.as_integer())
+                .and_then(|v| u32::try_from(v).ok())
+                .unwrap_or_else(|| version_code(&version)),
+            permissions: am
+                .get("permissions")
+                .and_then(|p| p.as_array())
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|v| v.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
         Ok(Self {
+            android,
             resources,
             before_package,
             console,
             display_name: s(&meta, "display-name").unwrap_or_else(|| words(&name)),
-            identifier: s(&meta, "identifier")
-                .unwrap_or_else(|| format!("dev.perox.{}", name.replace('_', "-"))),
+            identifier,
             publisher: s(&meta, "publisher").unwrap_or_default(),
             icon,
             binary: target_dir.join("release").join(exe),
@@ -196,6 +274,20 @@ pub(crate) fn sample(dir: &Path) -> AppInfo {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn android_ids_and_version_codes() {
+        assert_eq!(
+            android_package_id("dev.perox.stock-dashboard"),
+            "dev.perox.stock_dashboard"
+        );
+        assert_eq!(android_package_id("com.example.2048"), "com.example.a2048");
+        assert_eq!(android_package_id("solo"), "dev.perox.solo");
+        assert_eq!(version_code("1.2.3"), 1_002_003);
+        assert_eq!(version_code("0.1.0"), 1_000);
+        assert_eq!(version_code("0.0.0"), 1);
+        assert_eq!(version_code("2.0.0-beta.1"), 2_000_000);
+    }
 
     #[test]
     fn reads_the_manifest() {

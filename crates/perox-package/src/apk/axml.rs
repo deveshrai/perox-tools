@@ -12,6 +12,8 @@ pub enum Val {
     Int(u32),
     Hex(u32),
     Bool(bool),
+    /// A resource reference (`@mipmap/ic_launcher` is 0x7f010000 in our tables).
+    Ref(u32),
 }
 
 #[derive(Debug, Clone)]
@@ -127,6 +129,40 @@ fn node(body: &mut Vec<u8>, ty: u16, size: u32, line: u32) {
     u32le(body, NONE);
 }
 
+/// A string pool chunk (UTF-16), as binary XML and resource tables use.
+pub(crate) fn string_pool(strings: &[String]) -> Vec<u8> {
+    let mut data = Vec::new();
+    let mut offsets = Vec::new();
+    for s in strings {
+        offsets.push(data.len() as u32);
+        let units: Vec<u16> = s.encode_utf16().collect();
+        u16le(&mut data, units.len() as u16);
+        for u in units {
+            u16le(&mut data, u);
+        }
+        u16le(&mut data, 0);
+    }
+    while data.len() % 4 != 0 {
+        data.push(0);
+    }
+    let n = strings.len() as u32;
+    let strings_start = 28 + 4 * n;
+    let mut sp = Vec::new();
+    u16le(&mut sp, 0x0001);
+    u16le(&mut sp, 28);
+    u32le(&mut sp, strings_start + data.len() as u32);
+    u32le(&mut sp, n);
+    u32le(&mut sp, 0);
+    u32le(&mut sp, 0);
+    u32le(&mut sp, strings_start);
+    u32le(&mut sp, 0);
+    for o in offsets {
+        u32le(&mut sp, o);
+    }
+    sp.extend_from_slice(&data);
+    sp
+}
+
 /// Encodes `root` (the `<manifest>` element). An unknown `android:` attribute is an error.
 pub fn encode(root: &El) -> Result<Vec<u8>, String> {
     // The pool starts with every android attribute name, in resource-map order.
@@ -185,6 +221,7 @@ pub fn encode(root: &El) -> Result<Vec<u8>, String> {
                 Val::Int(v) => (NONE, 0x10, *v),
                 Val::Hex(v) => (NONE, 0x11, *v),
                 Val::Bool(b) => (NONE, 0x12, if *b { NONE } else { 0 }),
+                Val::Ref(id) => (NONE, 0x01, *id),
             };
             u32le(body, raw);
             u16le(body, 8);
@@ -204,36 +241,7 @@ pub fn encode(root: &El) -> Result<Vec<u8>, String> {
     u32le(&mut body, ns_prefix);
     u32le(&mut body, ns_uri);
 
-    // String pool (UTF-16).
-    let mut data = Vec::new();
-    let mut offsets = Vec::new();
-    for s in &pool.strings {
-        offsets.push(data.len() as u32);
-        let units: Vec<u16> = s.encode_utf16().collect();
-        u16le(&mut data, units.len() as u16);
-        for u in units {
-            u16le(&mut data, u);
-        }
-        u16le(&mut data, 0);
-    }
-    while data.len() % 4 != 0 {
-        data.push(0);
-    }
-    let n = pool.strings.len() as u32;
-    let strings_start = 28 + 4 * n;
-    let mut sp = Vec::new();
-    u16le(&mut sp, 0x0001);
-    u16le(&mut sp, 28);
-    u32le(&mut sp, strings_start + data.len() as u32);
-    u32le(&mut sp, n);
-    u32le(&mut sp, 0);
-    u32le(&mut sp, 0);
-    u32le(&mut sp, strings_start);
-    u32le(&mut sp, 0);
-    for o in offsets {
-        u32le(&mut sp, o);
-    }
-    sp.extend_from_slice(&data);
+    let sp = string_pool(&pool.strings);
 
     let mut rm = Vec::new();
     u16le(&mut rm, 0x0180);

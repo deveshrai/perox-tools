@@ -3,6 +3,7 @@
 //! packages apps on a desktop and on the Android device itself.
 
 pub mod apksig;
+pub mod arsc;
 pub mod axml;
 
 use std::io::Write;
@@ -35,6 +36,8 @@ pub struct ApkSpec {
     pub dex: Option<PathBuf>,
     /// `(class, authority)`: content providers (not exported; they grant URI access).
     pub providers: Vec<(String, String)>,
+    /// The launcher icon (a PNG or other image; scaled to 192 px).
+    pub icon: Option<PathBuf>,
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
@@ -61,14 +64,19 @@ pub fn manifest(s: &ApkSpec) -> El {
                         .a("name", Val::Str("android.intent.category.LAUNCHER".into())),
                 ),
         );
-    let mut app = El::new("application")
-        .a("label", Val::Str(s.label.clone()))
+    let mut app = El::new("application").a("label", Val::Str(s.label.clone()));
+    if s.icon.is_some() {
+        app = app.a("icon", Val::Ref(arsc::ICON_ID));
+    }
+    let app = app
         .a("hasCode", Val::Bool(s.dex.is_some()))
         .a("extractNativeLibs", Val::Bool(true))
         .a("resizeableActivity", Val::Bool(true));
-    if s.debuggable {
-        app = app.a("debuggable", Val::Bool(true));
-    }
+    let app = if s.debuggable {
+        app.a("debuggable", Val::Bool(true))
+    } else {
+        app
+    };
     El::new("manifest")
         .plain("package", &s.package)
         .a("versionCode", Val::Int(s.version_code))
@@ -136,7 +144,7 @@ pub fn app_key(log: &mut dyn FnMut(&str)) -> Result<apksig::Identity, String> {
 }
 
 /// Packages an app's Android library (`lib<name>.so`, built for aarch64-linux-android)
-/// as `<out>/<name>.apk`. The package id is `dev.perox.app.<name>`.
+/// as `<out>/<name>.apk`, with the app's Android settings (`AppInfo::android`).
 pub fn package_app(
     info: &crate::AppInfo,
     so: &Path,
@@ -153,9 +161,9 @@ pub fn package_app(
     let lib = info.name.replace('-', "_");
     let id = app_key(log)?;
     let spec = ApkSpec {
-        package: format!("dev.perox.app.{lib}"),
+        package: info.android.package.clone(),
         label: info.display_name.clone(),
-        version_code: 1,
+        version_code: info.android.version_code,
         version_name: info.version.clone(),
         min_sdk: 30,
         target_sdk: 35,
@@ -164,9 +172,10 @@ pub fn package_app(
         files: vec![],
         trees: vec![],
         debuggable,
-        permissions: vec![],
+        permissions: info.android.permissions.clone(),
         dex: None,
         providers: vec![],
+        icon: info.icon.clone(),
     };
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let apk = out.join(format!("{}.apk", info.name));
@@ -197,6 +206,24 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
     zip.start_file("AndroidManifest.xml", deflate)
         .map_err(err)?;
     zip.write_all(&manifest).map_err(|e| e.to_string())?;
+    if let Some(icon) = &s.icon {
+        let img = image::open(icon)
+            .map_err(|e| format!("couldn't read the icon {}: {e}", icon.display()))?
+            .resize(192, 192, image::imageops::FilterType::Lanczos3);
+        let mut png = Vec::new();
+        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+            .map_err(|e| e.to_string())?;
+        // Android 11+ wants the resource table uncompressed, on a 4-byte boundary.
+        let stored = SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Stored)
+            .last_modified_time(zip::DateTime::default())
+            .with_alignment(4);
+        zip.start_file("resources.arsc", stored).map_err(err)?;
+        zip.write_all(&arsc::icon_table(&s.package))
+            .map_err(|e| e.to_string())?;
+        zip.start_file(arsc::ICON_PATH, stored).map_err(err)?;
+        zip.write_all(&png).map_err(|e| e.to_string())?;
+    }
     if let Some(dex) = &s.dex {
         let bytes =
             std::fs::read(dex).map_err(|e| format!("couldn't read {}: {e}", dex.display()))?;
@@ -301,6 +328,7 @@ mod tests {
             permissions: vec!["INTERNET".into()],
             dex: None,
             providers: vec![("dev.perox.test.Files".into(), "dev.perox.test.files".into())],
+            icon: None,
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);

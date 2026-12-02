@@ -35,6 +35,7 @@ fn main() {
         // DEX=<classes.dex>: PeroxIDE's ApkProvider (android/java), which hands the APKs
         // it builds to Android's installer.
         dex: std::env::var_os("DEX").map(Into::into),
+        icon: std::env::var_os("ICON").map(Into::into),
         providers: if std::env::var_os("DEX").is_some() {
             vec![(
                 "dev.perox.peroxide.ApkProvider".into(),
