@@ -384,6 +384,7 @@ impl PeroxApp {
             let r = ui.menu_button("File", |ui| {
                 item(ui, actions, "project.new_dialog");
                 item(ui, actions, "project.open_dialog");
+                item(ui, actions, "project.samples");
                 ui.separator();
                 item(ui, actions, "form.new_window_dialog");
                 item(ui, actions, "form.new_dialog_dialog");
@@ -1015,6 +1016,7 @@ impl PeroxApp {
             );
         }
         self.details_window(&ctx);
+        self.samples_window(&ctx);
         if let Some(file) = self.state.export_requested.take() {
             let name = file
                 .file_name()
@@ -1193,6 +1195,44 @@ impl PeroxApp {
                     }
                 }
             }
+        }
+    }
+
+    /// File › Open Sample…: the samples installed with PeroxIDE, to open a copy of.
+    fn samples_window(&mut self, ctx: &egui::Context) {
+        if !self.state.samples_window {
+            return;
+        }
+        let samples = crate::ide::samples_list();
+        let mut open = true;
+        let mut chosen = None;
+        egui::Window::new("Open Sample")
+            .open(&mut open)
+            .collapsible(false)
+            .default_width(560.0)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                if samples.is_empty() {
+                    ui.label("No samples are installed with this PeroxIDE.");
+                }
+                ui.weak("A copy goes into your projects folder; the sample itself stays as it is.");
+                egui::ScrollArea::vertical()
+                    .max_height(420.0)
+                    .show(ui, |ui| {
+                        for (name, title, description) in &samples {
+                            ui.add_space(4.0);
+                            if ui.button(egui::RichText::new(title).strong()).clicked() {
+                                chosen = Some(name.clone());
+                            }
+                            ui.label(egui::RichText::new(description).weak());
+                        }
+                    });
+            });
+        if let Some(name) = chosen {
+            self.state.samples_window = false;
+            self.run_user("project.open_sample", json!({ "name": name }));
+        } else if !open {
+            self.state.samples_window = false;
         }
     }
 

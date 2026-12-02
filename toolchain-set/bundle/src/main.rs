@@ -6,6 +6,9 @@
 //!   workspace manifest giving them what they inherit from this one.
 //! - `toolchain/`: the Toolchain Set's Rust (rustc, cargo, std, rustfmt, clippy,
 //!   rust-analyzer), copied from rustup's install of the pinned version.
+//! - `samples/`: the sample apps (examples/), each a standalone project: what it took
+//!   from the workspace written out, the SDK by a relative path (`../../sdk`, which
+//!   Open Sample makes absolute when it copies one into Projects), its own lockfile.
 //! - `crates/`: every crate a new app's build needs (cargo's downloaded `.crate` files
 //!   and index entries) and the lockfile that pins them, so a new app builds without
 //!   downloading anything. The IDE copies them into cargo's cache when it makes one.
@@ -36,14 +39,20 @@ fn main() {
     let _ = std::fs::create_dir_all(&out);
     // Without Windows' `\\?\` prefix, which TOML paths and cargo don't take.
     let out = perox_build::canonical(&out);
-    let steps: [(&str, Step); 3] = if android() {
+    let steps: [(&str, Step); 4] = if android() {
         [
             ("sdk", sdk),
             ("toolchain", android_toolchain),
+            ("samples", samples),
             ("crates", crates),
         ]
     } else {
-        [("sdk", sdk), ("toolchain", toolchain), ("crates", crates)]
+        [
+            ("sdk", sdk),
+            ("toolchain", toolchain),
+            ("samples", samples),
+            ("crates", crates),
+        ]
     };
     for (name, step) in steps {
         println!("bundle: {name}…");
@@ -53,6 +62,206 @@ fn main() {
         }
     }
     println!("bundle: done, in {}", out.display());
+}
+
+/// The sample apps as standalone projects (see the module's notes).
+fn samples(root: &Path, out: &Path) -> Res<()> {
+    let dir = out.join("samples");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+    let ws_path = root.join("Cargo.toml");
+    let ws = table(
+        &std::fs::read_to_string(&ws_path).map_err(io(&ws_path))?,
+        &ws_path,
+    )?;
+    let ws = ws
+        .get("workspace")
+        .and_then(|w| w.as_table())
+        .ok_or("no [workspace]")?;
+    let ws_deps = ws
+        .get("dependencies")
+        .and_then(|d| d.as_table())
+        .cloned()
+        .unwrap_or_default();
+    let ws_pkg = ws
+        .get("package")
+        .and_then(|d| d.as_table())
+        .cloned()
+        .unwrap_or_default();
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(root.join("examples"))
+        .map_err(io(&root.join("examples")))?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.join("Cargo.toml").is_file())
+        .collect();
+    entries.sort();
+    let mut names = Vec::new();
+    for src in entries {
+        let name = src
+            .file_name()
+            .unwrap_or_default()
+            .to_string_lossy()
+            .into_owned();
+        let to = dir.join(&name);
+        copy_tree(&src, &to, &["target", "Cargo.lock"])?;
+        let m = to.join("Cargo.toml");
+        let text = std::fs::read_to_string(&m).map_err(io(&m))?;
+        let mut doc: toml_edit::DocumentMut =
+            text.parse().map_err(|e| format!("{}: {e}", m.display()))?;
+        standalone(&mut doc, &name, &ws_pkg, &ws_deps)?;
+        let mut text = doc.to_string();
+        if android() {
+            text.push_str(&android_section(&name));
+        }
+        text.push_str(
+            "\n# A project of its own (not a member of a workspace above it).\n[workspace]\n",
+        );
+        std::fs::write(&m, text).map_err(io(&m))?;
+        std::fs::create_dir_all(to.join(".cargo")).map_err(io(&to))?;
+        std::fs::write(
+            to.join(".cargo/config.toml"),
+            "# PeroxIDE apps share compiled libraries in one folder (see a new app's).\n[build]\nbuild-dir = \"{cargo-cache-home}/build/peroxide-apps\"\n",
+        )
+        .map_err(io(&to))?;
+        // Its lockfile, for the crates step and for building offline.
+        let cargo = perox_build::tools::cargo().ok_or("no cargo")?;
+        for args in [&["generate-lockfile"][..], &["fetch"][..]] {
+            let o = Command::new(&cargo)
+                .args(args)
+                .current_dir(&to)
+                .envs(perox_build::tools::env())
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !o.status.success() {
+                return Err(format!(
+                    "sample {name}: cargo {}: {}",
+                    args.join(" "),
+                    String::from_utf8_lossy(&o.stderr)
+                ));
+            }
+        }
+        names.push(name);
+    }
+    println!("  samples: {}", names.join(", "));
+    Ok(())
+}
+
+/// What apps made on Android add (as templates::android_section), with the SDK by
+/// the samples' relative path.
+fn android_section(name: &str) -> String {
+    let lib = name.replace('-', "_");
+    format!(
+        "\n# Android: the app is also a library, which Android starts (see perox_ui::include_ui!).\n[lib]\nname = \"{lib}\"\npath = \"src/main.rs\"\ncrate-type = [\"cdylib\"]\n\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n\n[target.'cfg(target_os = \"android\")'.dependencies]\nslint = {{ version = \"=1.19.0\", features = [\"backend-android-activity-06\"] }}\n\n[patch.crates-io]\nrfd = {{ path = \"../../sdk/third_party/rfd\" }}\ni-slint-backend-android-activity = {{ path = \"../../sdk/third_party/i-slint-backend-android-activity\" }}\n"
+    )
+}
+
+/// A workspace member's manifest made standalone: [package] fields and dependencies
+/// it took from the workspace written out; PeroxIDE's crates from the SDK; no [lints].
+fn standalone(
+    doc: &mut toml_edit::DocumentMut,
+    name: &str,
+    ws_pkg: &toml::Table,
+    ws_deps: &toml::Table,
+) -> Res<()> {
+    if let Some(pkg) = doc.get_mut("package").and_then(|p| p.as_table_mut()) {
+        let keys: Vec<String> = pkg.iter().map(|(k, _)| k.to_owned()).collect();
+        for k in keys {
+            let inherited = pkg
+                .get(&k)
+                .and_then(|v| v.as_table_like())
+                .and_then(|t| t.get("workspace"))
+                .and_then(|w| w.as_bool())
+                == Some(true);
+            if inherited && let Some(v) = ws_pkg.get(&k).and_then(|v| v.as_str()) {
+                pkg[&k] = toml_edit::value(v);
+            }
+        }
+    }
+    for section in ["dependencies", "build-dependencies", "dev-dependencies"] {
+        let Some(deps) = doc.get_mut(section).and_then(|d| d.as_table_like_mut()) else {
+            continue;
+        };
+        let keys: Vec<String> = deps.iter().map(|(k, _)| k.to_owned()).collect();
+        for k in keys {
+            let Some(item) = deps.get_mut(&k) else {
+                continue;
+            };
+            // `x.workspace = true` (a dotted key) and `x = { workspace = true }` alike.
+            let Some(t) = item.as_table_like_mut() else {
+                continue;
+            };
+            let inherited = t.get("workspace").and_then(|w| w.as_bool()) == Some(true);
+            let by_path = t.get("path").is_some();
+            if !inherited && !by_path {
+                continue;
+            }
+            t.remove("workspace");
+            if ["perox-ui", "perox-slint"].contains(&k.as_str()) {
+                t.remove("version");
+                t.insert("path", toml_edit::value(format!("../../sdk/{k}")));
+                continue;
+            }
+            if by_path {
+                return Err(format!(
+                    "sample {name} depends on {k} by path: only the SDK's crates can be"
+                ));
+            }
+            match ws_deps.get(&k) {
+                Some(toml::Value::String(v)) => {
+                    t.insert("version", toml_edit::value(v.as_str()));
+                }
+                Some(toml::Value::Table(spec)) => {
+                    for (sk, sv) in spec {
+                        match (sk.as_str(), sv) {
+                            ("path", _) => {
+                                return Err(format!(
+                                    "sample {name}: {k} is a path dependency in the workspace"
+                                ));
+                            }
+                            ("features", toml::Value::Array(wf)) => {
+                                // Features add up: the workspace's and the sample's.
+                                let mut all: Vec<String> = t
+                                    .get("features")
+                                    .and_then(|v| v.as_array())
+                                    .map(|a| {
+                                        a.iter()
+                                            .filter_map(|x| x.as_str().map(str::to_owned))
+                                            .collect()
+                                    })
+                                    .unwrap_or_default();
+                                for f in wf.iter().filter_map(|f| f.as_str()) {
+                                    if !all.iter().any(|x| x == f) {
+                                        all.push(f.to_owned());
+                                    }
+                                }
+                                let arr: toml_edit::Array =
+                                    all.iter().map(String::as_str).collect();
+                                t.insert("features", toml_edit::value(arr));
+                            }
+                            (_, toml::Value::String(x)) => {
+                                t.insert(sk, toml_edit::value(x.as_str()));
+                            }
+                            (_, toml::Value::Boolean(b)) => {
+                                t.insert(sk, toml_edit::value(*b));
+                            }
+                            (_, other) => {
+                                return Err(format!(
+                                    "sample {name}: {k}.{sk} = {other} isn't handled"
+                                ));
+                            }
+                        }
+                    }
+                }
+                _ => {
+                    return Err(format!(
+                        "sample {name} inherits {k}, which the workspace doesn't have"
+                    ));
+                }
+            }
+        }
+    }
+    doc.remove("lints");
+    Ok(())
 }
 
 fn android() -> bool {
@@ -511,12 +720,26 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
     let mut n = 0;
     let mut bytes = 0;
     let mut name = String::new();
-    for line in lock.lines() {
+    // And every sample's (samples/<name>/Cargo.lock).
+    let mut all = lock.clone();
+    if let Ok(rd) = std::fs::read_dir(out.join("samples")) {
+        for e in rd.flatten() {
+            if let Ok(l) = std::fs::read_to_string(e.path().join("Cargo.lock")) {
+                all.push('\n');
+                all.push_str(&l);
+            }
+        }
+    }
+    let mut seen = std::collections::HashSet::new();
+    for line in all.lines() {
         if let Some(v) = line.strip_prefix("name = \"") {
             name = v.trim_end_matches('"').to_owned();
         } else if let Some(v) = line.strip_prefix("version = \"") {
             let version = v.trim_end_matches('"');
             let file = format!("{name}-{version}.crate");
+            if !seen.insert(file.clone()) {
+                continue;
+            }
             let from = registry.join("cache").join(&index_dir).join(&file);
             if from.is_file() {
                 let to = dir.join("cache").join(&index_dir).join(&file);

@@ -401,6 +401,64 @@ pub fn active_app(s: &AppState) -> Option<(PathBuf, perox_package::AppInfo)> {
     Some((dir, info))
 }
 
+/// The samples installed with PeroxIDE: (folder name, title, description).
+pub fn samples_list() -> Vec<(String, String, String)> {
+    let Some(dir) = perox_build::tools::bundled("samples") else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String, String)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let info = perox_package::AppInfo::load(&p, &p.join("target")).ok()?;
+            Some((
+                e.file_name().to_string_lossy().into_owned(),
+                info.display_name,
+                info.description,
+            ))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Where new copies of samples go: Projects in PeroxIDE's storage on Android,
+/// Documents/PeroxIDE on desktops.
+fn projects_root() -> PathBuf {
+    if cfg!(target_os = "android") {
+        return crate::file_browser::default_dir();
+    }
+    directories::UserDirs::new()
+        .and_then(|u| u.document_dir().map(|d| d.join("PeroxIDE")))
+        .unwrap_or_else(|| PathBuf::from(".").join("PeroxIDE"))
+}
+
+/// A sample copied out of the bundle, its SDK paths (`../../sdk/…`) made absolute.
+fn copy_sample(src: &Path, dir: &Path, sdk: &Path) -> Result<(), String> {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)?.flatten() {
+            let (f, t) = (e.path(), to.join(e.file_name()));
+            if f.is_dir() {
+                if e.file_name() != "target" {
+                    copy(&f, &t)?;
+                }
+            } else {
+                std::fs::copy(&f, &t)?;
+            }
+        }
+        Ok(())
+    }
+    copy(src, dir).map_err(|e| format!("Couldn't copy the sample to {}: {e}", dir.display()))?;
+    let m = dir.join("Cargo.toml");
+    let text = std::fs::read_to_string(&m).map_err(|e| e.to_string())?;
+    let sdk = sdk.to_string_lossy().replace('\\', "/");
+    std::fs::write(&m, text.replace("\"../../sdk/", &format!("\"{sdk}/")))
+        .map_err(|e| e.to_string())
+}
+
 /// The app whose details are meant: `path`, else the one being edited, else the project.
 fn details_dir(s: &AppState, inv: &Invocation) -> Result<PathBuf, CommandError> {
     if inv.args.get("path").is_some() {
@@ -1692,6 +1750,59 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 open_project(s, &dir)?;
                 open_file(s, &first, None, None)?;
                 Ok(json!({ "created": dir, "template": t.id, "opened": first }))
+            },
+        ),
+        (
+            CommandSpec::new("project.samples", "Open Sample…", Access::Read)
+                .description("The sample apps installed with PeroxIDE (name, title, what it is), which project.open_sample opens. From the menu, shows them to pick from.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |s, inv| {
+                let list = samples_list();
+                if !matches!(inv.origin, Origin::Agent { .. }) {
+                    s.samples_window = true;
+                }
+                Ok(json!(list
+                    .iter()
+                    .map(|(n, t, d)| json!({ "name": n, "title": t, "description": d }))
+                    .collect::<Vec<_>>()))
+            },
+        ),
+        (
+            CommandSpec::new("project.open_sample", "Open Sample App", Access::Edit)
+                .description("Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere; or `path`) and opens it. A copy already there is opened as it is.")
+                .params(json!({ "type": "object", "required": ["name"], "properties": {
+                    "name": { "type": "string", "description": "The sample, e.g. barista" },
+                    "path": { "type": "string", "description": "Where to put the copy (absolute; default: the projects folder/<name>)" }
+                } })),
+            |s, inv| {
+                let name = inv.str_arg("name")?.to_owned();
+                let src = perox_build::tools::bundled("samples")
+                    .map(|d| d.join(&name))
+                    .filter(|d| d.join("Cargo.toml").is_file())
+                    .ok_or_else(|| {
+                        let names: Vec<String> = samples_list().into_iter().map(|(n, _, _)| n).collect();
+                        err(format!("No sample `{name}`. There are: {}.", names.join(", ")))
+                    })?;
+                let dir = match inv.args.get("path").and_then(Value::as_str) {
+                    Some(p) => PathBuf::from(p),
+                    None => projects_root().join(&name),
+                };
+                let fresh = !dir.join("Cargo.toml").is_file();
+                if fresh {
+                    let sdk = perox_build::tools::sdk_dir()
+                        .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui)."))?;
+                    copy_sample(&src, &dir, &sdk).map_err(err)?;
+                    let _ = perox_build::setup::seed_crates();
+                }
+                open_project(s, &dir)?;
+                let first = ["ui/main_window.slint", "src/main.rs"]
+                    .iter()
+                    .map(|f| dir.join(f))
+                    .find(|p| p.is_file());
+                if let Some(f) = &first {
+                    open_file(s, f, None, None)?;
+                }
+                Ok(json!({ "opened": dir, "copied": fresh, "file": first }))
             },
         ),
         (

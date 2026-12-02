@@ -5715,6 +5715,7 @@ dependencies = [
  "perox-build",
  "tar",
  "toml",
+ "toml_edit",
 ]
 
 [[package]]

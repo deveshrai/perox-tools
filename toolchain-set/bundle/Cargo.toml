@@ -13,6 +13,8 @@ perox-build.workspace = true
 # Android mode: unpacking the toolchain built for Android hosts (x.py dist tarballs).
 tar = "=0.4.46"
 flate2 = "=1.1.11"
+# Samples: their manifests made standalone, comments kept.
+toml_edit = "=0.25.19"
 
 [lints]
 workspace = true

@@ -22,6 +22,7 @@ before-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "../.
 sdk = "../../target/bundle/sdk"
 toolchain = "../../target/bundle/toolchain"
 crates = "../../target/bundle/crates"
+samples = "../../target/bundle/samples"
 
 # Android loads the IDE as a library (NativeActivity calls android_main).
 [lib]

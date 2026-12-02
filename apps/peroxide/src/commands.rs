@@ -64,6 +64,8 @@ pub struct AppState {
     pub recency: Recency,
     pub layout_requests: Vec<LayoutRequest>,
     pub open_dialog_requested: bool,
+    /// File › Open Sample…: the window listing the samples.
+    pub samples_window: bool,
     /// Export Package: ask where to save this file (desktops; Android has ExportActivity).
     pub export_requested: Option<std::path::PathBuf>,
     /// The App Details window: the app's folder, the details being edited, and why the
@@ -133,6 +135,7 @@ impl AppState {
             save_conflict: None,
             agent_awake: None,
             details_window: None,
+            samples_window: false,
             export_requested: None,
             watcher: None,
             terminal: None,

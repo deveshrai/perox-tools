@@ -3105,6 +3105,44 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere; or `path`) and opens it. A copy already there is opened as it is.",
+      "id": "project.open_sample",
+      "params": {
+        "properties": {
+          "name": {
+            "description": "The sample, e.g. barista",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where to put the copy (absolute; default: the projects folder/<name>)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open Sample App"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The sample apps installed with PeroxIDE (name, title, what it is), which project.open_sample opens. From the menu, shows them to pick from.",
+      "id": "project.samples",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open Sample…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Changes the app's details in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, icon (a path in the project), android { package, version_code, permissions }. Checked first; nothing is written if any is wrong.",
       "id": "project.set_details",
       "params": {
