@@ -89,6 +89,7 @@ impl AppState {
                 } else {
                     "clippy"
                 };
+                lsp.full_analysis = settings.full_analysis;
                 lsp
             },
             build: BuildState::default(),

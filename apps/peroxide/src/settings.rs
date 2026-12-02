@@ -19,6 +19,10 @@ pub struct Settings {
     pub format_on_save: bool,
     /// rust-analyzer runs plain `cargo check` on save instead of clippy (off: clippy).
     pub plain_check_on_save: bool,
+    /// rust-analyzer analyses every library, platform layers included (off: light
+    /// analysis, which leaves out what app code can't name and uses a fraction of the
+    /// memory; see perox_lsp::light).
+    pub full_analysis: bool,
     /// Open files per project root, restored when the project opens again.
     pub sessions: std::collections::BTreeMap<PathBuf, Session>,
     /// Don't play the opening animation.

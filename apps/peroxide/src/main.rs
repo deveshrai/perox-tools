@@ -90,6 +90,15 @@ fn main() -> eframe::Result {
     if args.get(1).is_some_and(|a| a == "--new-app") {
         std::process::exit(new_app_cli(&args[2..]));
     }
+    // `peroxide --absolute-cargo-messages <root> -- <cargo> <args…>`: rust-analyzer's check
+    // on save under light analysis (perox_lsp::light). Runs cargo, passing its JSON on with
+    // every file name made absolute.
+    if args
+        .get(1)
+        .is_some_and(|a| a == "--absolute-cargo-messages")
+    {
+        std::process::exit(absolute_cargo_messages(&args[2..]));
+    }
     // `peroxide <folder or file>` opens that project.
     let open = std::env::args_os()
         .nth(1)
@@ -118,4 +127,31 @@ fn main() -> eframe::Result {
             Ok(Box::new(app::PeroxApp::new(&cc.egui_ctx, open)))
         }),
     )
+}
+
+fn absolute_cargo_messages(args: &[std::ffi::OsString]) -> i32 {
+    use std::io::{BufRead, Write};
+    let (Some(root), Some(program)) = (args.first(), args.get(2)) else {
+        eprintln!("usage: peroxide --absolute-cargo-messages <root> -- <program> <args…>");
+        return 2;
+    };
+    let root = std::path::PathBuf::from(root);
+    let mut child = match std::process::Command::new(program)
+        .args(&args[3..])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{}: {e}", program.to_string_lossy());
+            return 1;
+        }
+    };
+    if let Some(out) = child.stdout.take() {
+        let mut stdout = std::io::stdout().lock();
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            let _ = writeln!(stdout, "{}", perox_lsp::light::absolute_spans(&line, &root));
+        }
+    }
+    child.wait().ok().and_then(|s| s.code()).unwrap_or(1)
 }

@@ -77,6 +77,13 @@ The editor has rust-analyzer: completion, hover, go to definition (⌘-click),
 references, rename and quick fixes (⌘.). It starts when a Rust file is opened and stops
 when none is, so a project you only design costs nothing.
 
+It runs **light** by default: it reads your code and the libraries it can name (Slint,
+`perox_ui`, std, anything in your Cargo.toml), not the platform layers under them
+(windowing, OS bindings, renderers, fonts). A window app's rust-analyzer takes about
+500 MB instead of about 3 GB, with the same completions. The check on save still builds
+everything, so its errors are exactly the compiler's. **Code › Full Code Analysis**
+analyses every library, if you need to explore one of those layers.
+
 ## 4. Run, debug, test
 
 | | |

@@ -2185,6 +2185,21 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "on_save": s.lsp.check_command }))
             },
         ),
+        (
+            CommandSpec::new("editor.toggle_full_analysis", "Full Code Analysis", Access::Edit)
+                .description("Switches rust-analyzer between light analysis (the default: the libraries your code can name, a fraction of the memory) and analysing every library, platform layers included. Restarts rust-analyzer."),
+            |s, _| {
+                s.settings.full_analysis = !s.settings.full_analysis;
+                s.settings.save();
+                s.lsp.full_analysis = s.settings.full_analysis;
+                if let Some(root) = s.project.as_ref().map(|p| p.root.clone()) {
+                    s.lsp.start(&root);
+                }
+                let mode = if s.settings.full_analysis { "full" } else { "light" };
+                s.status = format!("Code analysis: {mode}");
+                Ok(json!({ "analysis": mode }))
+            },
+        ),
         (build("build.stop", "Stop", "Stops the running cargo command and the program it started."), |s, _| {
             match &mut s.build.job {
                 Some(job) => {

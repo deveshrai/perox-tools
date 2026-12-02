@@ -44,6 +44,7 @@ pub fn for_command(id: &str) -> Icon {
         "test.discover" => Icon::RefreshCw,
         "test.go_to" => Icon::ArrowRight,
         "build.clippy" | "editor.toggle_clippy_on_save" => Icon::ShieldCheck,
+        "editor.toggle_full_analysis" => Icon::Gauge,
         "build.clippy_fix" => Icon::Lightbulb,
         "build.fmt" | "build.fmt_check" => Icon::Paintbrush,
         "build.stop" => Icon::Square,

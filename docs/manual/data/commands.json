@@ -2100,6 +2100,19 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Switches rust-analyzer between light analysis (the default: the libraries your code can name, a fraction of the memory) and analysing every library, platform layers included. Restarts rust-analyzer.",
+      "id": "editor.toggle_full_analysis",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Full Code Analysis"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Types text into the active editor at the cursor, keystroke by keystroke, as a person would: brackets auto-close, Enter indents, and the completion popup opens. Use editor.completions to see it. Optionally move the cursor first (1-based line/column).",
       "id": "editor.type",
       "params": {

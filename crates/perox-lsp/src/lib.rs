@@ -4,6 +4,7 @@
 //! the app, next to the documents.
 
 pub mod client;
+pub mod light;
 pub mod rust_analyzer;
 pub mod uri;
 

@@ -356,6 +356,23 @@ impl PeroxApp {
                     actions.push("editor.toggle_clippy_on_save");
                     ui.close();
                 }
+                let label = if self.state.settings.full_analysis {
+                    "Light Code Analysis"
+                } else {
+                    "Full Code Analysis"
+                };
+                if ui
+                    .add(perox_icons::button(ui, Icon::Gauge, label, ""))
+                    .on_hover_text(
+                        "Light (the default): rust-analyzer reads the libraries your code can \
+                         name, in a fraction of the memory. Full: every library, platform \
+                         layers included.",
+                    )
+                    .clicked()
+                {
+                    actions.push("editor.toggle_full_analysis");
+                    ui.close();
+                }
                 ui.separator();
                 item(ui, actions, "build.clippy_fix");
                 item(ui, actions, "build.fmt");

@@ -16,7 +16,8 @@ use serde_json::{Value, json};
 
 use crate::docs::{DocId, Docs};
 
-type Started = Result<(RustAnalyzer, Receiver<Event>), String>;
+/// rust-analyzer, its events, and (light analysis) the folders of generated code to watch.
+type Started = Result<(RustAnalyzer, Receiver<Event>, Vec<PathBuf>), String>;
 
 enum State {
     Off,
@@ -24,6 +25,11 @@ enum State {
     Running {
         ra: RustAnalyzer,
         events: Receiver<Event>,
+        /// Generated code rust-analyzer reads (a form's Rust), and when it was last
+        /// told of a change in it: it isn't told otherwise (see [`Lsp::watch_generated`]).
+        generated: Vec<PathBuf>,
+        generated_at: std::time::SystemTime,
+        looked: Instant,
     },
     Failed,
 }
@@ -113,6 +119,8 @@ pub enum Effect {
 pub struct Lsp {
     /// What rust-analyzer runs on save: `clippy` (lints as you save) or `check`.
     pub check_command: &'static str,
+    /// Analyse every library (off: light analysis, see perox_lsp::light).
+    pub full_analysis: bool,
     state: State,
     pending: HashMap<i64, Pending>,
     /// Open documents and the version last sent.
@@ -241,10 +249,59 @@ fn kind(n: Option<u64>, label: &str) -> Kind {
     }
 }
 
+/// Light analysis for the project at `root` (perox_lsp::light): writes its crate graph
+/// for rust-analyzer, and the check on save's command line (through this program, which
+/// makes cargo's file names absolute). `None` (full analysis) if that can't be done.
+fn light_setup(
+    root: &Path,
+    check: &str,
+    env: &[(String, String)],
+) -> Option<perox_lsp::rust_analyzer::LightSetup> {
+    use perox_lsp::rust_analyzer::{LightSetup, analyzer_env, analyzer_target_dir};
+    let cargo = perox_build::tools::cargo()?;
+    let mut env = env.to_vec();
+    if let Some((k, v)) = analyzer_env(root) {
+        env.push((k.into(), v.into()));
+    }
+    let target = analyzer_target_dir(root);
+    let light = match perox_lsp::light::write(root, &cargo, &env, &target, check) {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("light analysis unavailable, analysing everything: {e}");
+            return None;
+        }
+    };
+    eprintln!(
+        "light analysis: {} crates of {}",
+        light.crates, light.packages
+    );
+    let me = std::env::current_exe().ok()?;
+    let s = |p: &Path| p.to_string_lossy().into_owned();
+    Some(LightSetup {
+        project: light.path,
+        generated: light.generated,
+        check: vec![
+            s(&me),
+            "--absolute-cargo-messages".into(),
+            s(root),
+            "--".into(),
+            s(&cargo),
+            check.into(),
+            "--message-format=json".into(),
+            "--all-targets".into(),
+            "--manifest-path".into(),
+            s(&root.join("Cargo.toml")),
+            "--target-dir".into(),
+            s(&target),
+        ],
+    })
+}
+
 impl Lsp {
     pub fn new(ctx: egui::Context) -> Self {
         Self {
             check_command: "clippy",
+            full_analysis: false,
             state: State::Off,
             pending: HashMap::new(),
             opened: HashMap::new(),
@@ -286,12 +343,28 @@ impl Lsp {
         let root = root.to_owned();
         let ctx = self.ctx.clone();
         let check = self.check_command;
+        let full = self.full_analysis;
         std::thread::spawn(move || {
             let wake_ctx = ctx.clone();
             let env = perox_build::tools::env();
-            let result = perox_lsp::rust_analyzer::start(&program, &root, &env, check, move || {
-                wake_ctx.request_repaint_after(crate::perf::WAKE)
-            });
+            let light = if full {
+                None
+            } else {
+                light_setup(&root, check, &env)
+            };
+            let generated = light
+                .as_ref()
+                .map(|l| l.generated.clone())
+                .unwrap_or_default();
+            let result = perox_lsp::rust_analyzer::start(
+                &program,
+                &root,
+                &env,
+                check,
+                light.as_ref(),
+                move || wake_ctx.request_repaint_after(crate::perf::WAKE),
+            )
+            .map(|(ra, events)| (ra, events, generated));
             let _ = tx.send(result);
             ctx.request_repaint();
         });
@@ -382,6 +455,26 @@ impl Lsp {
     }
 
     pub fn did_save(&mut self, id: DocId, docs: &Docs) {
+        // Light analysis reads the crate graph once, when rust-analyzer starts: a changed
+        // Cargo.toml (a dependency added) starts it again, as full analysis reloads.
+        if !self.full_analysis
+            && self.ra().is_some()
+            && let Some(doc) = docs.get(id)
+            && doc.path.file_name().is_some_and(|n| n == "Cargo.toml")
+            && let Some(root) = self.root.clone()
+        {
+            self.start(&root);
+            return;
+        }
+        // A saved form: its Rust is made by the build script, which the check runs. The
+        // new code reaches rust-analyzer through watch_generated.
+        if let (Some(doc), Some(ra)) = (docs.get(id), self.ra())
+            && doc.path.extension().is_some_and(|e| e == "slint")
+        {
+            ra.client
+                .notify("rust-analyzer/runFlycheck", json!({ "textDocument": null }));
+            return;
+        }
         if let (Some(doc), Some(ra)) = (docs.get(id), self.ra())
             && self.opened.contains_key(&id)
         {
@@ -548,6 +641,40 @@ impl Lsp {
     // ── answers ───────────────────────────────────────────────────────────
 
     /// Call every frame: finishes startup, applies answers, sends due semantic requests.
+    /// Tells rust-analyzer when generated code it reads has changed (once a second at
+    /// most): with light analysis it doesn't watch the build folder, so a form's new
+    /// properties and callbacks wouldn't complete until it restarted.
+    fn watch_generated(&mut self) {
+        let State::Running {
+            ra,
+            generated,
+            generated_at,
+            looked,
+            ..
+        } = &mut self.state
+        else {
+            return;
+        };
+        if generated.is_empty() || looked.elapsed() < Duration::from_secs(1) {
+            return;
+        }
+        *looked = Instant::now();
+        let Some(now) = newest(generated) else { return };
+        if now <= *generated_at {
+            return;
+        }
+        *generated_at = now;
+        let changes: Vec<Value> = generated
+            .iter()
+            .flat_map(|d| rust_files(d))
+            .map(|f| json!({ "uri": uri::from_path(&f), "type": 2 }))
+            .collect();
+        ra.client.notify(
+            "workspace/didChangeWatchedFiles",
+            json!({ "changes": changes }),
+        );
+    }
+
     pub fn poll(&mut self, docs: &mut Docs, recency: &Recency) -> Vec<Effect> {
         let mut effects = Vec::new();
         self.start_or_stop(docs);
@@ -555,8 +682,15 @@ impl Lsp {
             && let Ok(result) = rx.try_recv()
         {
             match result {
-                Ok((ra, events)) => {
-                    self.state = State::Running { ra, events };
+                Ok((ra, events, generated)) => {
+                    let generated_at = newest(&generated).unwrap_or(std::time::UNIX_EPOCH);
+                    self.state = State::Running {
+                        ra,
+                        events,
+                        generated,
+                        generated_at,
+                        looked: Instant::now(),
+                    };
                     self.status = "rust-analyzer: loading the project".into();
                     let ids: Vec<DocId> = docs.list.iter().map(|d| d.id).collect();
                     for id in ids {
@@ -571,6 +705,7 @@ impl Lsp {
                 }
             }
         }
+        self.watch_generated();
         let events: Vec<Event> = match &self.state {
             State::Running { events, .. } => events.try_iter().collect(),
             _ => Vec::new(),
@@ -1194,6 +1329,31 @@ fn readable_suggestion(message: &str, insertion: bool) -> String {
     message.to_owned()
 }
 
+/// The Rust files in a folder of generated code (and its folders).
+fn rust_files(dir: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut todo = vec![dir.to_owned()];
+    while let Some(d) = todo.pop() {
+        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                todo.push(p);
+            } else if p.extension().is_some_and(|x| x == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// When the newest of those files was written.
+fn newest(dirs: &[PathBuf]) -> Option<std::time::SystemTime> {
+    dirs.iter()
+        .flat_map(|d| rust_files(d))
+        .filter_map(|f| f.metadata().and_then(|m| m.modified()).ok())
+        .max()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1337,9 +1497,15 @@ mod tests {
         let file = dir.join("src/main.rs");
         let initial = fixture.replace("CASE", "");
         std::fs::write(&file, &initial).unwrap();
-        let (ra, events) =
-            perox_lsp::rust_analyzer::start(&ra, &dir, &perox_build::tools::env(), "check", || {})
-                .unwrap();
+        let (ra, events) = perox_lsp::rust_analyzer::start(
+            &ra,
+            &dir,
+            &perox_build::tools::env(),
+            "check",
+            None,
+            || {},
+        )
+        .unwrap();
         let uri = uri::from_path(&file);
         ra.client.notify("textDocument/didOpen", json!({ "textDocument": { "uri": uri, "languageId": "rust", "version": 0, "text": initial } }));
         let wait = |id: i64| -> Value {

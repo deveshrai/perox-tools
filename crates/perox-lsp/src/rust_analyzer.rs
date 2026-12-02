@@ -81,13 +81,34 @@ pub const TOKEN_MODIFIERS: &[&str] = &[
 /// share their compiled libraries in one build folder (.cargo/config.toml): the checks
 /// get a shared folder of their own beside it, so they're shared between apps too.
 fn cargo_options(root: &Path) -> Value {
-    let shared = std::fs::read_to_string(root.join(".cargo").join("config.toml"))
-        .is_ok_and(|c| c.contains("build/peroxide-apps"));
     let mut o = json!({ "buildScripts": { "enable": true }, "targetDir": true });
-    if shared {
-        o["extraEnv"] = json!({ "CARGO_BUILD_BUILD_DIR": ANALYZER_BUILD_DIR });
+    if let Some((k, v)) = analyzer_env(root) {
+        o["extraEnv"] = json!({ k: v });
     }
     o
+}
+
+/// The environment rust-analyzer's own cargo runs need: for PeroxIDE apps, which share
+/// their compiled libraries, the shared build folder of its own.
+pub fn analyzer_env(root: &Path) -> Option<(&'static str, &'static str)> {
+    std::fs::read_to_string(root.join(".cargo").join("config.toml"))
+        .is_ok_and(|c| c.contains("build/peroxide-apps"))
+        .then_some(("CARGO_BUILD_BUILD_DIR", ANALYZER_BUILD_DIR))
+}
+
+/// Where rust-analyzer's own checks build: `target/rust-analyzer`, as with `targetDir`.
+pub fn analyzer_target_dir(root: &Path) -> std::path::PathBuf {
+    root.join("target").join("rust-analyzer")
+}
+
+/// Light analysis ([`crate::light`]): the project file to load, and the command line
+/// of the check on save (cargo's JSON with absolute file names).
+#[derive(Debug, Clone)]
+pub struct LightSetup {
+    pub project: std::path::PathBuf,
+    pub check: Vec<String>,
+    /// Folders of generated code to watch ([`crate::light::Light::generated`]).
+    pub generated: Vec<std::path::PathBuf>,
 }
 
 /// The build folder rust-analyzer's checks of PeroxIDE apps share (cargo fills in the
@@ -95,9 +116,9 @@ fn cargo_options(root: &Path) -> Value {
 pub const ANALYZER_BUILD_DIR: &str = "{cargo-cache-home}/build/peroxide-apps-analyzer";
 
 /// `check_command`: what rust-analyzer runs on save, `"clippy"` or `"check"`.
-pub fn initialize_params(root: &Path, check_command: &str) -> Value {
+pub fn initialize_params(root: &Path, check_command: &str, light: Option<&LightSetup>) -> Value {
     let root_uri = uri::from_path(root);
-    json!({
+    let mut params = json!({
         "processId": std::process::id(),
         "clientInfo": { "name": "PeroxIDE", "version": env!("CARGO_PKG_VERSION") },
         "rootUri": root_uri,
@@ -188,7 +209,16 @@ pub fn initialize_params(root: &Path, check_command: &str) -> Value {
             // the compiler check on save instead.
             "diagnostics": { "experimental": { "enable": false } }
         }
-    })
+    });
+    if let Some(l) = light {
+        let o = &mut params["initializationOptions"];
+        o["linkedProjects"] = json!([l.project.to_string_lossy()]);
+        o["check"]["overrideCommand"] = json!(l.check);
+        if let Some((k, v)) = analyzer_env(root) {
+            o["check"]["extraEnv"] = json!({ k: v });
+        }
+    }
+    params
 }
 
 /// Merges `extra` into `base`: objects key by key, anything else replaced.
@@ -232,11 +262,12 @@ pub fn start(
     root: &Path,
     env: &[(String, String)],
     check_command: &str,
+    light: Option<&LightSetup>,
     wake: impl Fn() + Send + Sync + 'static,
 ) -> Result<(RustAnalyzer, Receiver<Event>), String> {
     let (client, events) = Client::spawn(program, &[], root, env, wake)
         .map_err(|e| format!("couldn't start rust-analyzer: {e}"))?;
-    let mut params = initialize_params(root, check_command);
+    let mut params = initialize_params(root, check_command, light);
     // `PEROXIDE_RA_OPTIONS`: JSON merged over the options (for measuring, and for users
     // who want rust-analyzer set differently).
     if let Some(extra) = std::env::var("PEROXIDE_RA_OPTIONS")
