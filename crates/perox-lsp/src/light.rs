@@ -557,15 +557,26 @@ mod tests {
 
     #[test]
     fn spans_become_absolute() {
-        let line = r#"{"reason":"compiler-message","message":{"spans":[{"file_name":"src/main.rs"}],"children":[{"spans":[{"file_name":"/abs/lib.rs"}]}]}}"#;
-        let out: Value = serde_json::from_str(&absolute_spans(line, Path::new("/p"))).unwrap();
-        assert_eq!(out["message"]["spans"][0]["file_name"], "/p/src/main.rs");
+        // Paths as the OS writes them: a relative one is joined to the root; an absolute
+        // one (a library's) is kept.
+        let root = std::env::temp_dir().join("p");
+        let lib = std::env::temp_dir().join("abs").join("lib.rs");
+        let rel = Path::new("src").join("main.rs");
+        let line = json!({ "reason": "compiler-message", "message": {
+            "spans": [{ "file_name": rel.to_string_lossy() }],
+            "children": [{ "spans": [{ "file_name": lib.to_string_lossy() }] }] } })
+        .to_string();
+        let out: Value = serde_json::from_str(&absolute_spans(&line, &root)).unwrap();
+        assert_eq!(
+            out["message"]["spans"][0]["file_name"],
+            json!(root.join(&rel).to_string_lossy())
+        );
         assert_eq!(
             out["message"]["children"][0]["spans"][0]["file_name"],
-            "/abs/lib.rs"
+            json!(lib.to_string_lossy())
         );
         // Anything else passes through as it was.
-        assert_eq!(absolute_spans("not json", Path::new("/p")), "not json");
+        assert_eq!(absolute_spans("not json", &root), "not json");
     }
 
     /// A small cargo graph: app → slint → (winit, i-slint-core); app → image (direct, kept
