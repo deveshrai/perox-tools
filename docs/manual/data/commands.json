@@ -3436,7 +3436,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Saves a PNG of the IDE window and returns its path, so you can look at what's on screen. The file is written within a moment of the call; read it after that.",
+      "description": "Saves a PNG of the IDE window and returns its path, so you can look at what's on screen. The file is written with the next frame the window draws, a moment after the call; wait for it before reading. A window that isn't being drawn (the screen locked, the window hidden) writes nothing until it's drawn again.",
       "id": "view.screenshot",
       "params": {
         "properties": {

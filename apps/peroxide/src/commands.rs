@@ -322,14 +322,22 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.screenshot", "Screenshot of the IDE", Access::Read)
-                .description("Saves a PNG of the IDE window and returns its path, so you can look at what's on screen. The file is written within a moment of the call; read it after that.")
+                .description("Saves a PNG of the IDE window and returns its path, so you can look at what's on screen. The file is written with the next frame the window draws, a moment after the call; wait for it before reading. A window that isn't being drawn (the screen locked, the window hidden) writes nothing until it's drawn again.")
                 .params(json!({ "type": "object", "properties": {
                     "path": { "type": "string", "description": "Where to save; default: a temporary file." }
                 }})),
             |s, inv| {
                 let path = match inv.args.get("path").and_then(Value::as_str) {
                     Some(p) => std::path::PathBuf::from(p),
-                    None => std::env::temp_dir().join(format!("peroxide-screenshot-{}.png", chrono::Local::now().format("%Y%m%d-%H%M%S"))),
+                    // To the millisecond, and numbered: two in one second were one file.
+                    None => {
+                        static N: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+                        let n = N.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        std::env::temp_dir().join(format!(
+                            "peroxide-screenshot-{}-{n}.png",
+                            chrono::Local::now().format("%Y%m%d-%H%M%S%.3f")
+                        ))
+                    }
                 };
                 let target = path.clone();
                 let save = egui::ScreenshotCallback::new(move |img| {

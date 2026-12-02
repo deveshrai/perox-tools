@@ -132,19 +132,12 @@ impl Recorder {
     }
 
     pub fn show_keys(&mut self, keys: &str, secs: f64) {
-        self.keys = Some((
-            keys.to_owned(),
-            Instant::now() + Duration::from_secs_f64(secs),
-        ));
+        self.keys = Some((keys.to_owned(), Instant::now() + shown_for(secs)));
     }
 
     pub fn show_caption(&mut self, text: &str, secs: f64) {
-        self.caption = (!text.is_empty()).then(|| {
-            (
-                text.to_owned(),
-                Instant::now() + Duration::from_secs_f64(secs),
-            )
-        });
+        self.caption =
+            (!text.is_empty()).then(|| (text.to_owned(), Instant::now() + shown_for(secs)));
     }
 
     /// Each frame, after everything else is drawn: the overlays, then (when it's time)
@@ -256,4 +249,14 @@ fn keep_awake() -> Awake {
 #[cfg(not(target_os = "macos"))]
 fn keep_awake() -> Awake {
     Awake
+}
+
+/// How long a caption or key badge shows: `secs`, kept to 0–10 minutes (a negative or
+/// endless time from an agent panicked in Duration).
+fn shown_for(secs: f64) -> Duration {
+    Duration::from_secs_f64(if secs.is_finite() {
+        secs.clamp(0.0, 600.0)
+    } else {
+        0.0
+    })
 }
