@@ -326,10 +326,24 @@ impl PlainErrors {
     }
 }
 
+/// cargo's warning that `src/main.rs` is both the program and the library: every
+/// PeroxIDE app is both (the library is what Android starts), so it says nothing.
+fn expected_noise(line: &str) -> bool {
+    let t = line.trim_start();
+    (line.contains("found to be present in multiple build targets") && line.contains("main.rs"))
+        || ((t.starts_with("* `lib` target `") || t.starts_with("* `bin` target `"))
+            && line.starts_with("  "))
+        || (t.starts_with("warning: `") && t.ends_with("(manifest) generated 1 warning"))
+}
+
 /// cargo's JSON messages, its progress lines, and with `run`/`test`, the program's own output.
 pub fn parse_stdout_line(line: &str, root: &Path) -> Vec<Event> {
     if !line.starts_with('{') {
-        return vec![Event::Line(strip_ansi(line))];
+        let plain = strip_ansi(line);
+        if expected_noise(&plain) {
+            return Vec::new();
+        }
+        return vec![Event::Line(plain)];
     }
     let Ok(v) = serde_json::from_str::<Value>(line) else {
         return vec![Event::Line(strip_ansi(line))];
@@ -400,6 +414,32 @@ pub fn strip_ansi(s: &str) -> String {
         out.push(c);
     }
     out
+}
+
+#[cfg(test)]
+mod noise_tests {
+    use super::*;
+
+    #[test]
+    fn the_shared_main_warning_is_left_out() {
+        let root = Path::new("/p");
+        for l in [
+            "warning: Cargo.toml: file `/p/src/main.rs` found to be present in multiple build targets:",
+            "  * `lib` target `my_app`",
+            "  * `bin` target `my-app`",
+            "warning: `my-app` (manifest) generated 1 warning",
+        ] {
+            assert!(parse_stdout_line(l, root).is_empty(), "{l}");
+        }
+        assert_eq!(
+            parse_stdout_line("   Compiling my-app v0.1.0", root).len(),
+            1
+        );
+        assert_eq!(
+            parse_stdout_line("warning: unused manifest key: foo", root).len(),
+            1
+        );
+    }
 }
 
 #[cfg(test)]
