@@ -201,7 +201,7 @@ fn delete_member(src: &str, span: Range<usize>) -> TextEdit {
     if src[ls..span.start].trim().is_empty() && (after.is_empty() || after.starts_with("//")) {
         let end = if le < src.len() { le + 1 } else { le };
         return TextEdit {
-            range: ls..end,
+            range: comment_above(src, ls, end)..end,
             text: String::new(),
         };
     }
@@ -211,6 +211,27 @@ fn delete_member(src: &str, span: Range<usize>) -> TextEdit {
         range: span.start..end,
         text: String::new(),
     }
+}
+
+/// Where a deleted line's own comment starts: the `//` lines right above it, when the
+/// two stand alone (a blank line, the block's end or the file's end follows). A comment
+/// over the first of a group (`// What the Rust code reads…` over several properties)
+/// is the group's, and stays; so do `// ANCHOR` markers.
+fn comment_above(src: &str, deleted_start: usize, deleted_end: usize) -> usize {
+    let next = src[deleted_end..].lines().next().map(str::trim);
+    if !matches!(next, None | Some("") | Some("}") | Some("};")) {
+        return deleted_start;
+    }
+    let mut start = deleted_start;
+    while start > 0 {
+        let prev = line_start(src, start - 1);
+        let text = src[prev..start].trim();
+        if !text.starts_with("//") || text.starts_with("// ANCHOR") {
+            break;
+        }
+        start = prev;
+    }
+    start
 }
 
 fn component<'a>(doc: &'a crate::Document, name: &str) -> Result<&'a Component, EditError> {
@@ -1189,6 +1210,44 @@ mod tests {
         let out = run(remove_property(SRC, "Main", &[], "title"));
         assert!(!out.contains("title") && !out.contains("keep me"), "{out}");
         assert!(out.contains("{\n    callback go();"), "{out}");
+    }
+
+    #[test]
+    fn a_removed_property_takes_its_own_comment_not_a_groups() {
+        let src = "export component Main inherits Window {
+    title: \"Hi\";
+    // Typing goes to the name field as the window opens.
+    forward-focus: edit;
+
+    // What the Rust code reads and writes.
+    in-out property <string> name;
+    in-out property <string> greeting;
+    // ANCHOR: x
+    width: 10px;
+
+    edit := LineEdit { }
+}
+";
+        // A comment and property standing alone go together.
+        let out = apply(
+            src,
+            &remove_property(src, "Main", &[], "forward-focus").unwrap(),
+        );
+        assert!(
+            !out.contains("Typing goes") && out.contains("title: \"Hi\";\n\n    // What"),
+            "{out}"
+        );
+        // The first of a group: the group's comment stays.
+        let out = apply(src, &remove_property_decl(src, "Main", "name").unwrap());
+        assert!(
+            out.contains(
+                "// What the Rust code reads and writes.\n    in-out property <string> greeting;"
+            ),
+            "{out}"
+        );
+        // An ANCHOR marker stays.
+        let out = apply(src, &remove_property(src, "Main", &[], "width").unwrap());
+        assert!(out.contains("// ANCHOR: x"), "{out}");
     }
 
     #[test]
