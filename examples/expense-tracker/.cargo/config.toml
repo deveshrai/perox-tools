@@ -1,5 +1,0 @@
-# PeroxIDE apps share compiled libraries (Slint and the rest) in one folder, so a new
-# app's first build takes seconds. Your app's own build is still in ./target.
-# Delete this file to build everything in ./target instead.
-[build]
-build-dir = "{cargo-cache-home}/build/peroxide-apps"
