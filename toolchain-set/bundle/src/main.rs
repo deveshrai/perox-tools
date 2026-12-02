@@ -9,6 +9,13 @@
 //! - `crates/`: every crate a new app's build needs (cargo's downloaded `.crate` files
 //!   and index entries) and the lockfile that pins them, so a new app builds without
 //!   downloading anything. The IDE copies them into cargo's cache when it makes one.
+//!
+//! With `PEROX_ANDROID=1` it puts together PeroxIDE for Android's bundle (carried in the
+//! APK and unpacked on the device): the toolchain is Rust built for Android hosts
+//! (`PEROX_ANDROID_DIST`: x.py's dist folder), with cargo for Android
+//! (`PEROX_ANDROID_CARGO`), perox-ld built for Android, and `PEROX_ANDROID_EXTRA`'s
+//! `android-ndk/` and `skia/`; the SDK carries `third_party/`; the crates cover apps'
+//! Android builds.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -28,7 +35,15 @@ fn main() {
     let _ = std::fs::create_dir_all(&out);
     // Without Windows' `\\?\` prefix, which TOML paths and cargo don't take.
     let out = perox_build::canonical(&out);
-    let steps: [(&str, Step); 3] = [("sdk", sdk), ("toolchain", toolchain), ("crates", crates)];
+    let steps: [(&str, Step); 3] = if android() {
+        [
+            ("sdk", sdk),
+            ("toolchain", android_toolchain),
+            ("crates", crates),
+        ]
+    } else {
+        [("sdk", sdk), ("toolchain", toolchain), ("crates", crates)]
+    };
     for (name, step) in steps {
         println!("bundle: {name}…");
         if let Err(e) = step(&root, &out) {
@@ -37,6 +52,91 @@ fn main() {
         }
     }
     println!("bundle: done, in {}", out.display());
+}
+
+fn android() -> bool {
+    std::env::var_os("PEROX_ANDROID").is_some()
+}
+
+fn env_path(name: &str) -> Res<PathBuf> {
+    std::env::var_os(name)
+        .map(PathBuf::from)
+        .ok_or(format!("{name} isn't set"))
+}
+
+/// Rust built for Android hosts, from x.py's dist tarballs, with what PeroxIDE adds.
+fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
+    let dir = out.join("toolchain");
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).map_err(io(&dir))?;
+    let dist = env_path("PEROX_ANDROID_DIST")?;
+    let v = perox_build::tools::RUST_VERSION;
+    let mut bytes = 0;
+    for c in [
+        "rustc",
+        "rust-std",
+        "rustfmt",
+        "clippy",
+        "rust-analyzer",
+        "rust-src",
+    ] {
+        let name = if c == "rust-src" {
+            format!("{c}-{v}")
+        } else {
+            format!("{c}-{v}-aarch64-linux-android")
+        };
+        let tarball = dist.join(format!("{name}.tar.gz"));
+        let f = std::fs::File::open(&tarball).map_err(io(&tarball))?;
+        let mut a = tar::Archive::new(flate2::read::GzDecoder::new(f));
+        let unpacked = out.join("dist-work");
+        let _ = std::fs::remove_dir_all(&unpacked);
+        a.unpack(&unpacked).map_err(io(&tarball))?;
+        // Each tarball: <name>/components lists folders whose contents merge into the
+        // toolchain.
+        let top = unpacked.join(&name);
+        let comps = std::fs::read_to_string(top.join("components")).map_err(io(&top))?;
+        for comp in comps.lines().filter(|l| !l.is_empty()) {
+            bytes += copy_tree(&top.join(comp), &dir, &["doc", "man", "manifest.in"])?;
+        }
+        let _ = std::fs::remove_dir_all(&unpacked);
+    }
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).map_err(io(&bin))?;
+    let cargo = env_path("PEROX_ANDROID_CARGO")?;
+    bytes += std::fs::copy(&cargo, bin.join("cargo")).map_err(io(&cargo))?;
+    let ld = root.join("target-android/aarch64-linux-android/release/perox-ld");
+    bytes += std::fs::copy(&ld, bin.join("perox-ld")).map_err(|e| {
+        format!(
+            "{}: {e} (cargo build --release -p perox-ld --target aarch64-linux-android)",
+            ld.display()
+        )
+    })?;
+    let extra = env_path("PEROX_ANDROID_EXTRA")?;
+    bytes += copy_tree(
+        &extra.join("android-ndk"),
+        &dir.join("lib/android-ndk"),
+        &[],
+    )?;
+    bytes += copy_tree(&extra.join("skia"), &dir.join("skia"), &[])?;
+    for b in ["cargo", "perox-ld"] {
+        set_executable(&bin.join(b))?;
+    }
+    println!(
+        "  toolchain: Rust {v} for Android hosts, {} MB",
+        bytes / 1_000_000
+    );
+    Ok(())
+}
+
+#[cfg(unix)]
+fn set_executable(p: &Path) -> Res<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o755)).map_err(io(p))
+}
+
+#[cfg(not(unix))]
+fn set_executable(_: &Path) -> Res<()> {
+    Ok(())
 }
 
 fn io(what: &Path) -> impl Fn(std::io::Error) -> String + '_ {
@@ -168,6 +268,17 @@ fn sdk(root: &Path, out: &Path) -> Res<()> {
             String::from_utf8_lossy(&ok.stderr)
         ));
     }
+    // Android: PeroxIDE's copies of crates that need tools a device lacks; apps made on
+    // Android patch them in (templates::android_section).
+    if android() {
+        for c in ["rfd", "i-slint-backend-android-activity"] {
+            copy_tree(
+                &root.join("third_party").join(c),
+                &dir.join("third_party").join(c),
+                &["target", ".github"],
+            )?;
+        }
+    }
     println!("  sdk: {}", crates.join(", "));
     Ok(())
 }
@@ -237,6 +348,17 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
         ),
     )
     .map_err(io(&work))?;
+    if android() {
+        // As templates::android_section adds to apps made on Android.
+        let third = |c: &str| path(&format!("third_party/{c}"));
+        let mut m = std::fs::read_to_string(work.join("Cargo.toml")).map_err(io(&work))?;
+        m.push_str(&format!(
+            "\n[target.'cfg(target_os = \"android\")'.dependencies]\nslint = {{ version = \"=1.19.0\", features = [\"backend-android-activity-06\"] }}\n\n[patch.crates-io]\nrfd = {{ path = \"{rfd}\" }}\ni-slint-backend-android-activity = {{ path = \"{sa}\" }}\n",
+            rfd = third("rfd"),
+            sa = third("i-slint-backend-android-activity"),
+        ));
+        std::fs::write(work.join("Cargo.toml"), m).map_err(io(&work))?;
+    }
     std::fs::write(work.join("src/main.rs"), "fn main() {}\n").map_err(io(&work))?;
     let cargo = perox_build::tools::cargo().ok_or("no cargo")?;
     let run = |args: &[&str]| -> Res<()> {

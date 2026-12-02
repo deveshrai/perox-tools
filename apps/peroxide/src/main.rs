@@ -127,6 +127,15 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
                 home.join("toolchain/bin/perox-ld"),
             );
+            // Slint draws Android apps with Skia: its prebuilt archive comes in the
+            // toolchain, so apps build offline.
+            std::env::set_var(
+                "SKIA_BINARIES_URL",
+                format!(
+                    "file://{}/skia-binaries-{{key}}.tar.gz",
+                    home.join("toolchain/skia").display()
+                ),
+            );
             if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
                 std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
             }

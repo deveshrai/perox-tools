@@ -5711,7 +5711,9 @@ dependencies = [
 name = "perox-bundle"
 version = "0.8.1"
 dependencies = [
+ "flate2",
  "perox-build",
+ "tar",
  "toml",
 ]
 
