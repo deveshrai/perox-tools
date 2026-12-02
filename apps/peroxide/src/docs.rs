@@ -88,7 +88,7 @@ impl Docs {
 
     pub fn save(&mut self, id: DocId) -> Result<PathBuf, String> {
         let doc = self.get_mut(id).ok_or("No such document.")?;
-        std::fs::write(&doc.path, doc.editor.core.text())
+        crate::atomic::write(&doc.path, doc.editor.core.text().as_bytes())
             .map_err(|e| format!("Couldn't save {}: {e}", doc.path.display()))?;
         doc.editor.core.doc.mark_saved();
         Ok(doc.path.clone())

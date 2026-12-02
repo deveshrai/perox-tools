@@ -832,7 +832,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     }
                     let file = perox_slint::project::find(&dir).unwrap_or_else(|| dir.join(perox_slint::project::FILE_NAME));
                     let old = std::fs::read_to_string(&file).unwrap_or_default();
-                    std::fs::write(&file, perox_slint::project::write(&old, &ui_settings)).map_err(|e| err(e.to_string()))?;
+                    crate::atomic::write(&file, perox_slint::project::write(&old, &ui_settings).as_bytes()).map_err(|e| err(e.to_string()))?;
                     // Open designers pick it up on their next read; make it now.
                     for d in s.docs.list.iter_mut() {
                         if let Some(des) = d.designer.as_mut() {
@@ -905,7 +905,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let po_path = perox_slint::i18n::po_path(&ui, lang, &domain);
                 let mut po = std::fs::read_to_string(&po_path).map(|t| perox_slint::i18n::parse_po(&t)).unwrap_or_default();
                 po.set(&m.context, &m.id, inv.str_arg("translation")?);
-                std::fs::write(&po_path, perox_slint::i18n::write_po(lang, &msgs, &po)).map_err(|e| err(e.to_string()))?;
+                crate::atomic::write(&po_path, perox_slint::i18n::write_po(lang, &msgs, &po).as_bytes()).map_err(|e| err(e.to_string()))?;
                 Ok(json!({ "context": m.context, "saved": po_path }))
             },
         ),
@@ -943,7 +943,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     ui_settings.database = Some(f.to_owned());
                     let file = perox_slint::project::find(&dir).unwrap_or_else(|| dir.join(perox_slint::project::FILE_NAME));
                     let old = std::fs::read_to_string(&file).unwrap_or_default();
-                    std::fs::write(&file, perox_slint::project::write(&old, &ui_settings)).map_err(|e| err(e.to_string()))?;
+                    crate::atomic::write(&file, perox_slint::project::write(&old, &ui_settings).as_bytes()).map_err(|e| err(e.to_string()))?;
                     for d in s.docs.list.iter_mut() {
                         if let Some(des) = d.designer.as_mut() {
                             let _ = des.set_app_ui(&ui_settings);
@@ -998,7 +998,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     if let Ok(t) = std::fs::read_to_string(&f)
                         && let Some(n) = perox_designer::data::with_sqlite_feature(&t)
                     {
-                        std::fs::write(&f, n).map_err(|e| err(e.to_string()))?;
+                        crate::atomic::write(&f, n.as_bytes()).map_err(|e| err(e.to_string()))?;
                         cargo = Some("perox-ui feature sqlite turned on");
                     }
                 }
@@ -1090,7 +1090,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let json_dir = file.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
                 let rel = pathdiff_rel(&lib, &json_dir);
                 let old = std::fs::read_to_string(&file).unwrap_or_default();
-                std::fs::write(&file, perox_slint::project::add_library(&old, name, &rel)).map_err(|e| err(e.to_string()))?;
+                crate::atomic::write(&file, perox_slint::project::add_library(&old, name, &rel).as_bytes()).map_err(|e| err(e.to_string()))?;
                 Ok(json!({ "library": name, "path": rel, "import_from": format!("@{name}") }))
             },
         ),
@@ -1758,7 +1758,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if let Some(parent) = path.parent() {
                     std::fs::create_dir_all(parent).map_err(|e| err(e.to_string()))?;
                 }
-                std::fs::write(&path, text).map_err(|e| err(e.to_string()))?;
+                crate::atomic::write(&path, text.as_bytes()).map_err(|e| err(e.to_string()))?;
                 s.refresh_tree();
                 Ok(json!({ "written": rel(s, &path) }))
             },

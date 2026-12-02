@@ -1,6 +1,7 @@
 //! PeroxIDE application shell.
 
 mod app;
+mod atomic;
 mod code_behind;
 mod commands;
 mod debug;

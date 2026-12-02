@@ -120,24 +120,6 @@ impl Settings {
         let Ok(json) = serde_json::to_vec_pretty(self) else {
             return;
         };
-        let _ = write_private(path, &json);
+        let _ = crate::atomic::write_private(path, &json);
     }
-}
-
-/// Writes a file that only the owner can read (Unix). The mode is set at creation,
-/// so the token is never briefly world-readable.
-fn write_private(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut options = std::fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-        options.mode(0o600);
-        // Also tighten a file created by an older version.
-        if path.exists() {
-            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-        }
-    }
-    options.open(path)?.write_all(bytes)
 }

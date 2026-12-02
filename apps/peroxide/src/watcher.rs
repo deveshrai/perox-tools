@@ -37,6 +37,14 @@ pub struct Changes {
 const SETTLE: Duration = Duration::from_millis(250);
 
 fn ignored(path: &Path, root: &Path) -> bool {
+    // A save's own temporary file (crate::atomic): there for an instant, never a change.
+    if path
+        .file_name()
+        .and_then(|n| n.to_str())
+        .is_some_and(crate::atomic::is_temp)
+    {
+        return true;
+    }
     path.strip_prefix(root).ok().is_some_and(|rel| {
         rel.components()
             .next()
