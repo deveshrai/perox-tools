@@ -1,0 +1,75 @@
+import { VerticalBox } from "std-widgets.slint";
+import { WeatherIcon } from "weather_icon.slint";
+
+export struct Day { name: string, kind: int, rain: string, low: string, high: string, lo: float, hi: float, now: float, summary: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component DayRow inherits Rectangle {
+    in property <Day> day: { name: "Today", kind: 2, rain: "10%", low: "9°", high: "16°", lo: 0.2, hi: 0.6, now: 0.4, summary: "Partly cloudy" };
+    height: 34px;
+
+    row := HorizontalLayout {
+        spacing: 14px;
+        Text {
+            color: #f8fafc;
+            font-size: 14px;
+            font-weight: 600;
+            text: root.day.name;
+            vertical-alignment: center;
+            width: 90px;
+        }
+        weather_icon1 := WeatherIcon {
+            height: 24px;
+            kind: root.day.kind;
+            width: 24px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            color: #7dd3fc;
+            font-size: 12px;
+            text: root.day.rain;
+            vertical-alignment: center;
+            width: 38px;
+        }
+        Text {
+            color: #94a3b8;
+            font-size: 14px;
+            horizontal-alignment: right;
+            text: root.day.low;
+            vertical-alignment: center;
+            width: 40px;
+        }
+        track := Rectangle {
+            background: #ffffff14;
+            border-radius: 3px;
+            height: 6px;
+            horizontal-stretch: 1;
+            y: (parent.height - self.height) / 2;
+            Rectangle {
+                background: @linear-gradient(90deg, #38bdf8 0%, #fbbf24 100%);
+                border-radius: 3px;
+                height: parent.height;
+                width: parent.width * (root.day.hi - root.day.lo);
+                x: parent.width * root.day.lo;
+            }
+            if root.day.now >= 0 : dot := Rectangle {
+                background: #ffffff;
+                border-color: #0f172a;
+                border-radius: 5px;
+                border-width: 2px;
+                height: 10px;
+                width: 10px;
+                x: parent.width * root.day.now - 5px;
+                y: -2px;
+            }
+        }
+        Text {
+            color: #f8fafc;
+            font-size: 14px;
+            font-weight: 600;
+            text: root.day.high;
+            vertical-alignment: center;
+            width: 40px;
+        }
+    }
+}

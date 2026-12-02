@@ -1,0 +1,50 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Tile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "HUMIDITY";
+    in property <string> value: "84%";
+    in property <string> detail: "Dew point 10°";
+    background: #ffffff12;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: #ffffff1f;
+    min-height: 90px;
+
+    col := VerticalLayout {
+        padding: 16px;
+        spacing: 6px;
+        head := HorizontalLayout {
+            height: 14px;
+            spacing: 6px;
+            image1 := Image {
+                colorize: #94a3b8;
+                height: 13px;
+                source: root.icon;
+                width: 13px;
+                y: 1px;
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                letter-spacing: 1px;
+                text: root.label;
+            }
+        }
+        Text {
+            color: #f8fafc;
+            font-size: 24px;
+            font-weight: 600;
+            text: root.value;
+        }
+        Text {
+            color: #cbd5e1;
+            font-size: 12px;
+            text: root.detail;
+            wrap: word-wrap;
+        }
+    }
+}

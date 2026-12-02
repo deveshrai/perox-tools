@@ -1,0 +1,43 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Alert { title: string, detail: string, level: int, source: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component AlertRow inherits Rectangle {
+    in property <Alert> alert: { title: "Strong wind", detail: "Gusts to 70 km/h Thursday afternoon.", level: 1, source: "From the forecast" };
+    border-radius: 14px;
+    background: root.alert.level >= 2 ? #ef444426 : root.alert.level == 1 ? #f59e0b26 : #38bdf81f;
+
+    row := HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        image1 := Image {
+            colorize: root.alert.level >= 2 ? #fca5a5 : root.alert.level == 1 ? #fcd34d : #7dd3fc;
+            height: 18px;
+            source: @image-url("images/triangle-alert.svg");
+            width: 18px;
+        }
+        texts := VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text {
+                color: #f8fafc;
+                font-size: 14px;
+                font-weight: 600;
+                text: root.alert.title;
+                wrap: word-wrap;
+            }
+            Text {
+                color: #cbd5e1;
+                font-size: 12px;
+                text: root.alert.detail;
+                wrap: word-wrap;
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 11px;
+                text: root.alert.source;
+            }
+        }
+    }
+}

@@ -9671,6 +9671,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "weather-dashboard"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "image",
+ "perox-slint",
+ "perox-ui",
+ "serde",
+ "serde_json",
+ "slint",
+ "ureq",
+]
+
+[[package]]
 name = "web-sys"
 version = "0.3.107"
 source = "registry+https://github.com/rust-lang/crates.io-index"

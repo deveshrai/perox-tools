@@ -1,0 +1,36 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Year { label: string, high: float, low: float, text: string, this: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component YearBar inherits Rectangle {
+    in property <Year> bar: { label: "'26", high: 0.7, low: 0.3, text: "16°", this: true };
+    min-width: 18px;
+
+    col := VerticalLayout {
+        spacing: 6px;
+        Text {
+            color: root.bar.this ? #f8fafc : #94a3b8;
+            font-size: 10px;
+            horizontal-alignment: center;
+            text: root.bar.text;
+        }
+        plot := Rectangle {
+            vertical-stretch: 1;
+            Rectangle {
+                background: root.bar.this ? @linear-gradient(180deg, #fbbf24 0%, #f97316 100%) : @linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%);
+                border-radius: 4px;
+                height: parent.height * (root.bar.high - root.bar.low);
+                width: min(14px, parent.width - 4px);
+                x: (parent.width - self.width) / 2;
+                y: parent.height * (1 - root.bar.high);
+            }
+        }
+        Text {
+            color: #94a3b8;
+            font-size: 10px;
+            horizontal-alignment: center;
+            text: root.bar.label;
+        }
+    }
+}

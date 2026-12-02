@@ -1,0 +1,37 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Panel inherits Rectangle {
+    in property <string> title: "PANEL";
+    in property <image> icon;
+    background: #ffffff12;
+    border-radius: 20px;
+    border-width: 1px;
+    border-color: #ffffff1f;
+
+    col := VerticalLayout {
+        padding: 18px;
+        spacing: 8px;
+        if root.title != "" : head := HorizontalLayout {
+            height: 16px;
+            spacing: 8px;
+            image1 := Image {
+                colorize: #94a3b8;
+                height: 14px;
+                source: root.icon;
+                width: 14px;
+                y: 1px;
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                letter-spacing: 1px;
+                text: root.title;
+                vertical-alignment: center;
+            }
+        }
+        @children
+    }
+}
