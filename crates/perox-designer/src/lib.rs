@@ -3992,10 +3992,14 @@ pub fn expose_property_as(
             edit::add_property(&s, comp, &name, ty, current.as_deref()),
         )?;
         let s = work.clone();
-        free::step(
-            &mut work,
-            edit::set_property(&s, comp, path, prop, &format!("root.{name}")),
-        )?;
+        // An ordinary property inside a for/if binds both ways, as an alias would; one
+        // Slint won't alias takes the root's value one way.
+        let bind = if catalog::binding_only(&el.kind, prop) {
+            format!("root.{name}")
+        } else {
+            format!("<=> root.{name}")
+        };
+        free::step(&mut work, edit::set_property(&s, comp, path, prop, &bind))?;
     } else {
         free::step(
             &mut work,

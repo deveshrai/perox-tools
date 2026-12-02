@@ -427,8 +427,8 @@ impl Component {
 
     /// The root property that exposes `target` (`name_edit.text`), if any.
     /// The root property that makes `target` (`id.prop`) usable from code: one aliasing it
-    /// (`<=> id.prop`), or one it's bound to (`prop: root.name;`), for properties Slint
-    /// only lets you bind.
+    /// (`<=> id.prop`), or one it's bound to (`prop: root.name;` or `prop <=> root.name;`),
+    /// for properties Slint only lets you bind and elements inside a `for` or `if`.
     pub fn exposing(&self, target: &str) -> Option<&PropertyDecl> {
         let t = normalize(target);
         if let Some(p) = self
@@ -451,7 +451,12 @@ impl Component {
         let el = self.at(&path)?;
         let bound = el.props.iter().find(|p| normalize(&p.name) == prop)?;
         let source = bound.value.to_source();
-        let name = source.strip_prefix("root.")?;
+        // `prop: root.name;`, or both ways, `prop <=> root.name;` (an element inside a
+        // for/if, which the root can't alias).
+        let name = source
+            .trim_start_matches("<=>")
+            .trim()
+            .strip_prefix("root.")?;
         self.property(name).filter(|p| p.alias.is_none())
     }
 

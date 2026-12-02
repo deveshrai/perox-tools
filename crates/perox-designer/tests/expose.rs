@@ -46,7 +46,7 @@ fn binds_an_element_inside_an_if_and_gives_it_back() {
     let out = expose_property(src, "W", &[0, 0, 0], "rows").unwrap();
     assert!(!out.contains("<=> report.rows"), "{out}");
     assert!(out.contains("report_rows"), "{out}");
-    assert!(out.contains("rows: root.report_rows;"), "{out}");
+    assert!(out.contains("rows <=> root.report_rows;"), "{out}");
     let back = unexpose_property(&out, "W", &[0, 0, 0], "rows").unwrap();
     assert!(!back.contains("report_rows"), "{back}");
 }
