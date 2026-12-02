@@ -111,9 +111,8 @@ fn samples(root: &Path, out: &Path) -> Res<()> {
             text.parse().map_err(|e| format!("{}: {e}", m.display()))?;
         standalone(&mut doc, &name, &ws_pkg, &ws_deps)?;
         let mut text = doc.to_string();
-        if android() {
-            text.push_str(&android_section(&name));
-        }
+        // The sample carries its Android section; standalone, it needs the patches too.
+        text.push_str(PATCHES);
         text.push_str(
             "\n# A project of its own (not a member of a workspace above it).\n[workspace]\n",
         );
@@ -147,14 +146,8 @@ fn samples(root: &Path, out: &Path) -> Res<()> {
     Ok(())
 }
 
-/// What apps made on Android add (as templates::android_section), with the SDK by
-/// the samples' relative path.
-fn android_section(name: &str) -> String {
-    let lib = name.replace('-', "_");
-    format!(
-        "\n# Android: the app is also a library, which Android starts (see perox_ui::include_ui!).\n[lib]\nname = \"{lib}\"\npath = \"src/main.rs\"\ncrate-type = [\"cdylib\"]\n\n[[bin]]\nname = \"{name}\"\npath = \"src/main.rs\"\n\n[target.'cfg(target_os = \"android\")'.dependencies]\nslint = {{ version = \"=1.19.0\", features = [\"backend-android-activity-06\"] }}\n\n[patch.crates-io]\nrfd = {{ path = \"../../sdk/third_party/rfd\" }}\ni-slint-backend-android-activity = {{ path = \"../../sdk/third_party/i-slint-backend-android-activity\" }}\n"
-    )
-}
+/// PeroxIDE's copies of two crates (sdk/third_party), as a standalone app patches them.
+const PATCHES: &str = "\n[patch.crates-io]\nrfd = { path = \"../../sdk/third_party/rfd\" }\ni-slint-backend-android-activity = { path = \"../../sdk/third_party/i-slint-backend-android-activity\" }\n";
 
 /// A workspace member's manifest made standalone: [package] fields and dependencies
 /// it took from the workspace written out; PeroxIDE's crates from the SDK; no [lints].
@@ -659,9 +652,9 @@ fn sdk(root: &Path, out: &Path) -> Res<()> {
             String::from_utf8_lossy(&ok.stderr)
         ));
     }
-    // Android: PeroxIDE's copies of crates that need tools a device lacks; apps made on
-    // Android patch them in (templates::android_section).
-    if android() {
+    // PeroxIDE's copies of crates that need tools an Android device lacks; every app
+    // patches them in (templates::android_section), so the same app builds anywhere.
+    {
         for c in ["rfd", "i-slint-backend-android-activity"] {
             copy_tree(
                 &root.join("third_party").join(c),
@@ -739,8 +732,8 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
         ),
     )
     .map_err(io(&work))?;
-    if android() {
-        // As templates::android_section adds to apps made on Android.
+    {
+        // As templates::android_section adds to every app.
         let third = |c: &str| path(&format!("third_party/{c}"));
         let mut m = std::fs::read_to_string(work.join("Cargo.toml")).map_err(io(&work))?;
         m.push_str(&format!(

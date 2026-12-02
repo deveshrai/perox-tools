@@ -20,3 +20,20 @@ perox-slint = { workspace = true, features = ["build"] }
 
 [lints]
 workspace = true
+
+# The same app on Android: also a library, which Android starts (perox_ui::include_ui!
+# gives it its entry point), with Slint's Android backend there.
+[lib]
+name = "js_pad"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "js-pad"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }
+# Android's ARM64 heap pointers carry a tag in their top byte, which boa's NaN-boxed
+# values can't hold: the plain enum ones there.
+boa_engine = { version = "=0.22.0", features = ["jsvalue-enum"] }

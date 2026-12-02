@@ -33,6 +33,11 @@ export component MainWindow inherits Window {
     in-out property <string> company_details_text <=> company_details.text;
 
     VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         HorizontalBox {
             padding: 0px;
             ticker_edit := LineEdit {

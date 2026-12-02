@@ -18,3 +18,17 @@ perox-slint = { workspace = true, features = ["build"] }
 
 [lints]
 workspace = true
+
+# The same app on Android: also a library, which Android starts (perox_ui::include_ui!
+# gives it its entry point), with Slint's Android backend there.
+[lib]
+name = "stock_viewer"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "stock-viewer"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }

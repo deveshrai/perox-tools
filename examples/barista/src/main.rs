@@ -336,7 +336,8 @@ fn apply_args(app: &mut App, ui: &MainWindow, args: &[String]) {
 fn main() -> Result<(), slint::PlatformError> {
     // Slint's software renderer: its GPU renderers (Skia, FemtoVG) drew the glass and
     // saucer as boxes and dropped the steam (Slint 1.19). SLINT_BACKEND still overrides.
-    if std::env::var_os("SLINT_BACKEND").is_none() {
+    // (Android: Slint's backend is chosen for it, and its renderer is Skia.)
+    if cfg!(not(target_os = "android")) && std::env::var_os("SLINT_BACKEND").is_none() {
         slint::BackendSelector::new()
             .renderer_name("software".into())
             .select()?;

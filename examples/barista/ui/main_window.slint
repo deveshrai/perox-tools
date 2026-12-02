@@ -58,6 +58,11 @@ export component MainWindow inherits Window {
         triggered => { root.tick(); }
     }
     HorizontalLayout {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         padding: 24px;
         spacing: 24px;
         stage := Card {

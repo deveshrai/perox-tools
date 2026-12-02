@@ -43,6 +43,11 @@ export component MainWindow inherits Window {
     background: #0e1117;
 
     shell := HorizontalLayout {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         sidebar := Rectangle {
             background: #12151c;
             border-width: 0px;

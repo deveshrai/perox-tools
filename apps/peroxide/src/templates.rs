@@ -176,7 +176,14 @@ pub fn template(id: &str) -> Option<&'static Template> {
 /// (in the SDK's `third_party`).
 pub fn android_section(name: &str, sdk: &Path) -> String {
     let lib = name.replace('-', "_");
-    let third = |c: &str| toml_path(&sdk.join("third_party").join(c));
+    // Installed: the SDK's third_party/. A development build's SDK is the source tree's
+    // crates/, beside third_party/.
+    let base = if sdk.join("third_party").is_dir() {
+        sdk.join("third_party")
+    } else {
+        sdk.join("../third_party")
+    };
+    let third = |c: &str| toml_path(&perox_build::canonical(&base.join(c)));
     format!(
         r#"
 # Android: the app is also a library, which Android starts (see perox_ui::include_ui!).
@@ -279,8 +286,8 @@ opt-level = 2
         ]);
     }
     files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
-    // Made on Android: the app also builds as the library Android starts.
-    if cfg!(target_os = "android") && !t.console {
+    // Every GUI app runs on Android too: it also builds as the library Android starts.
+    if !t.console {
         for (rel, text) in files.iter_mut() {
             if *rel == "Cargo.toml" {
                 text.push_str(&android_section(&name, sdk));
@@ -658,13 +665,25 @@ mod tests {
 
     #[test]
     fn the_android_section_names_the_library_and_patches() {
-        let t = android_section("my-app", Path::new("/sdk"));
+        let sdk = std::env::temp_dir().join(format!("perox-sdk-{}", std::process::id()));
+        for c in ["rfd", "i-slint-backend-android-activity"] {
+            std::fs::create_dir_all(sdk.join("third_party").join(c)).unwrap();
+        }
+        std::fs::create_dir_all(sdk.join("crates")).unwrap();
+        let t = android_section("my-app", &sdk);
         assert!(t.contains("name = \"my_app\""));
         assert!(t.contains("crate-type = [\"cdylib\"]"));
-        assert!(t.contains("/sdk/third_party/rfd"));
+        assert!(t.contains("third_party/rfd"), "{t}");
+        // A development build's SDK (crates/): third_party beside it.
+        let dev = android_section("my-app", &sdk.join("crates"));
+        assert!(
+            dev.contains("third_party/rfd") && !dev.contains("crates/../"),
+            "{dev}"
+        );
         assert!(t.contains("backend-android-activity-06"));
         // It parses as TOML.
         let _: toml::Table = toml::from_str(&t).unwrap();
+        let _ = std::fs::remove_dir_all(&sdk);
     }
 
     #[test]

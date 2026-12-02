@@ -55,17 +55,84 @@ macro_rules! include_ui {
         }
         pub use generated_ui::*;
 
+        /// The app is also a library (Android starts it as one): this makes `main`, and
+        /// everything it uses, reachable from the library, as the program's own.
+        #[doc(hidden)]
+        #[allow(dead_code)]
+        pub fn __perox_main() {
+            let _ = main();
+        }
+
         /// Android starts the app here (NativeActivity): Slint takes the activity, then
         /// the app's own `main` runs as on a desktop. (Apps made on Android depend on
         /// Slint with `backend-android-activity-06` there.)
         #[cfg(target_os = "android")]
         #[unsafe(no_mangle)]
         fn android_main(app: slint::android::AndroidApp) {
+            // Android drops stderr: panics and errors go to its log (adb logcat).
+            $crate::android::log_panics();
             if let Err(e) = slint::android::init(app) {
-                eprintln!("couldn't start Slint on Android: {e}");
+                $crate::android::log(&format!("couldn't start Slint on Android: {e}"));
                 return;
             }
-            let _ = main();
+            if let Err(e) = $crate::android::Ended::ended(main()) {
+                $crate::android::log(&format!("the app stopped with an error: {e}"));
+            }
         }
     };
+}
+
+/// Android support for apps (used by [`include_ui!`]).
+#[cfg(target_os = "android")]
+#[doc(hidden)]
+pub mod android {
+    use std::ffi::CString;
+
+    #[allow(unsafe_code)]
+    unsafe extern "C" {
+        fn __android_log_write(
+            prio: i32,
+            tag: *const std::ffi::c_char,
+            text: *const std::ffi::c_char,
+        ) -> i32;
+    }
+
+    /// A line in Android's log, under the app's tag (`PeroxApp`), as an error.
+    #[allow(unsafe_code)]
+    pub fn log(msg: &str) {
+        let (Ok(tag), Ok(text)) = (
+            CString::new("PeroxApp"),
+            CString::new(msg.replace('\0', "")),
+        ) else {
+            return;
+        };
+        // SAFETY: two valid C strings; liblog is part of every Android app.
+        unsafe {
+            __android_log_write(6, tag.as_ptr(), text.as_ptr());
+        }
+    }
+
+    /// Panics go to the log too, with where they happened.
+    pub fn log_panics() {
+        let previous = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            log(&format!("panic: {info}"));
+            previous(info);
+        }));
+    }
+
+    /// What `main` returned, as an error if it was one.
+    pub trait Ended {
+        fn ended(self) -> Result<(), String>;
+    }
+    impl Ended for () {
+        fn ended(self) -> Result<(), String> {
+            Ok(())
+        }
+    }
+    impl<E: std::fmt::Display> Ended for Result<(), E> {
+        fn ended(self) -> Result<(), String> {
+            self.map_err(|e| e.to_string())
+        }
+    }
 }

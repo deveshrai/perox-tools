@@ -119,6 +119,11 @@ export component MainWindow inherits Window {
         triggered => { root.blink = !root.blink; }
     }
     page := VerticalLayout {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         spacing: 0px;
         toolbar_box := Rectangle {
             background: #1b1e24;
