@@ -3,6 +3,7 @@
 #[cfg(target_os = "android")]
 mod android;
 mod app;
+mod app_details;
 mod atomic;
 mod code_behind;
 mod commands;

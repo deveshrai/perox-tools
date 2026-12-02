@@ -64,6 +64,9 @@ pub struct AppState {
     pub recency: Recency,
     pub layout_requests: Vec<LayoutRequest>,
     pub open_dialog_requested: bool,
+    /// The App Details window: the app's folder, the details being edited, and why the
+    /// last save didn't happen.
+    pub details_window: Option<(std::path::PathBuf, crate::app_details::Details, String)>,
     pub new_dialog_requested: bool,
     /// Tools › Set Up: what building needs, and whether it's there.
     pub setup: crate::setup_ui::Setup,
@@ -127,6 +130,7 @@ impl AppState {
             rename: None,
             save_conflict: None,
             agent_awake: None,
+            details_window: None,
             watcher: None,
             terminal: None,
             git: Default::default(),

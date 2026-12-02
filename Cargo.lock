@@ -5942,6 +5942,7 @@ dependencies = [
  "signal-hook",
  "similar",
  "toml",
+ "toml_edit",
  "winit",
  "zip",
 ]

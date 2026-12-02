@@ -59,6 +59,8 @@ directories.workspace = true
 chrono.workspace = true
 notify.workspace = true
 similar.workspace = true
+# App Details: editing Cargo.toml in place (app_details.rs).
+toml_edit = "=0.25.19"
 
 # SIGTERM (logging out, shutting down, `kill`) quits cleanly: the running program
 # is stopped, not left behind (see app.rs).

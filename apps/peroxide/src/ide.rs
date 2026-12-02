@@ -401,6 +401,20 @@ pub fn active_app(s: &AppState) -> Option<(PathBuf, perox_package::AppInfo)> {
     Some((dir, info))
 }
 
+/// The app whose details are meant: `path`, else the one being edited, else the project.
+fn details_dir(s: &AppState, inv: &Invocation) -> Result<PathBuf, CommandError> {
+    if inv.args.get("path").is_some() {
+        return resolve(s, inv, "path");
+    }
+    if let Some((dir, _)) = active_app(s) {
+        return Ok(dir);
+    }
+    s.project
+        .as_ref()
+        .map(|p| p.root.clone())
+        .ok_or_else(|| err("Open an app first."))
+}
+
 /// `-p <package>` for the app being edited, in a workspace (else nothing: cargo's
 /// default).
 fn package_args(s: &AppState) -> Vec<String> {
@@ -2190,6 +2204,47 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let mut r = start_build_env(s, Kind::Run, &args, &env)?;
                 r["out"] = json!(rel(s, &out));
                 Ok(r)
+            },
+        ),
+        (
+            CommandSpec::new("project.details", "App Details…", Access::Read)
+                .description("The app's details: its name, version, description, identifier, publisher and icon, and how it's packaged for Android (package id, version code, permissions). From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Details window to edit them.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let d = crate::app_details::Details::read(&dir).map_err(err)?;
+                if !matches!(inv.origin, Origin::Agent { .. }) {
+                    s.details_window = Some((dir, d.clone(), String::new()));
+                }
+                Ok(d.to_json())
+            },
+        ),
+        (
+            CommandSpec::new("project.set_details", "Set App Details", Access::Edit)
+                .description("Changes the app's details in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, icon (a path in the project), android { package, version_code, permissions }. Checked first; nothing is written if any is wrong.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder (default: as project.details)" },
+                    "display_name": { "type": "string" },
+                    "version": { "type": "string" },
+                    "description": { "type": "string" },
+                    "identifier": { "type": "string" },
+                    "publisher": { "type": "string" },
+                    "icon": { "type": "string" },
+                    "android": { "type": "object", "properties": {
+                        "package": { "type": "string" },
+                        "version_code": { "type": "integer", "minimum": 1 },
+                        "permissions": { "type": "array", "items": { "type": "string" } }
+                    } }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let mut d = crate::app_details::Details::read(&dir).map_err(err)?;
+                d.apply_json(&inv.args).map_err(err)?;
+                d.write(&dir).map_err(err)?;
+                s.status = format!("Saved {}'s details", d.display_name);
+                Ok(crate::app_details::Details::read(&dir).map_err(err)?.to_json())
             },
         ),
         (

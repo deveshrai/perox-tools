@@ -1,0 +1,244 @@
+//! An app's details: what people see (name, icon, publisher, version) and how it's
+//! packaged (identifier; on Android its package id, version code and permissions).
+//! Read from Cargo.toml (perox-package's AppInfo) and written back into it in place,
+//! keeping its formatting and comments: `[package]` version and description,
+//! `[package.metadata.peroxide]` and its `android` table.
+
+use std::path::Path;
+
+use serde_json::{Value, json};
+
+/// The details as fields, for the window and for agents.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Details {
+    pub display_name: String,
+    pub version: String,
+    pub description: String,
+    pub identifier: String,
+    pub publisher: String,
+    /// Relative to the project (e.g. `ui/images/app-icon.png`); empty for none.
+    pub icon: String,
+    pub android_package: String,
+    pub android_version_code: u32,
+    /// Comma-separated in the window: `INTERNET, CAMERA`.
+    pub android_permissions: Vec<String>,
+}
+
+impl Details {
+    pub fn read(project: &Path) -> Result<Self, String> {
+        let i = perox_package::AppInfo::load(project, &project.join("target"))?;
+        let icon = i
+            .icon
+            .as_ref()
+            .and_then(|p| p.strip_prefix(project).ok())
+            .map(|p| p.to_string_lossy().replace('\\', "/"))
+            .unwrap_or_default();
+        Ok(Details {
+            display_name: i.display_name,
+            version: i.version,
+            description: i.description,
+            identifier: i.identifier,
+            publisher: i.publisher,
+            icon,
+            android_package: i.android.package,
+            android_version_code: i.android.version_code,
+            android_permissions: i.android.permissions,
+        })
+    }
+
+    pub fn to_json(&self) -> Value {
+        json!({
+            "display_name": self.display_name,
+            "version": self.version,
+            "description": self.description,
+            "identifier": self.identifier,
+            "publisher": self.publisher,
+            "icon": self.icon,
+            "android": {
+                "package": self.android_package,
+                "version_code": self.android_version_code,
+                "permissions": self.android_permissions,
+            }
+        })
+    }
+
+    /// Takes the fields `v` names (same shape as [`Details::to_json`]).
+    pub fn apply_json(&mut self, v: &Value) -> Result<(), String> {
+        let s = |k: &str| v.get(k).and_then(Value::as_str).map(str::to_owned);
+        if let Some(x) = s("display_name") {
+            self.display_name = x;
+        }
+        if let Some(x) = s("version") {
+            self.version = x;
+        }
+        if let Some(x) = s("description") {
+            self.description = x;
+        }
+        if let Some(x) = s("identifier") {
+            self.identifier = x;
+        }
+        if let Some(x) = s("publisher") {
+            self.publisher = x;
+        }
+        if let Some(x) = s("icon") {
+            self.icon = x;
+        }
+        if let Some(a) = v.get("android") {
+            if let Some(x) = a.get("package").and_then(Value::as_str) {
+                self.android_package = x.to_owned();
+            }
+            if let Some(x) = a.get("version_code").and_then(Value::as_u64) {
+                self.android_version_code =
+                    u32::try_from(x).map_err(|_| "version_code is too big")?;
+            }
+            if let Some(x) = a.get("permissions").and_then(Value::as_array) {
+                self.android_permissions = x
+                    .iter()
+                    .filter_map(|p| p.as_str().map(str::to_owned))
+                    .collect();
+            }
+        }
+        Ok(())
+    }
+
+    /// What's wrong with them, if anything (checked before writing).
+    pub fn problems(&self) -> Vec<String> {
+        let mut out = Vec::new();
+        if self.display_name.trim().is_empty() {
+            out.push("The name can't be empty.".into());
+        }
+        let v: Vec<&str> = self.version.split('.').collect();
+        if v.len() != 3 || v.iter().any(|p| p.parse::<u64>().is_err()) {
+            out.push(format!(
+                "The version must be three numbers, like 1.2.3 (it's {:?}).",
+                self.version
+            ));
+        }
+        let pkg_ok = self.android_package.split('.').count() >= 2
+            && self.android_package.split('.').all(|p| {
+                p.starts_with(|c: char| c.is_ascii_alphabetic())
+                    && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            });
+        if !pkg_ok {
+            out.push(format!(
+                "The Android package id must look like com.example.my_app: two or more parts, each starting with a letter, of letters, digits and _ (it's {:?}).",
+                self.android_package
+            ));
+        }
+        if self.android_version_code == 0 {
+            out.push("The Android version code must be 1 or more.".into());
+        }
+        out
+    }
+
+    /// Writes them into `project/Cargo.toml`, keeping everything else as it is.
+    pub fn write(&self, project: &Path) -> Result<(), String> {
+        let problems = self.problems();
+        if !problems.is_empty() {
+            return Err(problems.join(" "));
+        }
+        let path = project.join("Cargo.toml");
+        let text = std::fs::read_to_string(&path)
+            .map_err(|e| format!("Couldn't read {}: {e}", path.display()))?;
+        let mut doc: toml_edit::DocumentMut = text
+            .parse()
+            .map_err(|e| format!("{} isn't valid TOML: {e}", path.display()))?;
+        let pkg = doc["package"]
+            .as_table_mut()
+            .ok_or("Cargo.toml has no [package]")?;
+        // A version inherited from a workspace stays inherited unless it's changed.
+        let inherited = pkg.get("version").and_then(|v| v.as_table_like()).is_some();
+        let current = Details::read(project).ok();
+        if !inherited || current.as_ref().is_some_and(|c| c.version != self.version) {
+            pkg["version"] = toml_edit::value(&self.version);
+        }
+        if !self.description.is_empty() || pkg.contains_key("description") {
+            pkg["description"] = toml_edit::value(&self.description);
+        }
+        let meta = pkg
+            .entry("metadata")
+            .or_insert(toml_edit::table())
+            .as_table_mut()
+            .ok_or("[package.metadata] isn't a table")?;
+        meta.set_implicit(true);
+        let perox = meta
+            .entry("peroxide")
+            .or_insert(toml_edit::table())
+            .as_table_mut()
+            .ok_or("[package.metadata.peroxide] isn't a table")?;
+        perox["display-name"] = toml_edit::value(&self.display_name);
+        perox["identifier"] = toml_edit::value(&self.identifier);
+        if self.publisher.is_empty() {
+            perox.remove("publisher");
+        } else {
+            perox["publisher"] = toml_edit::value(&self.publisher);
+        }
+        if self.icon.is_empty() {
+            perox.remove("icon");
+        } else {
+            perox["icon"] = toml_edit::value(&self.icon);
+        }
+        let android = perox
+            .entry("android")
+            .or_insert(toml_edit::table())
+            .as_table_mut()
+            .ok_or("[package.metadata.peroxide.android] isn't a table")?;
+        android["package"] = toml_edit::value(&self.android_package);
+        android["version-code"] = toml_edit::value(i64::from(self.android_version_code));
+        let mut perms = toml_edit::Array::new();
+        for p in &self.android_permissions {
+            perms.push(p.as_str());
+        }
+        android["permissions"] = toml_edit::value(perms);
+        crate::atomic::write(&path, doc.to_string().as_bytes())
+            .map_err(|e| format!("Couldn't save {}: {e}", path.display()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn details_round_trip_and_keep_the_rest_of_the_manifest() {
+        let dir = std::env::temp_dir().join(format!("perox-details-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let original = "[package]\nname = \"stock-dashboard\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n# My dependencies.\n[dependencies]\nslint = \"=1.19.0\"\n";
+        std::fs::write(dir.join("Cargo.toml"), original).unwrap();
+        let mut d = Details::read(&dir).unwrap();
+        assert_eq!(d.display_name, "Stock Dashboard");
+        assert_eq!(d.android_package, "dev.perox.stock_dashboard");
+        assert_eq!(d.android_version_code, 1_000);
+        d.apply_json(&json!({
+            "display_name": "Stocks",
+            "version": "1.2.0",
+            "publisher": "Example Ltd",
+            "android": { "package": "com.example.stocks", "permissions": ["INTERNET"] }
+        }))
+        .unwrap();
+        d.android_version_code = 7;
+        d.write(&dir).unwrap();
+        let text = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        assert!(
+            text.contains("# My dependencies."),
+            "comments kept:\n{text}"
+        );
+        assert!(text.contains("slint = \"=1.19.0\""));
+        let back = Details::read(&dir).unwrap();
+        assert_eq!(back.display_name, "Stocks");
+        assert_eq!(back.version, "1.2.0");
+        assert_eq!(back.publisher, "Example Ltd");
+        assert_eq!(back.android_package, "com.example.stocks");
+        assert_eq!(back.android_version_code, 7);
+        assert_eq!(back.android_permissions, ["INTERNET"]);
+        // Bad values are refused, and the file is left alone.
+        let mut bad = back.clone();
+        bad.android_package = "stocks".into();
+        bad.version = "one".into();
+        assert_eq!(bad.problems().len(), 2);
+        assert!(bad.write(&dir).is_err());
+        assert_eq!(Details::read(&dir).unwrap(), back);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+}

@@ -495,6 +495,7 @@ impl PeroxApp {
                 item(ui, actions, "build.fmt");
                 item(ui, actions, "build.fmt_check");
                 ui.separator();
+                item(ui, actions, "project.details");
                 item(ui, actions, "build.package");
                 ui.separator();
                 item(ui, actions, "build.stop");
@@ -1012,6 +1013,7 @@ impl PeroxApp {
                 Picked::Project,
             );
         }
+        self.details_window(&ctx);
         // PeroxIDE's own Open/Save window, where it stands in for the system's.
         if let Some((b, _)) = &mut self.browser
             && let Some(answer) = b.show(&ctx)
@@ -1122,6 +1124,7 @@ enum Picked {
     Form(&'static str),
     Project,
     NewApp(&'static str),
+    DetailsIcon,
 }
 
 impl PeroxApp {
@@ -1151,6 +1154,121 @@ impl PeroxApp {
             Picked::NewApp(template) => {
                 self.run_user("project.new", json!({ "path": path, "template": template }));
             }
+            Picked::DetailsIcon => {
+                if let Some((dir, d, error)) = &mut self.state.details_window {
+                    // Inside the project: by its path there. Elsewhere: copied in, so
+                    // the project carries it.
+                    match path.strip_prefix(&*dir) {
+                        Ok(rel) => d.icon = rel.to_string_lossy().replace('\\', "/"),
+                        Err(_) => {
+                            let ext = path
+                                .extension()
+                                .map_or("png".into(), |e| e.to_string_lossy().to_lowercase());
+                            let rel = format!("ui/images/app-icon.{ext}");
+                            let to = dir.join(&rel);
+                            let copied = to
+                                .parent()
+                                .map_or(Ok(()), std::fs::create_dir_all)
+                                .and_then(|()| std::fs::copy(&path, &to).map(|_| ()));
+                            match copied {
+                                Ok(()) => d.icon = rel,
+                                Err(e) => *error = format!("Couldn't copy the icon in: {e}"),
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Build › App Details…: the app's name, version, icon and Android settings.
+    fn details_window(&mut self, ctx: &egui::Context) {
+        let Some((dir, d, error)) = &mut self.state.details_window else {
+            return;
+        };
+        let mut open = true;
+        let (mut save, mut cancel, mut choose_icon) = (false, false, false);
+        egui::Window::new("App Details")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .show(ctx, |ui| {
+                egui::Grid::new("app-details").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    let field = |ui: &mut egui::Ui, label: &str, v: &mut String, hint: &str| {
+                        ui.label(label);
+                        ui.add(egui::TextEdit::singleline(v).hint_text(hint).desired_width(340.0));
+                        ui.end_row();
+                    };
+                    field(ui, "Name", &mut d.display_name, "Stock Dashboard");
+                    field(ui, "Version", &mut d.version, "1.0.0");
+                    field(ui, "Description", &mut d.description, "What it does, in a line");
+                    field(ui, "Identifier", &mut d.identifier, "com.example.stock-dashboard");
+                    field(ui, "Publisher", &mut d.publisher, "Your name or company");
+                    ui.label("Icon");
+                    ui.horizontal(|ui| {
+                        ui.add(egui::TextEdit::singleline(&mut d.icon).hint_text("ui/images/app-icon.png").desired_width(250.0));
+                        if ui.button("Choose…").clicked() {
+                            choose_icon = true;
+                        }
+                    });
+                    ui.end_row();
+                });
+                ui.add_space(6.0);
+                ui.strong("Android");
+                egui::Grid::new("app-details-android").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                    ui.label("Package id");
+                    ui.add(egui::TextEdit::singleline(&mut d.android_package).hint_text("com.example.stock_dashboard").desired_width(340.0));
+                    ui.end_row();
+                    ui.label("Version code");
+                    ui.add(egui::DragValue::new(&mut d.android_version_code).range(1..=2_100_000_000));
+                    ui.end_row();
+                    ui.label("Permissions");
+                    let mut perms = d.android_permissions.join(", ");
+                    if ui.add(egui::TextEdit::singleline(&mut perms).hint_text("INTERNET, CAMERA").desired_width(340.0)).changed() {
+                        d.android_permissions = perms
+                            .split(',')
+                            .map(|p| p.trim().trim_start_matches("android.permission.").to_uppercase())
+                            .filter(|p| !p.is_empty())
+                            .collect();
+                    }
+                    ui.end_row();
+                });
+                ui.weak("An installed app is updated only by an APK with the same package id and a higher version code.");
+                if !error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, error.as_str());
+                }
+                ui.horizontal(|ui| {
+                    if ui.button("Save").clicked() {
+                        save = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
+            });
+        if save {
+            match d.write(dir) {
+                Ok(()) => {
+                    self.state.status = format!("Saved {}'s details", d.display_name);
+                    self.state.details_window = None;
+                }
+                Err(e) => *error = e,
+            }
+        } else if cancel || !open {
+            self.state.details_window = None;
+        } else if choose_icon {
+            let dir = dir.clone();
+            let start = dir.join("ui/images");
+            self.pick(
+                Request::new(
+                    Kind::OpenFile,
+                    "The app's icon (a square PNG, 512 px or more)",
+                )
+                .filter("Images", &["png", "jpg", "jpeg", "webp"])
+                .dir(if start.is_dir() { start } else { dir.clone() }),
+                Picked::DetailsIcon,
+            );
         }
     }
 }
