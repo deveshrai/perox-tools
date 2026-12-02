@@ -16,8 +16,8 @@ fn main() {
     let spec = ApkSpec {
         package: env_or("PACKAGE", "dev.perox.peroxide"),
         label: env_or("LABEL", "PeroxIDE"),
-        version_code: 1,
-        version_name: "0.8.1".into(),
+        version_code: env_or("VERSION_CODE", "1").parse().unwrap_or(1),
+        version_name: env_or("VERSION_NAME", "0.8.1"),
         min_sdk: 30,
         target_sdk: std::env::var("TARGET_SDK")
             .ok()

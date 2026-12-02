@@ -14,7 +14,8 @@
 //! APK and unpacked on the device): the toolchain is Rust built for Android hosts
 //! (`PEROX_ANDROID_DIST`: x.py's dist folder), with cargo for Android
 //! (`PEROX_ANDROID_CARGO`), perox-ld built for Android, and `PEROX_ANDROID_EXTRA`'s
-//! `android-ndk/`, `skia/` and `libc++_shared.so`; the SDK carries `third_party/`; the crates cover apps'
+//! `android-ndk/`, `skia/` and `libc++_shared.so`, all stripped with `PEROX_ANDROID_STRIP`
+//! (the NDK's llvm-strip); the SDK carries `third_party/`; the crates cover apps'
 //! Android builds.
 
 use std::path::{Path, PathBuf};
@@ -124,10 +125,61 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
     for b in ["cargo", "perox-ld"] {
         set_executable(&bin.join(b))?;
     }
+    // Debug symbols out of every program and shared library: a third of the size
+    // (librustc_driver 215 -> 136 MB), and the device has the space to spare less.
+    let strip = env_path("PEROX_ANDROID_STRIP")?;
+    let before = bytes;
+    let mut saved = 0u64;
+    let mut elves = Vec::new();
+    find_elves(&dir, &mut elves)?;
+    for f in &elves {
+        let old = std::fs::metadata(f).map_err(io(f))?.len();
+        let ok = Command::new(&strip)
+            .arg("--strip-unneeded")
+            .arg(f)
+            .status()
+            .map_err(|e| format!("{}: {e}", strip.display()))?;
+        if !ok.success() {
+            return Err(format!("couldn't strip {}", f.display()));
+        }
+        saved += old.saturating_sub(std::fs::metadata(f).map_err(io(f))?.len());
+    }
+    bytes = before - saved;
+    println!(
+        "  stripped {} files, {} MB less",
+        elves.len(),
+        saved / 1_000_000
+    );
     println!(
         "  toolchain: Rust {v} for Android hosts, {} MB",
         bytes / 1_000_000
     );
+    Ok(())
+}
+
+/// Executables and shared libraries (ELF files, not archives or objects) under `dir`.
+fn find_elves(dir: &Path, out: &mut Vec<PathBuf>) -> Res<()> {
+    for e in std::fs::read_dir(dir).map_err(io(dir))?.flatten() {
+        let p = e.path();
+        let ft = e.file_type().map_err(io(&p))?;
+        if ft.is_dir() {
+            find_elves(&p, out)?;
+        } else if ft.is_file()
+            && !p
+                .extension()
+                .is_some_and(|x| x == "o" || x == "a" || x == "rlib")
+        {
+            let mut magic = [0u8; 4];
+            use std::io::Read;
+            if std::fs::File::open(&p)
+                .and_then(|mut f| f.read_exact(&mut magic))
+                .is_ok()
+                && magic == *b"\x7fELF"
+            {
+                out.push(p);
+            }
+        }
+    }
     Ok(())
 }
 
