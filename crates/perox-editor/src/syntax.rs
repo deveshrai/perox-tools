@@ -137,7 +137,16 @@ pub struct Syntax {
     parser: Parser,
     tree: Option<Tree>,
     hl: &'static Highlighter,
+    /// A big file's reparse, waiting for a pause in typing (see [`Syntax::update`]).
+    reparse_at: Option<std::time::Instant>,
 }
+
+/// Files bigger than this reparse once typing pauses, not on every keystroke: the
+/// incremental reparse still walks the top of the tree, which for a big flat file made
+/// each keystroke slow (200,000 lines: about 260 ms).
+const REPARSE_LATER_BYTES: usize = 1 << 20;
+/// How long a pause in typing a big file's reparse waits for.
+pub const REPARSE_PAUSE: std::time::Duration = std::time::Duration::from_millis(200);
 
 impl std::fmt::Debug for Syntax {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -158,12 +167,15 @@ impl Syntax {
             parser,
             tree: None,
             hl,
+            reparse_at: None,
         };
         s.reparse(rope);
         Some(s)
     }
 
-    /// Tells the tree about edits (in order), then reparses incrementally.
+    /// Tells the tree about edits (in order), then reparses incrementally: at once, or
+    /// for a big file once typing pauses (the edited tree keeps the colours in place
+    /// meanwhile; call [`Syntax::settle`] each frame).
     pub fn update(&mut self, edits: &[Edited], rope: &Rope) {
         if edits.is_empty() {
             return;
@@ -180,7 +192,25 @@ impl Syntax {
                 });
             }
         }
-        self.reparse(rope);
+        if rope.len_bytes() > REPARSE_LATER_BYTES && self.tree.is_some() {
+            self.reparse_at = Some(std::time::Instant::now() + REPARSE_PAUSE);
+        } else {
+            self.reparse(rope);
+        }
+    }
+
+    /// Does a big file's waiting reparse once its pause is over. `true` while one is
+    /// still waiting (so the caller looks again).
+    pub fn settle(&mut self, rope: &Rope) -> bool {
+        match self.reparse_at {
+            Some(t) if std::time::Instant::now() >= t => {
+                self.reparse_at = None;
+                self.reparse(rope);
+                false
+            }
+            Some(_) => true,
+            None => false,
+        }
     }
 
     fn reparse(&mut self, rope: &Rope) {
@@ -350,6 +380,32 @@ mod tests {
         assert!(
             k.iter().any(|(s, h)| s == "\\n" && *h == Hl::Escape),
             "{k:?}"
+        );
+    }
+
+    #[test]
+    fn a_big_file_reparses_after_a_pause() {
+        let body: String = (0..40_000)
+            .map(|i| format!("const C{i}: u32 = {i};\n"))
+            .collect();
+        assert!(body.len() > REPARSE_LATER_BYTES);
+        let mut d = Document::new(&body);
+        let mut s = Syntax::new(Lang::Rust, d.rope()).unwrap();
+        let sel = Selections::single(Selection::cursor(0));
+        let edits = d.apply(
+            vec![Change::insert(0, "struct B;\n")],
+            &sel,
+            sel.clone(),
+            EditKind::Other,
+        );
+        s.update(&edits, d.rope());
+        assert!(s.settle(d.rope()), "waits for a pause");
+        std::thread::sleep(REPARSE_PAUSE + std::time::Duration::from_millis(20));
+        assert!(!s.settle(d.rope()), "reparsed");
+        let fresh = Syntax::new(Lang::Rust, d.rope()).unwrap();
+        assert_eq!(
+            s.tree.as_ref().unwrap().root_node().to_sexp(),
+            fresh.tree.as_ref().unwrap().root_node().to_sexp()
         );
     }
 

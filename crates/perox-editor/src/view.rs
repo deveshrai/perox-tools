@@ -510,6 +510,12 @@ pub fn show(
         gutter_w: digits as f32 * char_w + 38.0,
     };
     let id = ui.make_persistent_id(id_salt);
+    // A big file's reparse, once typing has paused.
+    if let Some(s) = &mut st.syntax
+        && s.settle(st.core.doc.rope())
+    {
+        ui.ctx().request_repaint_after(crate::syntax::REPARSE_PAUSE);
+    }
 
     if std::mem::take(&mut st.focus_requested) {
         ui.memory_mut(|mem| mem.request_focus(id));
