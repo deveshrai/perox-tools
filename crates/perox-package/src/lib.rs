@@ -166,39 +166,38 @@ pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), S
 /// What can be made on this computer, by default: each OS packages for itself. A
 /// console program gets a zip of the program (a .deb on Linux), not an app bundle.
 pub fn host_formats_for(info: &AppInfo) -> Vec<Format> {
-    if cfg!(target_os = "android") && !info.console {
-        return vec![Format::Apk];
-    }
+    use perox_platform::Os;
     if !info.console {
         return host_formats();
     }
-    if cfg!(target_os = "linux") {
-        vec![Format::Deb, Format::Zip]
-    } else if cfg!(target_os = "windows") && windows::wix_available() {
-        vec![Format::Msi, Format::Zip]
-    } else {
-        vec![Format::Zip]
+    match perox_platform::OS {
+        Os::Linux => vec![Format::Deb, Format::Zip],
+        Os::Windows if windows::wix_available() => vec![Format::Msi, Format::Zip],
+        Os::Windows | Os::MacOs | Os::Android | Os::Ios | Os::Other => vec![Format::Zip],
     }
 }
 
 /// What a windowed app is packaged as on this computer, by default.
 pub fn host_formats() -> Vec<Format> {
-    if cfg!(target_os = "android") {
-        vec![Format::Apk]
-    } else if cfg!(target_os = "macos") {
-        vec![Format::MacApp, Format::Dmg]
-    } else if cfg!(target_os = "windows") {
-        let mut f = vec![Format::Zip];
-        if windows::wix_available() {
-            f.insert(0, Format::Msi);
+    use perox_platform::Os;
+    match perox_platform::OS {
+        Os::Android => vec![Format::Apk],
+        // iPad apps: how they're built and installed is still to be decided.
+        Os::MacOs | Os::Ios => vec![Format::MacApp, Format::Dmg],
+        Os::Windows => {
+            let mut f = vec![Format::Zip];
+            if windows::wix_available() {
+                f.insert(0, Format::Msi);
+            }
+            f
         }
-        f
-    } else {
-        let mut f = vec![Format::Deb];
-        if deb::appimagetool().is_some() {
-            f.push(Format::AppImage);
+        Os::Linux | Os::Other => {
+            let mut f = vec![Format::Deb];
+            if deb::appimagetool().is_some() {
+                f.push(Format::AppImage);
+            }
+            f
         }
-        f
     }
 }
 

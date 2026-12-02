@@ -63,12 +63,11 @@ fn install_platform() {
 
 /// The widget style apps get on this OS by default (Slint's "native").
 pub fn native_style() -> &'static str {
-    if cfg!(target_os = "macos") || cfg!(target_os = "ios") {
-        "cupertino"
-    } else if cfg!(target_os = "android") {
-        "material"
-    } else {
-        "fluent"
+    use perox_platform::Os;
+    match perox_platform::OS {
+        Os::MacOs | Os::Ios => "cupertino",
+        Os::Android => "material",
+        Os::Windows | Os::Linux | Os::Other => "fluent",
     }
 }
 

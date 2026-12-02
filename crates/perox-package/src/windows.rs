@@ -232,13 +232,8 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 
 /// Makes `out/<name>-<version>-windows.zip`: a folder with the app (and its icon).
 pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let os = if cfg!(windows) {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux"
-    };
+    // Named for the system it's made on (and runs on): -android.zip on a tablet.
+    let os = perox_platform::OS.name();
     let file = out.join(format!("{}-{os}.zip", info.file_stem()));
     let f = std::fs::File::create(&file)
         .map_err(|e| format!("Couldn't write {}: {e}", file.display()))?;

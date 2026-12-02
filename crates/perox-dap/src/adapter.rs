@@ -74,14 +74,20 @@ pub fn find(configured: Option<&Path>) -> Option<PathBuf> {
 
 /// Where to get a debugger, for the message shown when none is found.
 pub fn install_hint() -> &'static str {
-    if cfg!(target_os = "android") {
-        "It comes with PeroxIDE for Android: its toolchain is incomplete (reinstall PeroxIDE)."
-    } else if cfg!(target_os = "macos") {
-        "Install Xcode's command line tools (xcode-select --install), which include lldb-dap."
-    } else if cfg!(windows) {
-        "Install LLVM (winget install LLVM.LLVM), which includes lldb-dap, or set the adapter in Settings."
-    } else {
-        "Install LLDB (for example sudo apt install lldb), which includes lldb-dap."
+    use perox_platform::Os;
+    match perox_platform::OS {
+        Os::Android | Os::Ios => {
+            "It comes with PeroxIDE for this system: its toolchain is incomplete (reinstall PeroxIDE)."
+        }
+        Os::MacOs => {
+            "Install Xcode's command line tools (xcode-select --install), which include lldb-dap."
+        }
+        Os::Windows => {
+            "Install LLVM (winget install LLVM.LLVM), which includes lldb-dap, or set the adapter in Settings."
+        }
+        Os::Linux | Os::Other => {
+            "Install LLDB (for example sudo apt install lldb), which includes lldb-dap."
+        }
     }
 }
 

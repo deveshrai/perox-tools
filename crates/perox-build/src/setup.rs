@@ -6,6 +6,7 @@
 //! linker, which Apple's and Microsoft's licences keep us from shipping, and on Linux
 //! the system libraries Slint draws with) is installed by the OS's own installer.
 
+use perox_platform::Os;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -238,7 +239,8 @@ pub fn checks() -> Vec<Check> {
     });
 
     // The C compiler and linker.
-    let (ok, detail, fix) = if cfg!(target_os = "android") {
+    let (ok, detail, fix) = match perox_platform::OS {
+        Os::Android => {
         // Android: clang (cc) and perox-ld with rust-lld, installed with PeroxIDE.
         let dir = tools::toolchain_dir();
         let has = |b: &str| {
@@ -270,7 +272,8 @@ pub fn checks() -> Vec<Check> {
                 None,
             ),
         }
-    } else if cfg!(target_os = "macos") {
+    }
+        Os::MacOs => {
         match runs("xcode-select", &["-p"]) {
             Some(p) => (true, format!("Xcode command line tools in {p}"), None),
             None => (
@@ -282,7 +285,8 @@ pub fn checks() -> Vec<Check> {
                 }),
             ),
         }
-    } else if cfg!(windows) {
+    }
+        Os::Windows => {
         match msvc() {
             Some(p) => (true, format!("MSVC build tools in {p}"), None),
             None => (
@@ -293,7 +297,8 @@ pub fn checks() -> Vec<Check> {
                 )),
             ),
         }
-    } else {
+    }
+        Os::Linux | Os::Ios | Os::Other => {
         match runs("cc", &["--version"]) {
             Some(v) => (true, first_line(&v), None),
             None => (
@@ -302,6 +307,7 @@ pub fn checks() -> Vec<Check> {
                 linux.map(|(install, c, _, _)| Fix::Terminal(format!("{install} {c}"))),
             ),
         }
+    }
     };
     out.push(Check {
         id: "c-toolchain",
@@ -345,15 +351,17 @@ pub fn checks() -> Vec<Check> {
         detail: dap
             .as_ref()
             .map_or_else(|| "not found".into(), |p| p.display().to_string()),
-        fix: if cfg!(target_os = "macos") {
-            Some(Fix::Open {
+        fix: match perox_platform::OS {
+            Os::MacOs => Some(Fix::Open {
                 program: "xcode-select".into(),
                 args: vec!["--install".into()],
-            })
-        } else if cfg!(windows) {
-            Some(Fix::Terminal("winget install --id LLVM.LLVM -e".into()))
-        } else {
-            linux.map(|(install, _, _, lldb)| Fix::Terminal(format!("{install} {lldb}")))
+            }),
+            Os::Windows => Some(Fix::Terminal("winget install --id LLVM.LLVM -e".into())),
+            Os::Linux => {
+                linux.map(|(install, _, _, lldb)| Fix::Terminal(format!("{install} {lldb}")))
+            }
+            // It comes with PeroxIDE there: nothing to install.
+            Os::Android | Os::Ios | Os::Other => None,
         }
         .filter(|_| dap.is_none()),
     });
