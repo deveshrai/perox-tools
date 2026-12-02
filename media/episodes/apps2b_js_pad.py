@@ -15,7 +15,7 @@ import os
 
 TITLE = "A Real Editor"
 PART = "Part 2 · JS Pad"
-NEXT = "Next: Heavier Work"
+NEXT = "Next: Data and Lists"
 DOWNLOAD = "deveshrai.github.io/perox-tools/download"
 WINDOW_TITLE = "js_pad — PeroxIDE"
 APP_TITLE = ["JS Pad"]
@@ -136,8 +136,8 @@ SEGMENTS = [
     {"chapter": "Recap",
      "say": "Let's recap. To colour text you're typing, draw it yourself, under a see-through text input. "
             "And a library like Boa runs JavaScript inside a Rust app, with a few lines to give it a console."},
-    {"say": "Next, a new set: Heavier Work, big jobs, done without freezing the window. "
+    {"say": "Next, a new set: Data and Lists, with apps that show lists of things, and live data from the internet. "
             "If you haven't yet, download PeroxIDE, and follow along. See you there.",
-     "do": [("at", 6.8), ("website", 4.4), ("at", 7.2), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 4.4), ("at", 10.8), ("wave", 3.0)],
+     "do": [("at", 8.1), ("website", 4.4), ("at", 8.5), ("caption", "Download PeroxIDE free:  " + DOWNLOAD, 4.4), ("at", 12.6), ("wave", 3.0)],
      "pause": 1.5},
 ]
