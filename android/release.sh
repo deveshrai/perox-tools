@@ -31,7 +31,7 @@ PEROX_ANDROID=1 PEROX_ANDROID_DIST="$(ls -d "$T"/rustc-*-src/build/dist)" \
   PEROX_ANDROID_EXTRA="$T" \
   PEROX_ANDROID_STRIP="$(dirname "$CC_aarch64_linux_android")/llvm-strip" \
   cargo run --release -p perox-bundle -- "$T/bundle"
-BUNDLE="$T/bundle" VERSION_NAME="$version" VERSION_CODE="$code" \
+BUNDLE="$T/bundle" DEX=android/java/classes.dex VERSION_NAME="$version" VERSION_CODE="$code" \
   cargo run --release -p perox-package --example make_apk -- \
   target-android/aarch64-linux-android/release/libperoxide.so "$out" "$PEROX_ANDROID_KEY"
 echo "built $out ($version, code $code)"
