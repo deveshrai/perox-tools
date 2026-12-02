@@ -7,6 +7,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
@@ -20,6 +21,14 @@ use crate::settings::{ConnectFrom, McpSettings};
 /// How long an agent's call may wait for the IDE before it is told so.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Frames drawn so far: counted at the start of each, so a call can tell whether the
+/// UI thread is running at all (on Android it isn't while another app is in front).
+pub static FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// How long a call waits for a frame to begin before it's told PeroxIDE isn't on
+/// screen (where that stops frames: [`perox_platform::NO_FRAMES_IN_BACKGROUND`]).
+const OFF_SCREEN_AFTER: Duration = Duration::from_secs(5);
+
 /// One agent call waiting for the UI thread.
 #[derive(Debug)]
 pub struct Call {
@@ -27,6 +36,9 @@ pub struct Call {
     pub args: Value,
     pub origin: Origin,
     pub reply: Sender<Result<Value, CommandError>>,
+    /// Set when the caller gave up before it ran: then it isn't run at all, so a call
+    /// reported as failed never takes effect later.
+    pub abandoned: Arc<AtomicBool>,
 }
 
 struct Bridge {
@@ -46,16 +58,38 @@ impl Host for Bridge {
 
     fn execute(&self, id: &str, args: Value, origin: Origin) -> Result<Value, CommandError> {
         let (reply, answer) = mpsc::channel();
+        let abandoned = Arc::new(AtomicBool::new(false));
         let call = Call {
             id: id.to_owned(),
             args,
             origin,
             reply,
+            abandoned: abandoned.clone(),
         };
+        let frames = FRAMES.load(Ordering::Relaxed);
         self.calls
             .send(call)
             .map_err(|_| CommandError::Failed("PeroxIDE is shutting down".into()))?;
         self.ctx.request_repaint();
+        if perox_platform::NO_FRAMES_IN_BACKGROUND {
+            match answer.recv_timeout(OFF_SCREEN_AFTER) {
+                Ok(r) => return r,
+                Err(_) if FRAMES.load(Ordering::Relaxed) == frames => {
+                    abandoned.store(true, Ordering::Relaxed);
+                    // It may have run just now, between the two checks.
+                    if let Ok(r) = answer.try_recv() {
+                        return r;
+                    }
+                    return Err(CommandError::Failed(
+                        "PeroxIDE isn't on screen (another app is in front, such as Android's installer \
+                         asking to install an app), so it can't run commands. Nothing was done. \
+                         Ask the user to finish there and come back to PeroxIDE, then try again."
+                            .into(),
+                    ));
+                }
+                Err(_) => {}
+            }
+        }
         answer.recv_timeout(CALL_TIMEOUT).map_err(|_| {
             CommandError::Failed(
                 "PeroxIDE did not answer within 2 minutes: it may be busy or showing a dialog. \

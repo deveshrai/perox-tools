@@ -650,6 +650,9 @@ impl PeroxApp {
         let background = perox_designer::prof::scope("ide: mcp, lsp, cargo, debug");
         // Agent calls next: they wait on a reply.
         while let Ok(call) = self.calls.try_recv() {
+            if call.abandoned.load(std::sync::atomic::Ordering::Relaxed) {
+                continue;
+            }
             let result = self.run(&call.id, call.args, call.origin);
             let _ = call.reply.send(result);
             self.state.lsp.touch();
@@ -1330,6 +1333,7 @@ impl PeroxApp {
 
 impl eframe::App for PeroxApp {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
+        crate::mcp_host::FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let start = std::time::Instant::now();
         self.state.perf.record_causes(ui.ctx(), start);
         self.frame_ui(ui);

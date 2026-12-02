@@ -73,6 +73,11 @@ pub fn exe(name: &str) -> String {
 /// like that. Helpers come with the toolchain instead (`perox-cargo-paths`).
 pub const IDE_IS_A_PROGRAM: bool = !matches!(OS, Os::Android | Os::Ios);
 
+/// Whether the app gets no frames while another app is in front. On Android a
+/// backgrounded activity isn't drawn, so work that waits for the next frame (agents'
+/// calls) waits until PeroxIDE is back; on desktops a window behind others still runs.
+pub const NO_FRAMES_IN_BACKGROUND: bool = matches!(OS, Os::Android | Os::Ios);
+
 /// A shared library's file name: `lldb` -> `liblldb.so` (Linux, Android),
 /// `liblldb.dylib` (macOS), `lldb.dll` (Windows).
 pub fn dylib(name: &str) -> String {
@@ -172,6 +177,10 @@ pub fn facts() -> Vec<(&'static str, String)> {
         ("case_insensitive_files", CASE_INSENSITIVE_FILES.to_string()),
         ("dylib_example", dylib("lldb")),
         ("ide_is_a_program", IDE_IS_A_PROGRAM.to_string()),
+        (
+            "no_frames_in_background",
+            NO_FRAMES_IN_BACKGROUND.to_string(),
+        ),
     ]
 }
 
