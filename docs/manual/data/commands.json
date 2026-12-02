@@ -24,7 +24,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Name and version of the running PeroxIDE, and whether a project is open.",
+      "description": "Name and version of the running PeroxIDE, whether a project is open, and whether its toolchain is ready (on Android it's unpacked once after installing or updating; until then builds wait).",
       "id": "app.info",
       "params": {
         "properties": {},

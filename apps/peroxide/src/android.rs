@@ -293,6 +293,27 @@ pub fn bundle_progress(ctx: &egui::Context) {
     ctx.request_repaint_after(std::time::Duration::from_millis(200));
 }
 
+/// Why the toolchain can't be used yet (still unpacking, or unpacking failed); `None`
+/// once it's ready. Builds and new apps check this, so they say so instead of failing
+/// on a half-unpacked toolchain.
+pub fn bundle_not_ready() -> Option<String> {
+    match STATE.load(Ordering::Relaxed) {
+        2 => None,
+        3 => Some(format!(
+            "PeroxIDE's Rust toolchain couldn't be unpacked: {}. Reinstall PeroxIDE.",
+            FAILURE.lock().map(|f| f.clone()).unwrap_or_default()
+        )),
+        _ => {
+            let (done, total) = (DONE.load(Ordering::Relaxed), TOTAL.load(Ordering::Relaxed));
+            Some(format!(
+                "PeroxIDE is still unpacking its Rust toolchain ({} of {} MB), which it does once after installing or updating. Try again when it's done.",
+                done >> 20,
+                total >> 20
+            ))
+        }
+    }
+}
+
 /// `true` once, on the first call after the bundle is unpacked and current: the IDE
 /// then runs its Set Up checks (before that, the toolchain isn't there to find).
 pub fn bundle_became_ready() -> bool {

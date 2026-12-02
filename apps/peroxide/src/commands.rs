@@ -297,16 +297,26 @@ impl Activity {
 
 type Handler = fn(&mut AppState, &Invocation) -> Result<Value, CommandError>;
 
+/// "ready", or why the toolchain can't be used yet (Android unpacks it after an update).
+fn toolchain_state() -> String {
+    #[cfg(target_os = "android")]
+    if let Some(why) = crate::android::bundle_not_ready() {
+        return why;
+    }
+    "ready".into()
+}
+
 pub fn register(bus: &mut CommandBus<AppState>) {
     let commands: [(CommandSpec, Handler); 18] = [
         (
             CommandSpec::new("app.info", "About This IDE", Access::Read)
-                .description("Name and version of the running PeroxIDE, and whether a project is open."),
+                .description("Name and version of the running PeroxIDE, whether a project is open, and whether its toolchain is ready (on Android it's unpacked once after installing or updating; until then builds wait)."),
             |s, _| {
                 Ok(json!({
                     "name": "PeroxIDE",
                     "version": env!("CARGO_PKG_VERSION"),
-                    "project": s.project.as_ref().map(|p| p.root.display().to_string())
+                    "project": s.project.as_ref().map(|p| p.root.display().to_string()),
+                    "toolchain": toolchain_state(),
                 }))
             },
         ),

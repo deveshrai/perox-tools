@@ -315,6 +315,15 @@ fn project_info(p: &Project) -> Value {
     })
 }
 
+/// On Android, refuses while the toolchain the APK carries is still being unpacked.
+fn toolchain_ready() -> Result<(), CommandError> {
+    #[cfg(target_os = "android")]
+    if let Some(why) = crate::android::bundle_not_ready() {
+        return Err(err(why));
+    }
+    Ok(())
+}
+
 fn start_build(s: &mut AppState, kind: Kind) -> Result<Value, CommandError> {
     start_build_with(s, kind, &[])
 }
@@ -335,6 +344,7 @@ pub fn start_build_env(
     args: &[String],
     env: &[(String, String)],
 ) -> Result<Value, CommandError> {
+    toolchain_ready()?;
     let root = s
         .project
         .as_ref()
@@ -1744,6 +1754,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let ids: Vec<&str> = crate::templates::TEMPLATES.iter().map(|t| t.id).collect();
                     err(format!("No template `{id}`. There are: {}.", ids.join(", ")))
                 })?;
+                toolchain_ready()?;
                 let sdk = perox_build::tools::sdk_dir()
                     .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui). Reinstall, or set PEROXIDE_SDK."))?;
                 let first = crate::templates::create_app(&dir, &sdk, t).map_err(err)?;
@@ -1776,6 +1787,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 } })),
             |s, inv| {
                 let name = inv.str_arg("name")?.to_owned();
+                toolchain_ready()?;
                 let src = perox_build::tools::bundled("samples")
                     .map(|d| d.join(&name))
                     .filter(|d| d.join("Cargo.toml").is_file())
