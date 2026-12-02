@@ -125,8 +125,8 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     }
 }
 
-#[cfg_attr(target_os = "android", allow(dead_code))]
-fn main() -> eframe::Result {
+// Public: the same file is also the Android library, where nothing calls it.
+pub fn main() -> eframe::Result {
     perf::started();
     // `peroxide --new-app <folder> [--template <id>]`: makes an app and exits, without a
     // window (scripts, and the release check that an installed IDE builds new apps).
