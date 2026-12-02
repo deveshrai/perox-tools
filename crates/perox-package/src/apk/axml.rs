@@ -54,6 +54,10 @@ impl El {
         });
         self
     }
+    pub fn children(mut self, cs: impl IntoIterator<Item = El>) -> Self {
+        self.children.extend(cs);
+        self
+    }
     pub fn child(mut self, c: El) -> Self {
         self.children.push(c);
         self

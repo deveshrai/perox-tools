@@ -107,7 +107,23 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
             std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
             std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
             std::env::set_var("XDG_CACHE_HOME", home.join(".cache"));
+            // The terminal: Android's own shell, with what PeroxIDE carries first on the
+            // PATH (its toolchain), then the system's tools. No package manager.
+            std::env::set_var("SHELL", "/system/bin/sh");
+            let system = std::env::var("PATH").unwrap_or_else(|_| "/system/bin".into());
+            let ours = home.join("toolchain/bin");
+            let cargo_bin = home.join(".cargo/bin");
+            std::env::set_var(
+                "PATH",
+                format!("{}:{}:{system}", ours.display(), cargo_bin.display()),
+            );
+            std::env::set_var("CARGO_HOME", home.join(".cargo"));
+            std::env::set_var("ENV", home.join(".shrc"));
+            if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
+                std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
+            }
         }
+        android::write_shell_startup(&home);
         log::info!("home {}", home.display());
     }
     perf::started();

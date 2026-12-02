@@ -24,13 +24,14 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | Area | State |
 | --- | --- |
 | The IDE starts and draws on an Android tablet | Working (emulator, Android 15) |
+| Driving the IDE over MCP | Working: the MCP server through `adb forward` (needs the INTERNET permission, now in the manifest) |
 | Keeps clear of the status and navigation bars | Working (insets read from the window through JNI) |
 | APK packaging without the Android SDK tools | Working: manifest, zip and v2 signature in pure Rust (`perox-package/src/apk`), verified by `apksigner` |
 | Linking on the device without a C compiler | Working: `tools/perox-ld` does clang's part (Android start files, libc, libunwind, 1.6 MB of NDK pieces) and calls rust-lld. The IDE itself, linked this way, runs. No new-app template needs a C compiler. |
 | Rust 1.100.0 that runs on Android (`aarch64-linux-android` host) | Building from source |
-| cargo for Android (vendored OpenSSL) | Next |
-| Running the toolchain from inside the app | Next |
-| Terminal on Android's shell | Next |
+| cargo for Android | Built from the 1.100.0 source with OpenSSL, curl, libgit2 and libssh2 compiled in (44 MB, no other libraries); runs from the app's storage |
+| Running the toolchain from inside the app | Working for cargo (targetSdk 28); rustc next |
+| Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
 | File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
 | Building and installing an app's APK on the device | Next |
 | iPad | Later |

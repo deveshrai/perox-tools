@@ -113,3 +113,23 @@ pub fn reserve_system_bars(ui: &mut egui::Ui) {
             .show(ui, |_| {});
     }
 }
+
+/// The shell's startup file (`$ENV`, read by Android's mksh when interactive): a prompt
+/// showing the folder, and a greeting naming what's on the PATH. Rewritten at each start,
+/// so a new PeroxIDE brings a new one.
+pub fn write_shell_startup(home: &std::path::Path) {
+    let rc = r#"# PeroxIDE's terminal (rewritten when PeroxIDE starts).
+# No `!` in PS1: mksh reads it as the history number.
+PS1='$(p="${PWD#$HOME}"; [ "$p" = "$PWD" ] || p="~$p"; echo "$p") \$ '
+alias ls='ls --color=auto'
+alias ll='ls -la'
+if [ -z "$PEROX_GREETED" ]; then
+  export PEROX_GREETED=1
+  echo "PeroxIDE terminal: Android's shell, with PeroxIDE's tools on the PATH."
+  for t in cargo rustc rustfmt rust-analyzer; do
+    command -v $t >/dev/null 2>&1 && printf '  %s\n' "$($t --version 2>/dev/null | head -1)"
+  done
+fi
+"#;
+    let _ = crate::atomic::write(&home.join(".shrc"), rc.as_bytes());
+}

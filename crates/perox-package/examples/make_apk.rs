@@ -27,6 +27,7 @@ fn main() {
         libs,
         files: vec![],
         debuggable: true,
+        permissions: vec!["INTERNET".into()],
     };
     build(&spec, &id, std::path::Path::new(out)).unwrap();
     println!("{out}");

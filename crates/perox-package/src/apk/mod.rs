@@ -27,6 +27,8 @@ pub struct ApkSpec {
     /// `(path in the apk, file)`: assets and anything else.
     pub files: Vec<(String, PathBuf)>,
     pub debuggable: bool,
+    /// `android.permission.*` names (`INTERNET`, ...).
+    pub permissions: Vec<String>,
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
@@ -70,6 +72,9 @@ pub fn manifest(s: &ApkSpec) -> El {
                 .a("minSdkVersion", Val::Int(s.min_sdk))
                 .a("targetSdkVersion", Val::Int(s.target_sdk)),
         )
+        .children(s.permissions.iter().map(|p| {
+            El::new("uses-permission").a("name", Val::Str(format!("android.permission.{p}")))
+        }))
         .child(
             El::new("uses-feature")
                 .a("glEsVersion", Val::Hex(0x0003_0000))
@@ -128,9 +133,16 @@ mod tests {
             libs: vec![],
             files: vec![],
             debuggable: false,
+            permissions: vec!["INTERNET".into()],
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);
+        let text = String::from_utf16_lossy(
+            &b.chunks(2)
+                .map(|c| u16::from_le_bytes([c[0], c[1]]))
+                .collect::<Vec<_>>(),
+        );
+        assert!(text.contains("android.permission.INTERNET"));
         assert_eq!(
             u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize,
             b.len()
