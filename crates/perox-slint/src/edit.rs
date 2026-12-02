@@ -845,6 +845,57 @@ pub fn ensure_import(src: &str, name: &str, from: &str) -> Vec<TextEdit> {
     }]
 }
 
+/// Declares `export struct <name> { field: type, … }` (a row of a table, an item of a
+/// list: data the Rust code fills in), after the imports; or, if the file has a struct of
+/// that name, replaces it.
+pub fn declare_struct(src: &str, name: &str, fields: &[(String, String)]) -> Vec<TextEdit> {
+    let body = fields
+        .iter()
+        .map(|(n, t)| format!("{n}: {t}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let decl = format!("export struct {name} {{ {body} }}");
+    // An existing one, `export struct Name {` … its closing brace.
+    let found = [
+        format!("export struct {name} "),
+        format!("export struct {name}{{"),
+    ]
+    .iter()
+    .find_map(|p| src.find(p.as_str()));
+    if let Some(start) = found
+        && let Some(open) = src[start..].find('{').map(|o| start + o)
+    {
+        let mut depth = 0;
+        for (i, c) in src[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return vec![TextEdit {
+                            range: start..open + i + 1,
+                            text: decl,
+                        }];
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let doc = parse(src);
+    let at = doc
+        .imports
+        .iter()
+        .map(|i| i.span.end)
+        .max()
+        .map_or(0, |end| (line_end(src, end) + 1).min(src.len()));
+    let lead = if at > 0 { "\n" } else { "" };
+    vec![TextEdit {
+        range: at..at,
+        text: format!("{lead}{decl}\n"),
+    }]
+}
+
 /// Imports a file for its side effect, `import "fonts/Inter.ttf";` (fonts), after the
 /// other imports. Does nothing if it's imported already.
 pub fn ensure_file_import(src: &str, file: &str) -> Vec<TextEdit> {
@@ -1064,6 +1115,32 @@ pub fn diff(old: &str, new: &str) -> Vec<TextEdit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn structs_are_declared_after_the_imports_or_replaced() {
+        let src = "import { Button } from \"std-widgets.slint\";\n\nexport component W inherits Window {}\n";
+        let fields = vec![
+            ("id".to_owned(), "int".to_owned()),
+            ("name".to_owned(), "string".to_owned()),
+        ];
+        let out = apply(src, &declare_struct(src, "Row", &fields));
+        assert!(
+            out.contains("\n\nexport struct Row { id: int, name: string }\n"),
+            "{out}"
+        );
+        assert!(crate::parse(&out).component("W").is_some());
+        // Again, with other fields: the one there is replaced.
+        let fields2 = vec![("id".to_owned(), "int".to_owned())];
+        let again = apply(&out, &declare_struct(&out, "Row", &fields2));
+        assert_eq!(again.matches("struct Row").count(), 1);
+        assert!(again.contains("export struct Row { id: int }"));
+        // A file without imports.
+        let bare = apply(
+            "export component W {}\n",
+            &declare_struct("export component W {}\n", "P", &fields2),
+        );
+        assert!(bare.starts_with("export struct P { id: int }\n"));
+    }
 
     const SRC: &str = "import { Button } from \"std-widgets.slint\";\n// header\nexport component Main inherits Window {\n    title: \"Hi\";   // keep me\n    callback go();\n\n    VerticalLayout {\n        a := Text { text: \"A\"; }\n        /* between */\n        b := Text { text: \"B\"; }\n    }\n}\n";
 

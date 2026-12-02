@@ -1269,6 +1269,41 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.declare_struct", "Declare Struct", Access::Edit)
+                .description("Declares a struct type in the .slint file: `export struct Row { id: int, name: string }`, the shape of one item of a list or table that the Rust code fills in (as `[Row]` properties), and that the generated Rust gets as a struct. Declaring one that exists replaces its fields. Other forms that use it in a property get it imported (designer.declare_property).")
+                .params(path_schema(json!({
+                    "name": { "description": "The type's name, capitalised: `Transaction`", "type": "string" },
+                    "fields": { "description": "Its fields as [name, type] pairs: [[\"id\", \"int\"], [\"payee\", \"string\"], [\"color\", \"color\"]]", "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                }))),
+            |s, inv| {
+                let (id, text) = form_text(s, inv)?;
+                let name = inv.str_arg("name")?;
+                if !name.starts_with(|c: char| c.is_ascii_uppercase())
+                    || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    return Err(err("A struct's name is letters, digits and _, starting with a capital: `Transaction`."));
+                }
+                let fields: Vec<(String, String)> = inv.args["fields"]
+                    .as_array()
+                    .ok_or_else(|| err("Give `fields`: [[name, type], …]."))?
+                    .iter()
+                    .map(|f| {
+                        let pair = f.as_array().filter(|a| a.len() == 2);
+                        let get = |i: usize| pair.and_then(|a| a[i].as_str()).map(str::to_owned);
+                        match (get(0), get(1)) {
+                            (Some(n), Some(t)) if !n.is_empty() && !t.is_empty() => Ok((n, t)),
+                            _ => Err(err("Each field is [name, type]: [\"amount\", \"string\"].")),
+                        }
+                    })
+                    .collect::<Result<_, _>>()?;
+                if fields.is_empty() {
+                    return Err(err("A struct needs at least one field."));
+                }
+                apply_form_edits(s, id, perox_slint::edit::declare_struct(&text, name, &fields))?;
+                Ok(json!({ "declared": name, "fields": fields.len() }))
+            },
+        ),
+        (
             CommandSpec::new("designer.declare_callback", "Declare Callback", Access::Edit)
                 .description("Declares a callback on a component's root: an event the component raises (`callback picked(index: int);`), which forms using it handle like a button's clicked, and which a window's Rust handlers trait gets as a method. `params` is a list of [name, type].")
                 .params(path_schema(json!({

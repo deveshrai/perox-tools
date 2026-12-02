@@ -71,6 +71,9 @@ macro_rules! include_ui {
         fn android_main(app: slint::android::AndroidApp) {
             // Android drops stderr: panics and errors go to its log (adb logcat).
             $crate::android::log_panics();
+            if let Some(dir) = app.internal_data_path() {
+                $crate::android::set_files_dir(dir);
+            }
             if let Err(e) = slint::android::init(app) {
                 $crate::android::log(&format!("couldn't start Slint on Android: {e}"));
                 return;
@@ -80,6 +83,46 @@ macro_rules! include_ui {
             }
         }
     };
+}
+
+/// Where an app keeps its own files (a database, settings), created if needed:
+/// `~/Library/Application Support/<app>` on macOS, `%APPDATA%\\<app>` on Windows,
+/// `$XDG_DATA_HOME/<app>` (or `~/.local/share/<app>`) on Linux, and the app's private
+/// storage on Android (where `app` isn't needed: each app has its own).
+///
+/// ```ignore
+/// let db = perox_ui::data::Database::open(&format!(
+///     "sqlite:{}", perox_ui::data_dir("Expense Tracker").join("expenses.db").display()))?;
+/// ```
+pub fn data_dir(app: &str) -> std::path::PathBuf {
+    let dir = platform_data_dir(app);
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn platform_data_dir(app: &str) -> std::path::PathBuf {
+    use std::path::PathBuf;
+    let env = |k: &str| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
+    let home = env("HOME")
+        .or_else(|| env("USERPROFILE"))
+        .unwrap_or_else(std::env::temp_dir);
+    #[cfg(target_os = "android")]
+    if let Some(d) = android::files_dir() {
+        return d;
+    }
+    if cfg!(target_os = "macos") {
+        home.join("Library/Application Support").join(app)
+    } else if cfg!(windows) {
+        env("APPDATA").unwrap_or(home).join(app)
+    } else {
+        env("XDG_DATA_HOME")
+            .unwrap_or_else(|| home.join(".local/share"))
+            .join(app)
+    }
 }
 
 /// Android support for apps (used by [`include_ui!`]).
@@ -110,6 +153,17 @@ pub mod android {
         unsafe {
             __android_log_write(6, tag.as_ptr(), text.as_ptr());
         }
+    }
+
+    static FILES_DIR: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+    /// The app's private files folder (`/data/user/0/<package>/files`), from Android.
+    pub fn set_files_dir(dir: std::path::PathBuf) {
+        let _ = FILES_DIR.set(dir);
+    }
+
+    pub fn files_dir() -> Option<std::path::PathBuf> {
+        FILES_DIR.get().cloned()
     }
 
     /// Panics go to the log too, with where they happened.
