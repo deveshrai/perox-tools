@@ -38,3 +38,15 @@ fn binds_path_commands_and_gives_the_value_back() {
     assert!(back.contains("commands: \"M 0 0 L 10 10\";"), "{back}");
     assert!(!back.contains("line_commands"), "{back}");
 }
+
+#[test]
+fn binds_an_element_inside_an_if_and_gives_it_back() {
+    // A page shown only sometimes: its elements' ids can't be reached from the root.
+    let src = "import { StandardTableView } from \"std-widgets.slint\";\nexport component W inherits Window {\n    in property <int> page;\n    VerticalLayout {\n        if root.page == 1 : VerticalLayout {\n            report := StandardTableView { }\n        }\n    }\n}\n";
+    let out = expose_property(src, "W", &[0, 0, 0], "rows").unwrap();
+    assert!(!out.contains("<=> report.rows"), "{out}");
+    assert!(out.contains("report_rows"), "{out}");
+    assert!(out.contains("rows: root.report_rows;"), "{out}");
+    let back = unexpose_property(&out, "W", &[0, 0, 0], "rows").unwrap();
+    assert!(!back.contains("report_rows"), "{back}");
+}

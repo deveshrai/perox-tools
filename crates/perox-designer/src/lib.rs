@@ -3977,7 +3977,10 @@ pub fn expose_property_as(
         )));
     }
     let s = work.clone();
-    if catalog::binding_only(&el.kind, prop) {
+    // Inside a `for` or `if` (a page shown only sometimes), the element's id can't be
+    // reached from the root, so an alias (`<=> id.prop`) won't compile: bind it instead.
+    let hidden = (1..=path.len()).any(|n| c.at(&path[..n]).is_some_and(|e| e.header.is_some()));
+    if catalog::binding_only(&el.kind, prop) || hidden {
         // The root property takes over the current value, and the element binds to it.
         let current = el
             .props
