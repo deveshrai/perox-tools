@@ -1,0 +1,995 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox, ComboBox, ListView, StandardTableView, DatePickerPopup, TextEdit } from "std-widgets.slint";
+import { Flow, FlowChart } from "parts/flow_chart.slint";
+import { Slice, Donut } from "parts/donut.slint";
+import { Tx, TxRow } from "parts/tx_row.slint";
+import { Budget, BudgetRow } from "parts/budget_row.slint";
+import { Rule, RuleRow } from "parts/rule_row.slint";
+import { NavItem } from "parts/nav_item.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { StatTile } from "parts/stat_tile.slint";
+import { Card } from "parts/card.slint";
+import { LegendRow } from "parts/legend_row.slint";
+import { Segmented } from "parts/segmented.slint";
+
+export struct CategoryRow { id: int, name: string, color: color, detail: string }
+
+export struct Rate { code: string, rate: string }
+
+export struct Fact { label: string, value: string }
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    title: "Expense Tracker";
+    preferred-width: 1320px;
+    preferred-height: 860px;
+
+
+    callback about_clicked();
+    callback page_changed(page: int);
+    callback prev_month();
+    callback next_month();
+    callback add_clicked();
+    callback tx_clicked(id: int);
+    callback filter_changed();
+    callback import_clicked();
+    callback export_clicked();
+    callback rule_toggled(id: int, on: bool);
+    callback rule_clicked(id: int);
+    callback rule_removed(id: int);
+    callback post_due_clicked();
+    callback new_rule_clicked();
+    callback report_csv_clicked();
+    callback report_html_clicked();
+    callback budget_edited(id: int, text: string);
+    callback rate_edited(code: string, text: string);
+    callback base_changed(index: int);
+    callback add_category_clicked();
+    callback remove_category(id: int);
+    callback sample_data_clicked();
+    callback clear_data_clicked();
+    callback save_clicked();
+    callback delete_clicked();
+    callback receipt_clicked();
+    callback date_picked(year: int, month: int, day: int);
+    in-out property <int> page: 0;
+    in-out property <string> month_label: "June 2026";
+    in-out property <string> income: "$6,240.00";
+    in-out property <string> expenses: "$3,020.40";
+    in-out property <string> net: "$3,219.60";
+    in-out property <string> savings: "52%";
+    in-out property <string> income_note: "+4% vs May";
+    in-out property <string> expense_note: "-8% vs May";
+    in-out property <string> net_note: "+$612 vs May";
+    in-out property <string> savings_note: "of income kept";
+    in-out property <bool> income_good: true;
+    in-out property <bool> expense_good: true;
+    in-out property <bool> net_good: true;
+    in-out property <[Flow]> flows: [{ label: "Jan", income: 0.829, expense: 0.514, tip: "" }, { label: "Feb", income: 0.843, expense: 0.586, tip: "" }, { label: "Mar", income: 0.821, expense: 0.900, tip: "" }, { label: "Apr", income: 0.857, expense: 0.471, tip: "" }, { label: "May", income: 0.871, expense: 0.529, tip: "" }, { label: "Jun", income: 0.891, expense: 0.431, tip: "" }];
+    in-out property <string> flow_top: "$7k";
+    in-out property <[Slice]> slices: [{ name: "Housing", color: #6366f1, amount: "$1,450", pct: "48%", path: "M 50.60 4.00 A 46 46 0 0 1 56.32 95.56 L 54.12 79.72 A 30 30 0 0 0 50.39 20.00 Z" }, { name: "Groceries", color: #10b981, amount: "$612", pct: "20%", path: "M 55.13 95.71 A 46 46 0 0 1 8.29 69.40 L 22.80 62.65 A 30 30 0 0 0 53.35 79.81 Z" }, { name: "Dining", color: #f59e0b, amount: "$284", pct: "9%", path: "M 7.80 68.30 A 46 46 0 0 1 4.55 42.88 L 20.36 45.36 A 30 30 0 0 0 22.48 61.94 Z" }, { name: "Utilities", color: #8b5cf6, amount: "$236", pct: "8%", path: "M 4.76 41.69 A 46 46 0 0 1 13.28 22.29 L 26.05 31.93 A 30 30 0 0 0 20.49 44.58 Z" }, { name: "Transport", color: #0ea5e9, amount: "$198", pct: "7%", path: "M 14.02 21.34 A 46 46 0 0 1 27.45 9.91 L 35.29 23.85 A 30 30 0 0 0 26.53 31.31 Z" }, { name: "Fun", color: #ec4899, amount: "$140", pct: "5%", path: "M 28.50 9.33 A 46 46 0 0 1 39.91 5.12 L 43.42 20.73 A 30 30 0 0 0 35.98 23.48 Z" }, { name: "Other", color: #94a3b8, amount: "$100", pct: "3%", path: "M 41.09 4.87 A 46 46 0 0 1 49.40 4.00 L 49.61 20.00 A 30 30 0 0 0 44.19 20.57 Z" }];
+    in-out property <string> spent_total: "$3,020";
+    in-out property <[Tx]> recent: [{ id: 0, day: "Jun 28", payee: "Salary", detail: "Income · work", initial: "I", color: #10b981, amount: "+$5,200.00", income: true, recurring: true, receipt: false }, { id: 1, day: "Jun 27", payee: "Whole Foods Market", detail: "Groceries · weekly", initial: "G", color: #10b981, amount: "-$86.42", income: false, recurring: false, receipt: true }, { id: 2, day: "Jun 26", payee: "Blue Bottle Coffee", detail: "Dining · coffee", initial: "D", color: #f59e0b, amount: "-$6.50", income: false, recurring: false, receipt: false }, { id: 3, day: "Jun 25", payee: "City Power & Light", detail: "Utilities", initial: "U", color: #8b5cf6, amount: "-$112.30", income: false, recurring: true, receipt: true }, { id: 4, day: "Jun 24", payee: "Lyft", detail: "Transport · work", initial: "T", color: #0ea5e9, amount: "-$18.75", income: false, recurring: false, receipt: false }];
+    in-out property <[Budget]> budgets: [{ id: 0, name: "Groceries", color: #10b981, spent: "$612", limit: "$700", raw: "700", fraction: 0.874, over: false, note: "On track: about $680 by month end" }, { id: 1, name: "Dining", color: #f59e0b, spent: "$284", limit: "$250", raw: "250", fraction: 1.136, over: true, note: "$34 over the limit" }, { id: 2, name: "Transport", color: #0ea5e9, spent: "$198", limit: "$300", raw: "300", fraction: 0.66, over: false, note: "On track: about $230 by month end" }, { id: 3, name: "Fun", color: #ec4899, spent: "$140", limit: "$200", raw: "200", fraction: 0.7, over: false, note: "On track: about $165 by month end" }];
+    in-out property <string> forecast: "Projected month-end spending: $3,410";
+    in-out property <[Tx]> transactions: [{ id: 0, day: "Jun 28", payee: "Salary", detail: "Income · work", initial: "I", color: #10b981, amount: "+$5,200.00", income: true, recurring: true, receipt: false }, { id: 1, day: "Jun 27", payee: "Whole Foods Market", detail: "Groceries · weekly", initial: "G", color: #10b981, amount: "-$86.42", income: false, recurring: false, receipt: true }, { id: 2, day: "Jun 26", payee: "Blue Bottle Coffee", detail: "Dining · coffee", initial: "D", color: #f59e0b, amount: "-$6.50", income: false, recurring: false, receipt: false }, { id: 3, day: "Jun 25", payee: "City Power & Light", detail: "Utilities", initial: "U", color: #8b5cf6, amount: "-$112.30", income: false, recurring: true, receipt: true }, { id: 4, day: "Jun 24", payee: "Lyft", detail: "Transport · work", initial: "T", color: #0ea5e9, amount: "-$18.75", income: false, recurring: false, receipt: false }, { id: 0, day: "Jun 28", payee: "Salary", detail: "Income · work", initial: "I", color: #10b981, amount: "+$5,200.00", income: true, recurring: true, receipt: false }, { id: 1, day: "Jun 27", payee: "Whole Foods Market", detail: "Groceries · weekly", initial: "G", color: #10b981, amount: "-$86.42", income: false, recurring: false, receipt: true }, { id: 2, day: "Jun 26", payee: "Blue Bottle Coffee", detail: "Dining · coffee", initial: "D", color: #f59e0b, amount: "-$6.50", income: false, recurring: false, receipt: false }, { id: 3, day: "Jun 25", payee: "City Power & Light", detail: "Utilities", initial: "U", color: #8b5cf6, amount: "-$112.30", income: false, recurring: true, receipt: true }, { id: 4, day: "Jun 24", payee: "Lyft", detail: "Transport · work", initial: "T", color: #0ea5e9, amount: "-$18.75", income: false, recurring: false, receipt: false }];
+    in-out property <string> tx_summary: "10 transactions · net +$4,975.95";
+    in-out property <string> search: "";
+    in-out property <[string]> category_names: ["Groceries", "Dining", "Housing"];
+    in-out property <[string]> category_filter: ["All categories"];
+    in-out property <int> filter_category: 0;
+    in-out property <int> filter_kind: 0;
+    in-out property <[Rule]> rules: [{ id: 0, payee: "Rent", detail: "Housing · every month", initial: "H", color: #6366f1, amount: "-$1,450.00", income: false, every: "Monthly", next: "Jul 1", active: true }, { id: 1, payee: "Salary", detail: "Income · every month", initial: "I", color: #10b981, amount: "+$5,200.00", income: true, every: "Monthly", next: "Jul 28", active: true }, { id: 2, payee: "Gym membership", detail: "Fun · every month", initial: "F", color: #ec4899, amount: "-$39.00", income: false, every: "Monthly", next: "Jul 5", active: false }];
+    in-out property <[Flow]> trend: [{ label: "Jan", income: 0.829, expense: 0.514, tip: "" }, { label: "Feb", income: 0.843, expense: 0.586, tip: "" }, { label: "Mar", income: 0.821, expense: 0.900, tip: "" }, { label: "Apr", income: 0.857, expense: 0.471, tip: "" }, { label: "May", income: 0.871, expense: 0.529, tip: "" }, { label: "Jun", income: 0.891, expense: 0.431, tip: "" }, { label: "Jan", income: 0.829, expense: 0.514, tip: "" }, { label: "Feb", income: 0.843, expense: 0.586, tip: "" }, { label: "Mar", income: 0.821, expense: 0.900, tip: "" }, { label: "Apr", income: 0.857, expense: 0.471, tip: "" }, { label: "May", income: 0.871, expense: 0.529, tip: "" }, { label: "Jun", income: 0.891, expense: 0.431, tip: "" }];
+    in-out property <string> trend_top: "$7k";
+    in-out property <[Fact]> facts: [{ label: "Transactions", value: "48" }, { label: "Average spent per day", value: "$100.68" }, { label: "Biggest expense", value: "Rent, $1,450.00" }, { label: "Top category", value: "Housing, 48%" }];
+    in-out property <[Fact]> forecast_facts: [{ label: "Spent so far", value: "$3,020.40" }, { label: "Projected by month end", value: "$3,410.00" }, { label: "Still to come (recurring)", value: "$151.30" }, { label: "Left to spend per day", value: "$94.20" }];
+    in-out property <[string]> currencies: ["USD", "EUR", "GBP", "INR", "JPY"];
+    in-out property <int> base_index: 0;
+    in-out property <[Rate]> rates: [{ code: "EUR", rate: "1.08" }, { code: "GBP", rate: "1.27" }, { code: "INR", rate: "0.012" }, { code: "JPY", rate: "0.0064" }];
+    in-out property <[CategoryRow]> category_rows: [{ id: 0, name: "Housing", color: #6366f1, detail: "$1450 this month" }, { id: 1, name: "Groceries", color: #10b981, detail: "$612 this month" }, { id: 2, name: "Dining", color: #f59e0b, detail: "$284 this month" }, { id: 3, name: "Utilities", color: #8b5cf6, detail: "$236 this month" }, { id: 4, name: "Transport", color: #0ea5e9, detail: "$198 this month" }, { id: 5, name: "Fun", color: #ec4899, detail: "$140 this month" }, { id: 6, name: "Other", color: #94a3b8, detail: "$100 this month" }];
+    in-out property <string> new_category: "";
+    in-out property <int> new_color: 0;
+    in-out property <[color]> swatches: [#6366f1, #10b981, #f59e0b, #ef4444, #0ea5e9, #8b5cf6, #ec4899, #14b8a6];
+    in-out property <string> data_file: "~/Library/Application Support/Expense Tracker/expenses.db";
+    in-out property <string> toast: "";
+    in-out property <string> net_short: "+$3,219.60";
+    in-out property <string> base_code: "USD";
+    in-out property <bool> editing: false;
+    in-out property <int> edit_id: -1;
+    in-out property <int> edit_kind: 0;
+    in-out property <string> edit_amount: "";
+    in-out property <int> edit_currency: 0;
+    in-out property <string> edit_date: "";
+    in-out property <string> edit_payee: "";
+    in-out property <int> edit_category: 0;
+    in-out property <string> edit_tags: "";
+    in-out property <string> edit_note: "";
+    in-out property <int> edit_repeat: 0;
+    in-out property <string> edit_receipt: "";
+    in-out property <string> edit_error: "";
+    in-out property <[[StandardListViewItem]]> report_rows;
+    in-out property <string> report_query: "SELECT c.name AS Category, printf('%.2f', -SUM(t.amount_base) / 100.0) AS Spent, COUNT(*) AS Transactions FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.kind = 'expense' GROUP BY c.name ORDER BY SUM(t.amount_base)";
+    in-out property <string> sheet_title: "New transaction";
+    in-out property <[Budget]> dash_budgets: root.budgets;
+    min-width: 960px;
+    min-height: 640px;
+    background: #f5f6fa;
+
+    body := HorizontalLayout {
+        spacing: 0px;
+        sidebar := Rectangle {
+            background: #0f172a;
+            width: 236px;
+            side_col := VerticalLayout {
+                padding: 18px;
+                padding-bottom: 18px + root.safe-area-insets.bottom;
+                padding-top: 18px + root.safe-area-insets.top;
+                spacing: 4px;
+                brand := HorizontalLayout {
+                    height: 44px;
+                    spacing: 10px;
+                    logo := Rectangle {
+                        background: @linear-gradient(135deg, #6366f1 0%, #a855f7 100%);
+                        border-radius: 11px;
+                        height: 36px;
+                        width: 36px;
+                        y: (parent.height - self.height) / 2;
+                        image1 := Image {
+                            colorize: #ffffff;
+                            height: 20px;
+                            source: @image-url("images/wallet.svg");
+                            width: 20px;
+                        }
+                    }
+                    brand_text := VerticalLayout {
+                        alignment: center;
+                        Text {
+                            color: #ffffff;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Expense Tracker";
+                        }
+                        Text {
+                            color: #94a3b8;
+                            font-size: 11px;
+                            text: "Personal finance";
+                        }
+                    }
+                }
+                Rectangle { height: 18px; }
+                Text {
+                    color: #64748b;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 1.2px;
+                    text: "MENU";
+                }
+                Rectangle { height: 6px; }
+                nav_dashboard := NavItem {
+                    icon: @image-url("images/layout-dashboard.svg");
+                    label: "Dashboard";
+                    selected: root.page == 0;
+                    clicked => { root.page = 0; root.page_changed(0); }
+                }
+                nav_transactions := NavItem {
+                    icon: @image-url("images/arrow-left-right.svg");
+                    label: "Transactions";
+                    selected: root.page == 1;
+                    clicked => { root.page = 1; root.page_changed(1); }
+                }
+                nav_recurring := NavItem {
+                    icon: @image-url("images/repeat.svg");
+                    label: "Recurring";
+                    selected: root.page == 2;
+                    clicked => { root.page = 2; root.page_changed(2); }
+                }
+                nav_reports := NavItem {
+                    icon: @image-url("images/chart-pie.svg");
+                    label: "Reports";
+                    selected: root.page == 3;
+                    clicked => { root.page = 3; root.page_changed(3); }
+                }
+                nav_budgets := NavItem {
+                    icon: @image-url("images/piggy-bank.svg");
+                    label: "Budgets";
+                    selected: root.page == 4;
+                    clicked => { root.page = 4; root.page_changed(4); }
+                }
+                nav_settings := NavItem {
+                    icon: @image-url("images/settings.svg");
+                    label: "Settings";
+                    selected: root.page == 5;
+                    clicked => { root.page = 5; root.page_changed(5); }
+                }
+                Rectangle { vertical-stretch: 1; }
+                net_box := Rectangle {
+                    background: #1e293b;
+                    border-radius: 12px;
+                    net_col := VerticalLayout {
+                        padding: 14px;
+                        spacing: 3px;
+                        Text {
+                            color: #94a3b8;
+                            font-size: 11px;
+                            text: "Net this month";
+                        }
+                        Text {
+                            color: root.net_good ? #34d399 : #fb7185;
+                            font-size: 20px;
+                            font-weight: 700;
+                            text: root.net_short;
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "Amounts in " + root.base_code;
+                        }
+                    }
+                }
+            }
+        }
+        main := VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 28px;
+            padding-bottom: 24px + root.safe-area-insets.bottom;
+            padding-right: 28px + root.safe-area-insets.right;
+            padding-top: 24px + root.safe-area-insets.top;
+            spacing: 20px;
+            header := HorizontalLayout {
+                height: 52px;
+                spacing: 12px;
+                titles := VerticalLayout {
+                    alignment: center;
+                    spacing: 2px;
+                    Text {
+                        color: #111827;
+                        font-size: 26px;
+                        font-weight: 700;
+                        text: root.page == 0 ? "Dashboard" : root.page == 1 ? "Transactions" : root.page == 2 ? "Recurring" : root.page == 3 ? "Reports" : root.page == 4 ? "Budgets" : "Settings";
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        text: root.page == 2 ? "Bills and income that repeat" : root.page == 5 ? "Currency, categories and your data" : root.month_label;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.page != 2 && root.page != 5 : months := Rectangle {
+                    height: 40px; y: (parent.height - self.height) / 2; border-radius: 10px; background: #ffffff; border-width: 1px; border-color: #e9ebf2;
+                    months_row := HorizontalLayout {
+                        padding: 4px;
+                        spacing: 4px;
+                        prev_btn := Rectangle {
+                            border-radius: 8px;
+                            width: 32px;
+                            background: prev_ta.has-hover ? #f1f2f6 : transparent;
+                            image2 := Image {
+                                colorize: #111827;
+                                height: 16px;
+                                source: @image-url("images/chevron-left.svg");
+                                width: 16px;
+                            }
+                            prev_ta := TouchArea { mouse-cursor: pointer; clicked => { root.prev_month(); } }
+                        }
+                        Text {
+                            color: #111827;
+                            font-size: 13px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            min-width: 110px;
+                            text: root.month_label;
+                            vertical-alignment: center;
+                        }
+                        next_btn := Rectangle {
+                            border-radius: 8px;
+                            width: 32px;
+                            background: next_ta.has-hover ? #f1f2f6 : transparent;
+                            image3 := Image {
+                                colorize: #111827;
+                                height: 16px;
+                                source: @image-url("images/chevron-right.svg");
+                                width: 16px;
+                            }
+                            next_ta := TouchArea { mouse-cursor: pointer; clicked => { root.next_month(); } }
+                        }
+                    }
+                }
+                add_btn := ActionButton {
+                    icon: @image-url("images/plus.svg");
+                    primary: true;
+                    text: "Add transaction";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.add_clicked(); }
+                }
+            }
+            if root.page == 0 : dash := VerticalLayout {
+                spacing: 18px; vertical-stretch: 1;
+                tiles := HorizontalLayout {
+                    spacing: 16px;
+                    t_income := StatTile {
+                        accent: #10b981;
+                        good: root.income_good;
+                        horizontal-stretch: 1;
+                        icon: @image-url("images/trending-up.svg");
+                        label: "Income";
+                        note: root.income_note;
+                        value: root.income;
+                    }
+                    t_exp := StatTile {
+                        accent: #f43f5e;
+                        good: root.expense_good;
+                        horizontal-stretch: 1;
+                        icon: @image-url("images/trending-down.svg");
+                        label: "Expenses";
+                        note: root.expense_note;
+                        value: root.expenses;
+                    }
+                    t_net := StatTile {
+                        accent: #4f46e5;
+                        good: root.net_good;
+                        horizontal-stretch: 1;
+                        icon: @image-url("images/scale.svg");
+                        label: "Net";
+                        note: root.net_note;
+                        value: root.net;
+                    }
+                    t_save := StatTile {
+                        accent: #f59e0b;
+                        good: root.net_good;
+                        horizontal-stretch: 1;
+                        icon: @image-url("images/percent.svg");
+                        label: "Savings rate";
+                        note: root.savings_note;
+                        value: root.savings;
+                    }
+                }
+                dash_row1 := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    flow_card := Card {
+                        horizontal-stretch: 3;
+                        subtitle: "Income and expenses, last 6 months";
+                        title: "Cash flow";
+                        preferred-width: 0px;
+                        flow_chart1 := FlowChart {
+                            flows: root.flows;
+                            top: root.flow_top;
+                            vertical-stretch: 1;
+                        }
+                    }
+                    cat_card := Card {
+                        horizontal-stretch: 2;
+                        subtitle: root.month_label;
+                        title: "Spending by category";
+                        preferred-width: 0px;
+                        cat_row := HorizontalLayout {
+                            spacing: 18px;
+                            vertical-stretch: 1;
+                            donut1 := Donut {
+                                caption: "spent";
+                                slices: root.slices;
+                                total: root.spent_total;
+                                width: 170px;
+                            }
+                            legend := VerticalLayout {
+                                alignment: center;
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                for s in root.slices : leg := LegendRow { slice: s; }
+                                if root.slices.length == 0 : no_spend := Text { text: "No spending this month yet."; color: #6b7280; font-size: 13px; }
+                            }
+                        }
+                    }
+                }
+                dash_row2 := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    recent_card := Card {
+                        action: "See all";
+                        horizontal-stretch: 3;
+                        title: "Recent transactions";
+                        preferred-width: 0px;
+                        action_clicked => { root.page = 1; root.page_changed(1); }
+                        recent_list := VerticalLayout {
+                            alignment: start;
+                            spacing: 2px;
+                            vertical-stretch: 1;
+                            for t in root.recent : recent_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
+                            if root.recent.length == 0 : no_recent := Text { text: "Nothing yet: Add transaction, or load the sample data in Settings."; color: #6b7280; font-size: 13px; wrap: word-wrap; }
+                        }
+                    }
+                    budget_card := Card {
+                        action: "Edit";
+                        horizontal-stretch: 2;
+                        subtitle: root.forecast;
+                        title: "Budgets";
+                        preferred-width: 0px;
+                        action_clicked => { root.page = 4; root.page_changed(4); }
+                        budget_list := VerticalLayout {
+                            alignment: start;
+                            spacing: 14px;
+                            vertical-stretch: 1;
+                            for b[i] in root.dash_budgets : budget_row := BudgetRow { budget: b; }
+                            if root.dash_budgets.length == 0 : no_budgets := Text {
+                                color: #6b7280;
+                                font-size: 13px;
+                                text: "No budgets yet: set limits on the Budgets page.";
+                            }
+                        }
+                    }
+                }
+            }
+            if root.page == 1 : tx_page := VerticalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                tx_bar := HorizontalLayout {
+                    height: 38px;
+                    spacing: 10px;
+                    search_edit := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Search payee, note or tag";
+                        edited => { root.search = self.text; root.filter_changed(); }
+                    }
+                    kind_box := ComboBox {
+                        model: ["All types", "Expenses", "Income"];
+                        width: 140px;
+                        selected => { root.filter_kind = self.current-index; root.filter_changed(); }
+                    }
+                    cat_box := ComboBox {
+                        model: root.category_filter;
+                        width: 180px;
+                        selected => { root.filter_category = self.current-index; root.filter_changed(); }
+                    }
+                    import_btn := ActionButton {
+                        icon: @image-url("images/upload.svg");
+                        text: "Import CSV";
+                        clicked => { root.import_clicked(); }
+                    }
+                    export_btn := ActionButton {
+                        icon: @image-url("images/download.svg");
+                        text: "Export CSV";
+                        clicked => { root.export_clicked(); }
+                    }
+                }
+                tx_card := Card {
+                    title: "";
+                    vertical-stretch: 1;
+                    tx_list := ListView {
+                        vertical-stretch: 1;
+                        for t in root.transactions : tx_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
+                    }
+                    if root.transactions.length == 0 : tx_none := Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        text: "No transactions match.";
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 12px;
+                        text: root.tx_summary;
+                    }
+                }
+            }
+            if root.page == 2 : rec_page := VerticalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                rules_card := Card {
+                    action: "Post due now";
+                    subtitle: "Posted automatically on their due dates when the app opens";
+                    title: "Recurring transactions";
+                    vertical-stretch: 1;
+                    action_clicked => { root.post_due_clicked(); }
+                    rule_list := ListView {
+                        vertical-stretch: 1;
+                        for r in root.rules : rule_row := RuleRow { rule: r; toggled(on) => { root.rule_toggled(r.id, on); } clicked => { root.rule_clicked(r.id); } removed => { root.rule_removed(r.id); } }
+                    }
+                    if root.rules.length == 0 : no_rules := Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        text: "No recurring transactions. Add one with its Repeat set, or start one here.";
+                    }
+                    rules_foot := HorizontalLayout {
+                        alignment: start;
+                        new_rule_btn := ActionButton {
+                            icon: @image-url("images/plus.svg");
+                            text: "New recurring transaction";
+                            clicked => { root.new_rule_clicked(); }
+                        }
+                    }
+                }
+            }
+            if root.page == 3 : rep_page := VerticalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                rep_row := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    rep_card := Card {
+                        horizontal-stretch: 3;
+                        subtitle: root.month_label;
+                        title: "Category breakdown";
+                        preferred-width: 0px;
+                        report := StandardTableView { vertical-stretch: 1; rows: root.report_rows; columns: [{ title: "Category", min-width: 160px, horizontal-stretch: 2 }, { title: "Spent", min-width: 90px }, { title: "Share", min-width: 70px }, { title: "Budget", min-width: 90px }, { title: "Count", min-width: 70px }]; }
+                        rep_foot := HorizontalLayout {
+                            alignment: end;
+                            spacing: 10px;
+                            rep_csv := ActionButton {
+                                icon: @image-url("images/file-spreadsheet.svg");
+                                text: "Export CSV";
+                                clicked => { root.report_csv_clicked(); }
+                            }
+                            rep_html := ActionButton {
+                                icon: @image-url("images/file-text.svg");
+                                primary: true;
+                                text: "Save report";
+                                clicked => { root.report_html_clicked(); }
+                            }
+                        }
+                    }
+                    rep_side := VerticalLayout {
+                        horizontal-stretch: 2;
+                        spacing: 16px;
+                        preferred-width: 0px;
+                        trend_card := Card {
+                            subtitle: "Income and expenses";
+                            title: "12-month trend";
+                            vertical-stretch: 1;
+                            flow_chart2 := FlowChart {
+                                flows: root.trend;
+                                top: root.trend_top;
+                                vertical-stretch: 1;
+                            }
+                        }
+                        facts_card := Card {
+                            title: "This month";
+                            facts := VerticalLayout {
+                                spacing: 10px;
+                                for fact in root.facts : fact_line := HorizontalLayout {
+                                    spacing: 8px;
+                                    Text {
+                                        color: #6b7280;
+                                        font-size: 13px;
+                                        horizontal-stretch: 1;
+                                        text: fact.label;
+                                    }
+                                    Text {
+                                        color: #111827;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: fact.value;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.page == 4 : bud_page := VerticalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                bud_row := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    bud_card := Card {
+                        horizontal-stretch: 3;
+                        subtitle: "Set a limit for each category; leave it empty for none";
+                        title: "Monthly budgets";
+                        preferred-width: 0px;
+                        bud_list := ListView {
+                            vertical-stretch: 1;
+                            for b in root.budgets : bud_line := HorizontalLayout {
+                                padding-bottom: 8px;
+                                padding-right: 6px;
+                                padding-top: 8px;
+                                spacing: 18px;
+                                budget_row1 := BudgetRow {
+                                    budget: b;
+                                    horizontal-stretch: 1;
+                                }
+                                limit_edit := LineEdit {
+                                    input-type: decimal;
+                                    placeholder-text: "No limit";
+                                    text: b.raw;
+                                    width: 120px;
+                                    y: (parent.height - self.height) / 2;
+                                    height: 36px;
+                                    accepted => { root.budget_edited(b.id, self.text); }
+                                }
+                            }
+                        }
+                    }
+                    fc_card := Card {
+                        horizontal-stretch: 2;
+                        subtitle: "Where this month is heading";
+                        title: "Forecast";
+                        preferred-width: 0px;
+                        fc := VerticalLayout {
+                            alignment: start;
+                            spacing: 12px;
+                            for fact in root.forecast_facts : fc_line := HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 13px;
+                                    horizontal-stretch: 1;
+                                    text: fact.label;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    color: #111827;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    text: fact.value;
+                                }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+            }
+            if root.page == 5 : set_page := VerticalLayout {
+                spacing: 18px;
+                vertical-stretch: 1;
+                set_row := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    cur_card := Card {
+                        horizontal-stretch: 1;
+                        subtitle: "Amounts are converted to the base currency for totals";
+                        title: "Currency";
+                        preferred-width: 0px;
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: "Base currency";
+                        }
+                        base_box := ComboBox {
+                            current-index <=> root.base_index;
+                            model: root.currencies;
+                            selected => { root.base_changed(self.current-index); }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: "Exchange rates: one unit, in the base currency";
+                        }
+                        rate_list := ListView {
+                            vertical-stretch: 1;
+                            for r in root.rates : rate_line := HorizontalLayout {
+                                padding-bottom: 4px;
+                                padding-top: 4px;
+                                spacing: 10px;
+                                Text {
+                                    color: #111827;
+                                    font-weight: 600;
+                                    text: r.code;
+                                    vertical-alignment: center;
+                                    width: 56px;
+                                }
+                                rate_edit := LineEdit {
+                                    horizontal-stretch: 1;
+                                    input-type: decimal;
+                                    text: r.rate;
+                                    accepted => { root.rate_edited(r.code, self.text); }
+                                }
+                            }
+                        }
+                    }
+                    cats_card := Card {
+                        horizontal-stretch: 1;
+                        subtitle: "Colours show in charts and lists";
+                        title: "Categories";
+                        preferred-width: 0px;
+                        cat_list := ListView {
+                            vertical-stretch: 1;
+                            for cat in root.category_rows : cat_line := HorizontalLayout {
+                                height: 36px;
+                                spacing: 10px;
+                                Rectangle {
+                                    background: cat.color;
+                                    border-radius: 4px;
+                                    height: 12px;
+                                    width: 12px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #111827;
+                                    font-size: 13px;
+                                    horizontal-stretch: 1;
+                                    text: cat.name;
+                                    vertical-alignment: center;
+                                }
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 12px;
+                                    text: cat.detail;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        swatch_row := HorizontalLayout {
+                            height: 28px;
+                            spacing: 8px;
+                            for sw[i] in root.swatches : swatch := Rectangle {
+                                background: sw;
+                                border-color: #ffffffcc;
+                                border-radius: 11px;
+                                border-width: i == root.new_color ? 3px : 0px;
+                                drop-shadow-blur: i == root.new_color ? 4px : 0px;
+                                drop-shadow-color: sw;
+                                height: 22px;
+                                width: 22px;
+                                swatch_ta := TouchArea { mouse-cursor: pointer; clicked => { root.new_color = i; } }
+                            }
+                        }
+                        newcat_row := HorizontalLayout {
+                            spacing: 8px;
+                            newcat_edit := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: "New category";
+                                edited => { root.new_category = self.text; }
+                            }
+                            newcat_btn := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                text: "Add";
+                                clicked => { root.add_category_clicked(); newcat_edit.text = ""; }
+                            }
+                        }
+                    }
+                    data_card := Card {
+                        horizontal-stretch: 1;
+                        subtitle: "Kept on this device in SQLite";
+                        title: "Your data";
+                        preferred-width: 0px;
+                        db_row := HorizontalLayout {
+                            spacing: 10px;
+                            image4 := Image {
+                                colorize: #6b7280;
+                                height: 18px;
+                                source: @image-url("images/database.svg");
+                                width: 18px;
+                                y: 2px;
+                            }
+                            Text {
+                                color: #6b7280;
+                                font-size: 12px;
+                                horizontal-stretch: 1;
+                                text: root.data_file;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: "CSV files have the columns date, type, amount, currency, category, payee, tags, note. Import adds rows; exporting writes the transactions shown.";
+                            wrap: word-wrap;
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                        sample_btn := ActionButton {
+                            icon: @image-url("images/sparkles.svg");
+                            text: "Load sample data";
+                            clicked => { root.sample_data_clicked(); }
+                        }
+                        clear_btn := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: "Delete all data";
+                            clicked => { root.clear_data_clicked(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #111827ee;
+        border-radius: 12px;
+        drop-shadow-blur: 16px;
+        drop-shadow-color: #0f172a40;
+        height: 40px;
+        width: min(560px, parent.width - 48px);
+        x: (parent.width - self.width) / 2 + 118px;
+        y: parent.height - self.height - 24px - root.safe-area-insets.bottom;
+        Text {
+            color: #ffffff;
+            font-size: 13px;
+            horizontal-alignment: center;
+            overflow: elide;
+            text: root.toast;
+            vertical-alignment: center;
+        }
+    }
+    picker := DatePickerPopup {
+        title: "Date";
+        x: parent.width - 470px;
+        y: 140px;
+        accepted(date) => { root.date_picked(date.year, date.month, date.day); picker.close(); }
+        canceled => { picker.close(); }
+    }
+    if root.editing : scrim := Rectangle {
+        background: #0f172a59;
+        scrim_ta := TouchArea { clicked => { root.editing = false; } }
+        sheet := Rectangle {
+            background: #ffffff;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: #0f172a40;
+            height: parent.height;
+            width: min(460px, parent.width);
+            x: parent.width - self.width;
+            touch_area1 := TouchArea { }
+            form := VerticalLayout {
+                padding: 24px;
+                padding-bottom: 20px + root.safe-area-insets.bottom;
+                padding-right: 24px + root.safe-area-insets.right;
+                padding-top: 22px + root.safe-area-insets.top;
+                spacing: 10px;
+                sheet_head := HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        color: #111827;
+                        font-size: 20px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        text: root.sheet_title;
+                        vertical-alignment: center;
+                    }
+                    close_btn := Rectangle {
+                        border-radius: 10px;
+                        height: 34px;
+                        width: 34px;
+                        background: close_ta.has-hover ? #f1f2f6 : transparent;
+                        image5 := Image {
+                            colorize: #111827;
+                            height: 18px;
+                            source: @image-url("images/x.svg");
+                            width: 18px;
+                        }
+                        close_ta := TouchArea { mouse-cursor: pointer; clicked => { root.editing = false; } }
+                    }
+                }
+                kind_seg := Segmented {
+                    current <=> root.edit_kind;
+                    items: ["Expense", "Income"];
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Amount";
+                }
+                amount_row := HorizontalLayout {
+                    spacing: 8px;
+                    amount_edit := LineEdit {
+                        font-size: 18px;
+                        horizontal-stretch: 1;
+                        input-type: decimal;
+                        placeholder-text: "0.00";
+                        text <=> root.edit_amount;
+                    }
+                    cur_box := ComboBox {
+                        current-index <=> root.edit_currency;
+                        model: root.currencies;
+                        width: 96px;
+                    }
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Date";
+                }
+                date_row := HorizontalLayout {
+                    spacing: 8px;
+                    date_edit := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "YYYY-MM-DD";
+                        text <=> root.edit_date;
+                    }
+                    cal_btn := ActionButton {
+                        icon: @image-url("images/calendar.svg");
+                        text: "Pick";
+                        clicked => { picker.show(); }
+                    }
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Payee";
+                }
+                payee_edit := LineEdit {
+                    placeholder-text: "Who it was paid to, or from";
+                    text <=> root.edit_payee;
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Category";
+                }
+                edit_cat_box := ComboBox {
+                    current-index <=> root.edit_category;
+                    model: root.category_names;
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Tags";
+                }
+                tags_edit := LineEdit {
+                    placeholder-text: "work, travel (separated by commas)";
+                    text <=> root.edit_tags;
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Note";
+                }
+                note_edit := TextEdit {
+                    height: 72px;
+                    text <=> root.edit_note;
+                    wrap: word-wrap;
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Repeat";
+                }
+                repeat_box := ComboBox {
+                    current-index <=> root.edit_repeat;
+                    model: ["Never", "Every week", "Every month", "Every year"];
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Receipt";
+                }
+                receipt_row := HorizontalLayout {
+                    spacing: 10px;
+                    receipt_btn := ActionButton {
+                        icon: @image-url("images/paperclip.svg");
+                        text: root.edit_receipt == "" ? "Attach receipt" : "Replace";
+                        clicked => { root.receipt_clicked(); }
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 12px;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        text: root.edit_receipt == "" ? "No receipt" : root.edit_receipt;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.edit_error != "" : err := Text {
+                    color: #e11d48;
+                    font-size: 13px;
+                    text: root.edit_error;
+                    wrap: word-wrap;
+                }
+                Rectangle { vertical-stretch: 1; }
+                sheet_foot := HorizontalLayout {
+                    spacing: 10px;
+                    if root.edit_id >= 0 : del_btn := ActionButton {
+                        danger: true;
+                        icon: @image-url("images/trash-2.svg");
+                        text: "Delete";
+                        clicked => { root.delete_clicked(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    cancel_btn := ActionButton { text: "Cancel"; clicked => { root.editing = false; } }
+                    save_btn := ActionButton {
+                        min-width: 110px;
+                        primary: true;
+                        text: "Save";
+                        clicked => { root.save_clicked(); }
+                    }
+                }
+            }
+        }
+    }
+}

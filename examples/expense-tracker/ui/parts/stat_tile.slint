@@ -1,0 +1,58 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component StatTile inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "Income";
+    in property <string> value: "$0.00";
+    in property <string> note: "+0% vs last month";
+    in property <bool> good: true;
+    in property <color> accent: #4f46e5;
+    background: #ffffff;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: #e9ebf2;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #0f172a0f;
+    drop-shadow-offset-y: 3px;
+    min-height: 96px;
+
+    row := HorizontalLayout {
+        padding: 18px;
+        spacing: 14px;
+        badge := Rectangle {
+            background: root.accent.transparentize(88%);
+            border-radius: 14px;
+            height: 46px;
+            width: 46px;
+            y: (parent.height - self.height) / 2;
+            image1 := Image {
+                colorize: root.accent;
+                height: 22px;
+                source: root.icon;
+                width: 22px;
+            }
+        }
+        texts := VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                font-weight: 500;
+                text: root.label;
+            }
+            Text {
+                color: #111827;
+                font-size: 22px;
+                font-weight: 700;
+                text: root.value;
+            }
+            Text {
+                color: root.good ? #059669 : #e11d48;
+                font-size: 12px;
+                text: root.note;
+            }
+        }
+    }
+}

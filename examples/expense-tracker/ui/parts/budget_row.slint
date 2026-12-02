@@ -1,0 +1,51 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Budget { id: int, name: string, color: color, spent: string, limit: string, raw: string, fraction: float, over: bool, note: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component BudgetRow inherits Rectangle {
+    in property <Budget> budget: { id: 0, name: "Groceries", color: #10b981, spent: "$412", limit: "$600", raw: "600", fraction: 0.69, over: false, note: "On track: about $560 by month end" };
+
+    col := VerticalLayout {
+        spacing: 7px;
+        top := HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                background: root.budget.color;
+                border-radius: 4px;
+                height: 8px;
+                width: 8px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                color: #111827;
+                font-size: 13px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                text: root.budget.name;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                text: root.budget.limit == "" ? root.budget.spent + " spent" : root.budget.spent + " of " + root.budget.limit;
+            }
+        }
+        track := Rectangle {
+            background: #eef0f5;
+            border-radius: 4px;
+            height: 8px;
+            Rectangle {
+                background: root.budget.over ? #e11d48 : root.budget.color;
+                border-radius: 4px;
+                height: parent.height;
+                width: parent.width * min(1, root.budget.fraction);
+                x: 0px;
+            }
+        }
+        Text {
+            color: root.budget.over ? #e11d48 : #6b7280;
+            font-size: 11px;
+            text: root.budget.note;
+        }
+    }
+}

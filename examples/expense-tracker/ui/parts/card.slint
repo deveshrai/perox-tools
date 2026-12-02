@@ -1,0 +1,57 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Card inherits Rectangle {
+    in property <string> title: "Card";
+    in property <string> subtitle: "";
+    in property <string> action: "";
+    callback action_clicked();
+    background: #ffffff;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: #e9ebf2;
+    drop-shadow-blur: 18px;
+    drop-shadow-color: #0f172a0f;
+    drop-shadow-offset-y: 3px;
+
+    VerticalBox {
+        padding: 20px;
+        spacing: 14px;
+        if root.title != "" : head := HorizontalLayout {
+            spacing: 8px;
+            titles := VerticalLayout {
+                spacing: 2px;
+                Text {
+                    color: #111827;
+                    font-size: 15px;
+                    font-weight: 650;
+                    text: root.title;
+                }
+                if root.subtitle != "" : sub := Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    text: root.subtitle;
+                }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.action != "" : link := Rectangle {
+                border-radius: 8px;
+                height: 26px;
+                background: link_ta.has-hover ? #eef2ff : transparent;
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    Text {
+                        color: #4f46e5;
+                        font-size: 12px;
+                        font-weight: 600;
+                        text: root.action;
+                        vertical-alignment: center;
+                    }
+                }
+                link_ta := TouchArea { mouse-cursor: pointer; clicked => { root.action_clicked(); } }
+            }
+        }
+        @children
+    }
+}

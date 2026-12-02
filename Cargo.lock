@@ -2381,6 +2381,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "expense-tracker"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "csv",
+ "perox-slint",
+ "perox-ui",
+ "slint",
+]
+
+[[package]]
 name = "exr"
 version = "1.74.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
