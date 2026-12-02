@@ -1,0 +1,54 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component MacroBar inherits Rectangle {
+    in property <string> label: "Protein";
+    in property <string> value: "82 g";
+    in property <string> goal: "of 120 g";
+    in property <float> fraction: 0.68;
+    in property <color> tint: #3b82f6;
+
+    col := VerticalLayout {
+        spacing: 6px;
+        top := HorizontalLayout {
+            spacing: 6px;
+            Rectangle {
+                background: root.tint;
+                border-radius: 4px;
+                height: 8px;
+                width: 8px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                color: #14211a;
+                font-size: 13px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                text: root.label;
+            }
+            Text {
+                color: #14211a;
+                font-size: 13px;
+                font-weight: 700;
+                text: root.value;
+            }
+            Text {
+                color: #6b7a71;
+                font-size: 12px;
+                text: root.goal;
+            }
+        }
+        track := Rectangle {
+            background: #edf2ee;
+            border-radius: 4px;
+            height: 8px;
+            Rectangle {
+                background: root.fraction > 1.05 ? #dc2626 : root.tint;
+                border-radius: 4px;
+                height: parent.height;
+                width: parent.width * min(1, root.fraction);
+                x: 0px;
+            }
+        }
+    }
+}

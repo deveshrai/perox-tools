@@ -1,0 +1,76 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Entry { id: int, name: string, amount: string, kcal: string, macros: string, gl: string, gl_level: int }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component EntryRow inherits Rectangle {
+    in property <Entry> entry: { id: 0, name: "Scrambled eggs", amount: "2 eggs · 120 g", kcal: "196", macros: "P 13 · C 2 · F 15", gl: "GL 0", gl_level: 0 };
+    callback removed();
+    callback clicked();
+    height: 48px;
+    border-radius: 10px;
+    background: ta.has-hover ? #f4f7f5 : transparent;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    row := HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 4px;
+        spacing: 10px;
+        names := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text {
+                color: #14211a;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.entry.name;
+            }
+            Text {
+                color: #6b7a71;
+                font-size: 11px;
+                overflow: elide;
+                text: root.entry.amount + "  ·  " + root.entry.macros;
+            }
+        }
+        gl_chip := Rectangle {
+            background: root.entry.gl_level == 2 ? #fee2e2 : root.entry.gl_level == 1 ? #fef3c7 : #dcfce7;
+            border-radius: 10px;
+            height: 20px;
+            width: 48px;
+            y: (parent.height - self.height) / 2;
+            Text {
+                color: root.entry.gl_level == 2 ? #b91c1c : root.entry.gl_level == 1 ? #b45309 : #15803d;
+                font-size: 10px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                text: root.entry.gl;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            color: #14211a;
+            font-size: 14px;
+            font-weight: 700;
+            horizontal-alignment: right;
+            min-width: 40px;
+            text: root.entry.kcal;
+            vertical-alignment: center;
+        }
+        del := Rectangle {
+            border-radius: 8px;
+            height: 26px;
+            width: 26px;
+            y: (parent.height - self.height) / 2;
+            background: del_ta.has-hover ? #fee2e2 : transparent;
+            image1 := Image {
+                colorize: #6b7a71;
+                height: 13px;
+                source: @image-url("images/x.svg");
+                width: 13px;
+            }
+            del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}

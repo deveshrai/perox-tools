@@ -1,0 +1,1684 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox, ScrollView, TextEdit, Spinner, ListView, Slider, Switch } from "std-widgets.slint";
+import { Meal, MealCard } from "parts/meal_card.slint";
+import { Ingredient, IngredientRow } from "parts/ingredient_row.slint";
+import { LabelLine, NutritionLabel } from "parts/nutrition_label.slint";
+import { Bar, Bars } from "parts/bars.slint";
+import { NavButton } from "parts/nav_button.slint";
+import { Card } from "parts/card.slint";
+import { Ring } from "parts/ring.slint";
+import { MacroBar } from "parts/macro_bar.slint";
+import { Tabs } from "parts/tabs.slint";
+import { PlanCell } from "parts/plan_cell.slint";
+
+export struct PlanDay { name: string, total: string, dishes: [string], kcals: [string] }
+
+export struct Food { name: string, detail: string, macros: string, gi: string }
+
+export struct Fact { label: string, value: string }
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    in-out property <int> page: 0;
+    in-out property <string> date_label: "Wednesday, December 3";
+    in-out property <bool> is_today: true;
+    in-out property <string> ring_arc: "M 50 6 A 44 44 0 1 1 9.3 70.4";
+    in-out property <color> ring_tint: #16a34a;
+    in-out property <string> ring_value: "1,148";
+    in-out property <string> ring_caption: "kcal left";
+    in-out property <string> eaten: "852";
+    in-out property <string> goal_text: "2,000";
+    in-out property <string> protein: "48 g";
+    in-out property <string> protein_goal: "of 125 g";
+    in-out property <float> protein_frac: 0.38;
+    in-out property <string> carbs: "96 g";
+    in-out property <string> carbs_goal: "of 225 g";
+    in-out property <float> carbs_frac: 0.43;
+    in-out property <string> fat: "31 g";
+    in-out property <string> fat_goal: "of 67 g";
+    in-out property <float> fat_frac: 0.46;
+    in-out property <string> fiber: "11 g";
+    in-out property <string> fiber_goal: "of 30 g";
+    in-out property <float> fiber_frac: 0.37;
+    in-out property <string> gl_total: "38";
+    in-out property <int> gl_level: 0;
+    in-out property <string> gl_note: "Low so far · average GI 52";
+    in-out property <[Meal]> meals: [];
+    in-out property <string> weight: "72.4 kg";
+    in-out property <string> weight_note: "-0.6 kg this month";
+    in-out property <string> weight_line: "";
+    in-out property <string> log_text: "";
+    in-out property <int> log_slot: 1;
+    in-out property <[Ingredient]> ingredients: [];
+    in-out property <string> engine_note: "";
+    in-out property <string> recipe_note: "";
+    in-out property <bool> log_busy: false;
+    in-out property <string> log_error: "";
+    in-out property <string> serving: "1 meal (310 g)";
+    in-out property <string> label_calories: "0";
+    in-out property <[LabelLine]> label_lines: [];
+    in-out property <string> meal_gl: "GL 0";
+    in-out property <string> meal_gi: "Average GI —";
+    in-out property <int> meal_gl_level: 0;
+    in-out property <[Bar]> hist_bars: [];
+    in-out property <float> hist_goal: 0.9;
+    in-out property <[Fact]> hist_facts: [];
+    in-out property <string> hist_weight_line: "";
+    in-out property <int> hist_range: 0;
+    in-out property <[PlanDay]> plan: [];
+    in-out property <bool> picking: false;
+    in-out property <string> pick_title: "";
+    in-out property <[string]> recipe_names: [];
+    in-out property <[Food]> foods: [];
+    in-out property <string> barcode_result: "";
+    in-out property <bool> barcode_found: false;
+    in-out property <string> goal_kcal: "2000";
+    in-out property <float> protein_pct: 25;
+    in-out property <float> carbs_pct: 45;
+    in-out property <float> fat_pct: 30;
+    in-out property <string> weight_goal: "70";
+    in-out property <bool> ai_enabled: true;
+    in-out property <string> ai_url: "http://127.0.0.1:11434";
+    in-out property <string> ai_model: "llama3.2";
+    in-out property <string> ai_status: "";
+    in-out property <string> toast: "";
+    callback page_changed(page: int);
+    callback prev_day();
+    callback next_day();
+    callback meal_add(slot: int);
+    callback entry_removed(id: int);
+    callback entry_clicked(id: int);
+    callback understand_clicked();
+    callback ingredient_edited(index: int, name: string, amount: string, unit: int);
+    callback ingredient_removed(index: int);
+    callback ingredient_added();
+    callback save_meal_clicked();
+    callback weight_saved(text: string);
+    callback food_search(text: string);
+    callback food_log(index: int);
+    callback barcode_lookup(code: string);
+    callback barcode_add();
+    callback plan_clicked(day: int, slot: int);
+    callback plan_chosen(index: int);
+    callback plan_cleared();
+    callback log_plan_clicked();
+    callback fill_plan_clicked();
+    callback goals_changed();
+    callback ai_test_clicked();
+    callback range_changed(range: int);
+    callback background_done();
+    title: "Nutrition";
+    preferred-width: 1320px;
+    preferred-height: 860px;
+    min-width: 980px;
+    min-height: 640px;
+    background: #f4f7f5;
+
+
+
+    body := HorizontalLayout {
+        spacing: 0px;
+        rail := Rectangle {
+            background: #ffffff;
+            border-width: 0px;
+            width: 96px;
+            rail_col := VerticalLayout {
+                padding: 12px;
+                padding-bottom: 16px + root.safe-area-insets.bottom;
+                padding-top: 16px + root.safe-area-insets.top;
+                spacing: 6px;
+                logo_row := HorizontalLayout {
+                    alignment: center;
+                    height: 56px;
+                    logo := Rectangle {
+                        background: @linear-gradient(135deg, #22c55e 0%, #15803d 100%);
+                        border-radius: 14px;
+                        height: 44px;
+                        width: 44px;
+                        image1 := Image {
+                            colorize: #ffffff;
+                            height: 24px;
+                            source: @image-url("images/salad.svg");
+                            width: 24px;
+                        }
+                    }
+                }
+                nav_today := NavButton {
+                    icon: @image-url("images/layout-dashboard.svg");
+                    label: "Today";
+                    selected: root.page == 0;
+                    clicked => { root.page = 0; root.page_changed(0); }
+                }
+                nav_log := NavButton {
+                    icon: @image-url("images/sparkles.svg");
+                    label: "Log";
+                    selected: root.page == 1;
+                    clicked => { root.page = 1; root.page_changed(1); }
+                }
+                nav_history := NavButton {
+                    icon: @image-url("images/chart-line.svg");
+                    label: "History";
+                    selected: root.page == 2;
+                    clicked => { root.page = 2; root.page_changed(2); }
+                }
+                nav_plan := NavButton {
+                    icon: @image-url("images/calendar-days.svg");
+                    label: "Plan";
+                    selected: root.page == 3;
+                    clicked => { root.page = 3; root.page_changed(3); }
+                }
+                nav_foods := NavButton {
+                    icon: @image-url("images/apple.svg");
+                    label: "Foods";
+                    selected: root.page == 4;
+                    clicked => { root.page = 4; root.page_changed(4); }
+                }
+                nav_goals := NavButton {
+                    icon: @image-url("images/target.svg");
+                    label: "Goals";
+                    selected: root.page == 5;
+                    clicked => { root.page = 5; root.page_changed(5); }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+            Rectangle {
+                background: #e6ebe7;
+                height: parent.height;
+                width: 1px;
+                x: parent.width - 1px;
+            }
+        }
+        main := VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 24px;
+            padding-bottom: 20px + root.safe-area-insets.bottom;
+            padding-right: 24px + root.safe-area-insets.right;
+            padding-top: 20px + root.safe-area-insets.top;
+            spacing: 16px;
+            header := HorizontalLayout {
+                height: 48px;
+                spacing: 12px;
+                titles := VerticalLayout {
+                    alignment: center;
+                    Text {
+                        color: #14211a;
+                        font-size: 26px;
+                        font-weight: 800;
+                        text: root.page == 0 ? "Today" : root.page == 1 ? "Log a meal" : root.page == 2 ? "History" : root.page == 3 ? "Meal plan" : root.page == 4 ? "Foods" : "Goals and AI";
+                    }
+                    Text {
+                        color: #6b7a71;
+                        font-size: 13px;
+                        text: root.date_label;
+                    }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if root.page == 0 : days := Rectangle {
+                    background: #ffffff;
+                    border-color: #e6ebe7;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    height: 38px;
+                    y: (parent.height - self.height) / 2;
+                    days_row := HorizontalLayout {
+                        padding: 3px;
+                        spacing: 2px;
+                        prev_day := Rectangle {
+                            border-radius: 8px;
+                            width: 32px;
+                            background: prev_day_ta.has-hover ? #eef3ef : transparent;
+                            image2 := Image {
+                                colorize: #14211a;
+                                height: 16px;
+                                source: @image-url("images/chevron-left.svg");
+                                width: 16px;
+                            }
+                            prev_day_ta := TouchArea { mouse-cursor: pointer; clicked => { root.prev_day(); } }
+                        }
+                        Text {
+                            color: #14211a;
+                            font-size: 12px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            min-width: 90px;
+                            text: root.is_today ? "Today" : "Back to today";
+                            vertical-alignment: center;
+                        }
+                        next_day := Rectangle {
+                            border-radius: 8px;
+                            width: 32px;
+                            background: next_day_ta.has-hover ? #eef3ef : transparent;
+                            image3 := Image {
+                                colorize: #14211a;
+                                height: 16px;
+                                source: @image-url("images/chevron-right.svg");
+                                width: 16px;
+                            }
+                            next_day_ta := TouchArea { mouse-cursor: pointer; clicked => { root.next_day(); } }
+                        }
+                    }
+                }
+                log_btn := Rectangle {
+                    border-radius: 10px;
+                    height: 38px;
+                    y: (parent.height - self.height) / 2;
+                    background: log_btn_ta.pressed ? #15803d : log_btn_ta.has-hover ? #22c55e : #16a34a;
+                    log_btn_row := HorizontalLayout {
+                        alignment: center;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 8px;
+                        image4 := Image {
+                            colorize: #ffffff;
+                            height: 16px;
+                            source: @image-url("images/plus.svg");
+                            width: 16px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #ffffff;
+                            font-size: 13px;
+                            font-weight: 600;
+                            text: "Log a meal";
+                            vertical-alignment: center;
+                        }
+                    }
+                    log_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.page = 1; root.page_changed(1); } }
+                }
+            }
+            if root.page == 0 : today := VerticalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                today_top := HorizontalLayout {
+                    height: 216px;
+                    spacing: 16px;
+                    cal_card := Card {
+                        horizontal-stretch: 3;
+                        note: "goal " + root.goal_text;
+                        preferred-width: 0px;
+                        title: "Calories";
+                        cal_row := HorizontalLayout {
+                            spacing: 18px;
+                            ring1 := Ring {
+                                arc: root.ring_arc;
+                                caption: root.ring_caption;
+                                tint: root.ring_tint;
+                                value: root.ring_value;
+                                width: 150px;
+                            }
+                            cal_facts := VerticalLayout {
+                                alignment: center;
+                                spacing: 10px;
+                                VerticalLayout {
+                                    spacing: 0px;
+                                    Text {
+                                        color: #6b7a71;
+                                        font-size: 12px;
+                                        text: "Eaten";
+                                    }
+                                    Text {
+                                        color: #14211a;
+                                        font-size: 20px;
+                                        font-weight: 700;
+                                        text: root.eaten + " kcal";
+                                    }
+                                }
+                                VerticalLayout {
+                                    spacing: 0px;
+                                    Text {
+                                        color: #6b7a71;
+                                        font-size: 12px;
+                                        text: "Goal";
+                                    }
+                                    Text {
+                                        color: #14211a;
+                                        font-size: 20px;
+                                        font-weight: 700;
+                                        text: root.goal_text + " kcal";
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    macro_card := Card {
+                        horizontal-stretch: 4;
+                        preferred-width: 0px;
+                        title: "Macros";
+                        macro_bar1 := MacroBar {
+                            fraction: root.protein_frac;
+                            goal: root.protein_goal;
+                            label: "Protein";
+                            tint: #3b82f6;
+                            value: root.protein;
+                        }
+                        macro_bar2 := MacroBar {
+                            fraction: root.carbs_frac;
+                            goal: root.carbs_goal;
+                            label: "Carbs";
+                            tint: #f59e0b;
+                            value: root.carbs;
+                        }
+                        macro_bar3 := MacroBar {
+                            fraction: root.fat_frac;
+                            goal: root.fat_goal;
+                            label: "Fat";
+                            tint: #a855f7;
+                            value: root.fat;
+                        }
+                        macro_bar4 := MacroBar {
+                            fraction: root.fiber_frac;
+                            goal: root.fiber_goal;
+                            label: "Fiber";
+                            tint: #14b8a6;
+                            value: root.fiber;
+                        }
+                    }
+                    gl_card := Card {
+                        horizontal-stretch: 3;
+                        preferred-width: 0px;
+                        title: "Glycemic load";
+                        gl_row := HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                color: #14211a;
+                                font-size: 44px;
+                                font-weight: 800;
+                                text: root.gl_total;
+                            }
+                            gl_chip := Rectangle {
+                                background: root.gl_level == 2 ? #fee2e2 : root.gl_level == 1 ? #fef3c7 : #dcfce7;
+                                border-radius: 13px;
+                                height: 26px;
+                                width: 72px;
+                                y: (parent.height - self.height) / 2;
+                                Text {
+                                    color: root.gl_level == 2 ? #b91c1c : root.gl_level == 1 ? #b45309 : #15803d;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    text: root.gl_level == 2 ? "High" : root.gl_level == 1 ? "Medium" : "Low";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        Text {
+                            color: #6b7a71;
+                            font-size: 12px;
+                            text: root.gl_note;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            color: #9aa8a0;
+                            font-size: 11px;
+                            text: "Glycemic load is how much a food raises blood sugar: its GI times its digestible carbs. Under 80 a day is low; 120 or more is high.";
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                today_low := HorizontalLayout {
+                    spacing: 16px;
+                    vertical-stretch: 1;
+                    meal_scroll := ScrollView {
+                        horizontal-stretch: 7;
+                        preferred-width: 0px;
+                        meal_grid := GridLayout {
+                            spacing: 12px;
+                            meal0 := MealCard {
+                                col: 0;
+                                meal: root.meals[0];
+                                row: 0;
+                                add_clicked => { root.meal_add(0); }
+                                item_removed(id) => { root.entry_removed(id); }
+                                item_clicked(id) => { root.entry_clicked(id); }
+                            }
+                            meal1 := MealCard {
+                                col: 1;
+                                meal: root.meals[1];
+                                row: 0;
+                                add_clicked => { root.meal_add(1); }
+                                item_removed(id) => { root.entry_removed(id); }
+                                item_clicked(id) => { root.entry_clicked(id); }
+                            }
+                            meal2 := MealCard {
+                                col: 0;
+                                meal: root.meals[2];
+                                row: 1;
+                                add_clicked => { root.meal_add(2); }
+                                item_removed(id) => { root.entry_removed(id); }
+                                item_clicked(id) => { root.entry_clicked(id); }
+                            }
+                            meal3 := MealCard {
+                                col: 1;
+                                meal: root.meals[3];
+                                row: 1;
+                                add_clicked => { root.meal_add(3); }
+                                item_removed(id) => { root.entry_removed(id); }
+                                item_clicked(id) => { root.entry_clicked(id); }
+                            }
+                        }
+                    }
+                    weight_card := Card {
+                        horizontal-stretch: 3;
+                        note: root.weight_note;
+                        preferred-width: 0px;
+                        title: "Weight";
+                        Text {
+                            color: #14211a;
+                            font-size: 32px;
+                            font-weight: 800;
+                            text: root.weight;
+                        }
+                        wplot := Rectangle {
+                            background: #f4f7f5;
+                            border-radius: 10px;
+                            height: 70px;
+                            path1 := Path {
+                                commands: root.weight_line;
+                                fill: transparent;
+                                fit: fill;
+                                height: parent.height - 16px;
+                                stroke: #16a34a;
+                                stroke-width: 2px;
+                                viewbox-height: 100;
+                                viewbox-width: 1000;
+                                width: parent.width - 16px;
+                                x: 8px;
+                                y: 8px;
+                            }
+                        }
+                        w_row := HorizontalLayout {
+                            spacing: 8px;
+                            w_edit := LineEdit {
+                                horizontal-stretch: 1;
+                                input-type: decimal;
+                                placeholder-text: "Today's weight, kg";
+                                accepted(text) => { root.weight_saved(self.text); self.text = ""; }
+                            }
+                            w_save := Rectangle {
+                                border-radius: 10px;
+                                height: 38px;
+                                background: w_save_ta.has-hover ? #eef3ef : #ffffff;
+                                border-width: 1px;
+                                border-color: #e6ebe7;
+                                w_save_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    Text {
+                                        color: #14211a;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: "Save";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                w_save_ta := TouchArea { mouse-cursor: pointer; clicked => { root.weight_saved(w_edit.text); w_edit.text = ""; } }
+                            }
+                        }
+                        Rectangle { vertical-stretch: 1; }
+                    }
+                }
+            }
+            if root.page == 1 : logp := HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                log_left := VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 14px;
+                    nl_card := Card {
+                        note: root.engine_note;
+                        title: "Describe it in your own words";
+                        vertical-stretch: 0;
+                        nl_edit := TextEdit {
+                            height: 84px;
+                            placeholder-text: "Two scrambled eggs, a slice of sourdough with butter and a flat white. Or a dish: chicken caesar salad.";
+                            text <=> root.log_text;
+                            wrap: word-wrap;
+                        }
+                        nl_row := HorizontalLayout {
+                            spacing: 10px;
+                            slot_tabs := Tabs {
+                                current <=> root.log_slot;
+                                items: ["Breakfast", "Lunch", "Dinner", "Snack"];
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            if root.log_busy : nl_spin := Spinner {
+                                height: 20px;
+                                indeterminate: true;
+                                width: 20px;
+                                y: 9px;
+                            }
+                            understand := Rectangle {
+                                border-radius: 10px;
+                                height: 38px;
+                                background: understand_ta.pressed ? #15803d : understand_ta.has-hover ? #22c55e : #16a34a;
+                                understand_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    image5 := Image {
+                                        colorize: #ffffff;
+                                        height: 16px;
+                                        source: @image-url("images/sparkles.svg");
+                                        width: 16px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #ffffff;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: "Understand";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                understand_ta := TouchArea { mouse-cursor: pointer; clicked => { root.understand_clicked(); } }
+                            }
+                        }
+                        if root.recipe_note != "" : recipe_note_text := Text {
+                            color: #15803d;
+                            font-size: 13px;
+                            font-weight: 600;
+                            text: root.recipe_note;
+                        }
+                        if root.log_error != "" : log_err := Text {
+                            color: #b91c1c;
+                            font-size: 13px;
+                            text: root.log_error;
+                            wrap: word-wrap;
+                        }
+                    }
+                    ing_card := Card {
+                        note: "Edit any line; press Return to update";
+                        title: "Ingredients";
+                        vertical-stretch: 1;
+                        ing_list := ListView {
+                            vertical-stretch: 1;
+                            for it[i] in root.ingredients : ing_item := VerticalLayout {
+                                padding-bottom: 6px;
+                                ing_row := IngredientRow { item: it; edited(name, amount, unit) => { root.ingredient_edited(i, name, amount, unit); } removed => { root.ingredient_removed(i); } }
+                            }
+                        }
+                        ing_foot := HorizontalLayout {
+                            spacing: 10px;
+                            add_ing := Rectangle {
+                                border-radius: 10px;
+                                height: 38px;
+                                background: add_ing_ta.has-hover ? #eef3ef : #ffffff;
+                                border-width: 1px;
+                                border-color: #e6ebe7;
+                                add_ing_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    image6 := Image {
+                                        colorize: #14211a;
+                                        height: 16px;
+                                        source: @image-url("images/plus.svg");
+                                        width: 16px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #14211a;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: "Add an ingredient";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                add_ing_ta := TouchArea { mouse-cursor: pointer; clicked => { root.ingredient_added(); } }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            save_meal := Rectangle {
+                                border-radius: 10px;
+                                height: 38px;
+                                background: save_meal_ta.pressed ? #15803d : save_meal_ta.has-hover ? #22c55e : #16a34a;
+                                save_meal_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 14px;
+                                    padding-right: 14px;
+                                    spacing: 8px;
+                                    image7 := Image {
+                                        colorize: #ffffff;
+                                        height: 16px;
+                                        source: @image-url("images/check.svg");
+                                        width: 16px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #ffffff;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: "Add to " + (root.log_slot == 0 ? "breakfast" : root.log_slot == 1 ? "lunch" : root.log_slot == 2 ? "dinner" : "snacks");
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                save_meal_ta := TouchArea { mouse-cursor: pointer; clicked => { root.save_meal_clicked(); } }
+                            }
+                        }
+                    }
+                }
+                log_right := VerticalLayout {
+                    spacing: 14px;
+                    width: 300px;
+                    nutrition_label1 := NutritionLabel {
+                        calories: root.label_calories;
+                        lines: root.label_lines;
+                        serving: root.serving;
+                        vertical-stretch: 0;
+                    }
+                    mgl_card := Card {
+                        title: "Glycemic impact";
+                        Text {
+                            color: root.meal_gl_level == 2 ? #b91c1c : root.meal_gl_level == 1 ? #b45309 : #15803d;
+                            font-size: 22px;
+                            font-weight: 800;
+                            text: root.meal_gl;
+                        }
+                        Text {
+                            color: #6b7a71;
+                            font-size: 12px;
+                            text: root.meal_gi;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+            if root.page == 2 : histp := HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                hist_left := VerticalLayout {
+                    horizontal-stretch: 2;
+                    preferred-width: 0px;
+                    spacing: 16px;
+                    kcal_card := Card {
+                        note: "bars over the line are over the goal";
+                        title: "Calories";
+                        vertical-stretch: 1;
+                        range_row := HorizontalLayout {
+                            range_tabs := Tabs {
+                                current <=> root.hist_range;
+                                items: ["7 days", "30 days"];
+                                width: 220px;
+                                picked(index) => { root.range_changed(index); }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        bars1 := Bars {
+                            bars: root.hist_bars;
+                            goal: root.hist_goal;
+                            vertical-stretch: 1;
+                        }
+                    }
+                    whist_card := Card {
+                        height: 190px;
+                        title: "Weight";
+                        whplot := Rectangle {
+                            background: #f4f7f5;
+                            border-radius: 10px;
+                            vertical-stretch: 1;
+                            path2 := Path {
+                                commands: root.hist_weight_line;
+                                fill: transparent;
+                                fit: fill;
+                                height: parent.height - 20px;
+                                stroke: #16a34a;
+                                stroke-width: 2.5px;
+                                viewbox-height: 100;
+                                viewbox-width: 1000;
+                                width: parent.width - 20px;
+                                x: 10px;
+                                y: 10px;
+                            }
+                        }
+                    }
+                }
+                hfacts := Card {
+                    title: "Averages";
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    for fact in root.hist_facts : hfact := HorizontalLayout {
+                        min-height: 26px;
+                        spacing: 8px;
+                        Text {
+                            color: #6b7a71;
+                            font-size: 13px;
+                            horizontal-stretch: 1;
+                            text: fact.label;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            color: #14211a;
+                            font-size: 14px;
+                            font-weight: 700;
+                            text: fact.value;
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+            if root.page == 3 : planp := VerticalLayout {
+                spacing: 14px;
+                vertical-stretch: 1;
+                plan_bar := HorizontalLayout {
+                    spacing: 10px;
+                    Text {
+                        color: #6b7a71;
+                        font-size: 13px;
+                        horizontal-stretch: 1;
+                        text: "Plan the week from the recipe book. Click a slot to choose; the totals follow your goal.";
+                        vertical-alignment: center;
+                    }
+                    fill_plan := Rectangle {
+                        border-radius: 10px;
+                        height: 38px;
+                        background: fill_plan_ta.has-hover ? #eef3ef : #ffffff;
+                        border-width: 1px;
+                        border-color: #e6ebe7;
+                        fill_plan_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            image8 := Image {
+                                colorize: #14211a;
+                                height: 16px;
+                                source: @image-url("images/wand-sparkles.svg");
+                                width: 16px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 600;
+                                text: "Fill the empty slots";
+                                vertical-alignment: center;
+                            }
+                        }
+                        fill_plan_ta := TouchArea { mouse-cursor: pointer; clicked => { root.fill_plan_clicked(); } }
+                    }
+                    log_plan := Rectangle {
+                        border-radius: 10px;
+                        height: 38px;
+                        background: log_plan_ta.pressed ? #15803d : log_plan_ta.has-hover ? #22c55e : #16a34a;
+                        log_plan_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            image9 := Image {
+                                colorize: #ffffff;
+                                height: 16px;
+                                source: @image-url("images/check.svg");
+                                width: 16px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #ffffff;
+                                font-size: 13px;
+                                font-weight: 600;
+                                text: "Log today's plan";
+                                vertical-alignment: center;
+                            }
+                        }
+                        log_plan_ta := TouchArea { mouse-cursor: pointer; clicked => { root.log_plan_clicked(); } }
+                    }
+                }
+                plan_card := Card {
+                    vertical-stretch: 1;
+                    plan_grid := GridLayout {
+                        spacing: 8px;
+                        vertical-stretch: 1;
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 12px;
+                            font-weight: 700;
+                            row: 1;
+                            text: "Breakfast";
+                            vertical-alignment: center;
+                            width: 80px;
+                        }
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 12px;
+                            font-weight: 700;
+                            row: 2;
+                            text: "Lunch";
+                            vertical-alignment: center;
+                            width: 80px;
+                        }
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 12px;
+                            font-weight: 700;
+                            row: 3;
+                            text: "Dinner";
+                            vertical-alignment: center;
+                            width: 80px;
+                        }
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 12px;
+                            font-weight: 700;
+                            row: 4;
+                            text: "Snack";
+                            vertical-alignment: center;
+                            width: 80px;
+                        }
+                        ph0 := VerticalLayout {
+                            col: 1;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[0].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[0].total;
+                            }
+                        }
+                        pc0_0 := PlanCell {
+                            col: 1;
+                            dish: root.plan[0].dishes[0];
+                            kcal: root.plan[0].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(0, 0); }
+                        }
+                        pc0_1 := PlanCell {
+                            col: 1;
+                            dish: root.plan[0].dishes[1];
+                            kcal: root.plan[0].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(0, 1); }
+                        }
+                        pc0_2 := PlanCell {
+                            col: 1;
+                            dish: root.plan[0].dishes[2];
+                            kcal: root.plan[0].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(0, 2); }
+                        }
+                        pc0_3 := PlanCell {
+                            col: 1;
+                            dish: root.plan[0].dishes[3];
+                            kcal: root.plan[0].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(0, 3); }
+                        }
+                        ph1 := VerticalLayout {
+                            col: 2;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[1].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[1].total;
+                            }
+                        }
+                        pc1_0 := PlanCell {
+                            col: 2;
+                            dish: root.plan[1].dishes[0];
+                            kcal: root.plan[1].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(1, 0); }
+                        }
+                        pc1_1 := PlanCell {
+                            col: 2;
+                            dish: root.plan[1].dishes[1];
+                            kcal: root.plan[1].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(1, 1); }
+                        }
+                        pc1_2 := PlanCell {
+                            col: 2;
+                            dish: root.plan[1].dishes[2];
+                            kcal: root.plan[1].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(1, 2); }
+                        }
+                        pc1_3 := PlanCell {
+                            col: 2;
+                            dish: root.plan[1].dishes[3];
+                            kcal: root.plan[1].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(1, 3); }
+                        }
+                        ph2 := VerticalLayout {
+                            col: 3;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[2].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[2].total;
+                            }
+                        }
+                        pc2_0 := PlanCell {
+                            col: 3;
+                            dish: root.plan[2].dishes[0];
+                            kcal: root.plan[2].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(2, 0); }
+                        }
+                        pc2_1 := PlanCell {
+                            col: 3;
+                            dish: root.plan[2].dishes[1];
+                            kcal: root.plan[2].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(2, 1); }
+                        }
+                        pc2_2 := PlanCell {
+                            col: 3;
+                            dish: root.plan[2].dishes[2];
+                            kcal: root.plan[2].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(2, 2); }
+                        }
+                        pc2_3 := PlanCell {
+                            col: 3;
+                            dish: root.plan[2].dishes[3];
+                            kcal: root.plan[2].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(2, 3); }
+                        }
+                        ph3 := VerticalLayout {
+                            col: 4;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[3].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[3].total;
+                            }
+                        }
+                        pc3_0 := PlanCell {
+                            col: 4;
+                            dish: root.plan[3].dishes[0];
+                            kcal: root.plan[3].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(3, 0); }
+                        }
+                        pc3_1 := PlanCell {
+                            col: 4;
+                            dish: root.plan[3].dishes[1];
+                            kcal: root.plan[3].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(3, 1); }
+                        }
+                        pc3_2 := PlanCell {
+                            col: 4;
+                            dish: root.plan[3].dishes[2];
+                            kcal: root.plan[3].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(3, 2); }
+                        }
+                        pc3_3 := PlanCell {
+                            col: 4;
+                            dish: root.plan[3].dishes[3];
+                            kcal: root.plan[3].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(3, 3); }
+                        }
+                        ph4 := VerticalLayout {
+                            col: 5;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[4].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[4].total;
+                            }
+                        }
+                        pc4_0 := PlanCell {
+                            col: 5;
+                            dish: root.plan[4].dishes[0];
+                            kcal: root.plan[4].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(4, 0); }
+                        }
+                        pc4_1 := PlanCell {
+                            col: 5;
+                            dish: root.plan[4].dishes[1];
+                            kcal: root.plan[4].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(4, 1); }
+                        }
+                        pc4_2 := PlanCell {
+                            col: 5;
+                            dish: root.plan[4].dishes[2];
+                            kcal: root.plan[4].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(4, 2); }
+                        }
+                        pc4_3 := PlanCell {
+                            col: 5;
+                            dish: root.plan[4].dishes[3];
+                            kcal: root.plan[4].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(4, 3); }
+                        }
+                        ph5 := VerticalLayout {
+                            col: 6;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[5].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[5].total;
+                            }
+                        }
+                        pc5_0 := PlanCell {
+                            col: 6;
+                            dish: root.plan[5].dishes[0];
+                            kcal: root.plan[5].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(5, 0); }
+                        }
+                        pc5_1 := PlanCell {
+                            col: 6;
+                            dish: root.plan[5].dishes[1];
+                            kcal: root.plan[5].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(5, 1); }
+                        }
+                        pc5_2 := PlanCell {
+                            col: 6;
+                            dish: root.plan[5].dishes[2];
+                            kcal: root.plan[5].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(5, 2); }
+                        }
+                        pc5_3 := PlanCell {
+                            col: 6;
+                            dish: root.plan[5].dishes[3];
+                            kcal: root.plan[5].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(5, 3); }
+                        }
+                        ph6 := VerticalLayout {
+                            col: 7;
+                            row: 0;
+                            vertical-stretch: 0;
+                            height: 44px;
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                text: root.plan[6].name;
+                            }
+                            Text {
+                                color: #6b7a71;
+                                font-size: 11px;
+                                horizontal-alignment: center;
+                                text: root.plan[6].total;
+                            }
+                        }
+                        pc6_0 := PlanCell {
+                            col: 7;
+                            dish: root.plan[6].dishes[0];
+                            kcal: root.plan[6].kcals[0];
+                            row: 1;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(6, 0); }
+                        }
+                        pc6_1 := PlanCell {
+                            col: 7;
+                            dish: root.plan[6].dishes[1];
+                            kcal: root.plan[6].kcals[1];
+                            row: 2;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(6, 1); }
+                        }
+                        pc6_2 := PlanCell {
+                            col: 7;
+                            dish: root.plan[6].dishes[2];
+                            kcal: root.plan[6].kcals[2];
+                            row: 3;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(6, 2); }
+                        }
+                        pc6_3 := PlanCell {
+                            col: 7;
+                            dish: root.plan[6].dishes[3];
+                            kcal: root.plan[6].kcals[3];
+                            row: 4;
+                            horizontal-stretch: 1;
+                            preferred-width: 0px;
+                            vertical-stretch: 1;
+                            clicked => { root.plan_clicked(6, 3); }
+                        }
+                    }
+                }
+            }
+            if root.page == 4 : foodsp := HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                food_card := Card {
+                    horizontal-stretch: 2;
+                    note: "per 100 g";
+                    preferred-width: 0px;
+                    title: "Food database";
+                    food_q := LineEdit { placeholder-text: "Search the food database: oats, salmon, mango…"; edited(text) => { root.food_search(self.text); } }
+                    food_list := ListView {
+                        vertical-stretch: 1;
+                        for fd[i] in root.foods : food_row := Rectangle {
+                            border-radius: 10px;
+                            height: 50px;
+                            background: food_ta.has-hover ? #f0fdf4 : transparent;
+                            food_ta := TouchArea { mouse-cursor: pointer; clicked => { root.food_log(i); } }
+                            food_line := HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                spacing: 10px;
+                                food_names := VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        color: #14211a;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        text: fd.name;
+                                    }
+                                    Text {
+                                        color: #6b7a71;
+                                        font-size: 11px;
+                                        text: fd.macros;
+                                    }
+                                }
+                                Text {
+                                    color: #6b7a71;
+                                    font-size: 12px;
+                                    text: fd.gi;
+                                    vertical-alignment: center;
+                                    width: 60px;
+                                }
+                                Text {
+                                    color: #14211a;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: right;
+                                    text: fd.detail;
+                                    vertical-alignment: center;
+                                    width: 80px;
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        color: #9aa8a0;
+                        font-size: 11px;
+                        text: "Click a food to add 100 g of it to the meal you're logging.";
+                    }
+                }
+                bar_card := Card {
+                    horizontal-stretch: 1;
+                    note: "Open Food Facts";
+                    preferred-width: 0px;
+                    title: "Barcode lookup";
+                    barcode_edit := LineEdit {
+                        input-type: number;
+                        placeholder-text: "Barcode digits, like 737628064502";
+                        accepted(text) => { root.barcode_lookup(self.text); }
+                    }
+                    lookup_btn := Rectangle {
+                        border-radius: 10px;
+                        height: 38px;
+                        background: lookup_btn_ta.has-hover ? #eef3ef : #ffffff;
+                        border-width: 1px;
+                        border-color: #e6ebe7;
+                        lookup_btn_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            image10 := Image {
+                                colorize: #14211a;
+                                height: 16px;
+                                source: @image-url("images/scan-barcode.svg");
+                                width: 16px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 600;
+                                text: "Look it up";
+                                vertical-alignment: center;
+                            }
+                        }
+                        lookup_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.barcode_lookup(barcode_edit.text); } }
+                    }
+                    Text {
+                        color: #14211a;
+                        font-size: 13px;
+                        text: root.barcode_result;
+                        wrap: word-wrap;
+                    }
+                    barcode_add_btn := Rectangle {
+                        border-radius: 10px;
+                        height: 38px;
+                        visible: root.barcode_found;
+                        background: barcode_add_btn_ta.pressed ? #15803d : barcode_add_btn_ta.has-hover ? #22c55e : #16a34a;
+                        barcode_add_btn_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            image11 := Image {
+                                colorize: #ffffff;
+                                height: 16px;
+                                source: @image-url("images/plus.svg");
+                                width: 16px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #ffffff;
+                                font-size: 13px;
+                                font-weight: 600;
+                                text: "Add a serving to the meal";
+                                vertical-alignment: center;
+                            }
+                        }
+                        barcode_add_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.barcode_add(); } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+            if root.page == 5 : goalsp := HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                goal_card := Card {
+                    horizontal-stretch: 1;
+                    preferred-width: 0px;
+                    title: "Daily goals";
+                    goal_grid := GridLayout {
+                        spacing-horizontal: 16px;
+                        spacing-vertical: 14px;
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 13px;
+                            row: 0;
+                            text: "Calories";
+                            vertical-alignment: center;
+                        }
+                        kcal_edit := LineEdit {
+                            col: 1;
+                            input-type: number;
+                            row: 0;
+                            text <=> root.goal_kcal;
+                            accepted => { root.goals_changed(); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #3b82f6;
+                            font-size: 13px;
+                            font-weight: 700;
+                            row: 1;
+                            text: "Protein " + Math.round(root.protein_pct) + "%";
+                            vertical-alignment: center;
+                        }
+                        protein_pct_slider := Slider {
+                            col: 1;
+                            maximum: 70;
+                            minimum: 10;
+                            row: 1;
+                            value <=> root.protein_pct;
+                            released(value) => { root.goals_changed(); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #f59e0b;
+                            font-size: 13px;
+                            font-weight: 700;
+                            row: 2;
+                            text: "Carbs " + Math.round(root.carbs_pct) + "%";
+                            vertical-alignment: center;
+                        }
+                        carbs_pct_slider := Slider {
+                            col: 1;
+                            maximum: 70;
+                            minimum: 10;
+                            row: 2;
+                            value <=> root.carbs_pct;
+                            released(value) => { root.goals_changed(); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #a855f7;
+                            font-size: 13px;
+                            font-weight: 700;
+                            row: 3;
+                            text: "Fat " + Math.round(root.fat_pct) + "%";
+                            vertical-alignment: center;
+                        }
+                        fat_pct_slider := Slider {
+                            col: 1;
+                            maximum: 70;
+                            minimum: 10;
+                            row: 3;
+                            value <=> root.fat_pct;
+                            released(value) => { root.goals_changed(); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #6b7a71;
+                            font-size: 13px;
+                            row: 4;
+                            text: "Goal weight, kg";
+                            vertical-alignment: center;
+                        }
+                        wgoal_edit := LineEdit {
+                            col: 1;
+                            input-type: decimal;
+                            row: 4;
+                            text <=> root.weight_goal;
+                            accepted => { root.goals_changed(); }
+                        }
+                    }
+                    Text {
+                        color: #9aa8a0;
+                        font-size: 11px;
+                        text: "The three macros are shares of your calories; they're rebalanced to add up to 100%.";
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+                ai_card := Card {
+                    horizontal-stretch: 1;
+                    note: "a model on your own computer";
+                    preferred-width: 0px;
+                    title: "AI";
+                    ai_on_row := HorizontalLayout {
+                        spacing: 10px;
+                        ai_switch := Switch { checked <=> root.ai_enabled; toggled => { root.goals_changed(); } }
+                        Text {
+                            color: #14211a;
+                            font-size: 13px;
+                            horizontal-stretch: 1;
+                            text: "Understand meals with a local model (Ollama, or a llama.cpp server)";
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+                    Text {
+                        color: #6b7a71;
+                        font-size: 12px;
+                        text: "Server";
+                    }
+                    ai_url_edit := LineEdit { text <=> root.ai_url; accepted => { root.goals_changed(); } }
+                    Text {
+                        color: #6b7a71;
+                        font-size: 12px;
+                        text: "Model";
+                    }
+                    ai_model_edit := LineEdit { text <=> root.ai_model; accepted => { root.goals_changed(); } }
+                    ai_test := Rectangle {
+                        border-radius: 10px;
+                        height: 38px;
+                        background: ai_test_ta.has-hover ? #eef3ef : #ffffff;
+                        border-width: 1px;
+                        border-color: #e6ebe7;
+                        ai_test_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 8px;
+                            image12 := Image {
+                                colorize: #14211a;
+                                height: 16px;
+                                source: @image-url("images/plug.svg");
+                                width: 16px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #14211a;
+                                font-size: 13px;
+                                font-weight: 600;
+                                text: "Test the connection";
+                                vertical-alignment: center;
+                            }
+                        }
+                        ai_test_ta := TouchArea { mouse-cursor: pointer; clicked => { root.ai_test_clicked(); } }
+                    }
+                    Text {
+                        color: #14211a;
+                        font-size: 13px;
+                        text: root.ai_status;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        color: #9aa8a0;
+                        font-size: 11px;
+                        text: "Without a model, the built-in parser and food database understand meals; nothing leaves this device. With one, it also understands dishes and foods the database doesn't have, and estimates their nutrition.";
+                        wrap: word-wrap;
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+    }
+    if root.picking : pick_scrim := Rectangle {
+        background: #0b1a1259;
+        pick_out := TouchArea { clicked => { root.picking = false; } }
+        pick_box := Rectangle {
+            background: #ffffff;
+            border-radius: 18px;
+            drop-shadow-blur: 40px;
+            drop-shadow-color: #0b1a1240;
+            height: min(520px, parent.height - 80px);
+            width: 380px;
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            touch_area1 := TouchArea { }
+            pick_col := VerticalLayout {
+                padding: 18px;
+                spacing: 8px;
+                Text {
+                    color: #14211a;
+                    font-size: 16px;
+                    font-weight: 700;
+                    text: root.pick_title;
+                }
+                pick_list := ListView {
+                    vertical-stretch: 1;
+                    for r[i] in root.recipe_names : pick_row := Rectangle {
+                        border-radius: 8px;
+                        height: 36px;
+                        background: pick_ta.has-hover ? #f0fdf4 : transparent;
+                        Text {
+                            color: #14211a;
+                            font-size: 13px;
+                            height: parent.height;
+                            text: r;
+                            vertical-alignment: center;
+                            x: 10px;
+                        }
+                        pick_ta := TouchArea { mouse-cursor: pointer; clicked => { root.plan_chosen(i); } }
+                    }
+                }
+                pick_clear := Rectangle {
+                    border-radius: 10px;
+                    height: 38px;
+                    background: pick_clear_ta.has-hover ? #eef3ef : #ffffff;
+                    border-width: 1px;
+                    border-color: #e6ebe7;
+                    pick_clear_row := HorizontalLayout {
+                        alignment: center;
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 8px;
+                        image13 := Image {
+                            colorize: #14211a;
+                            height: 16px;
+                            source: @image-url("images/eraser.svg");
+                            width: 16px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #14211a;
+                            font-size: 13px;
+                            font-weight: 600;
+                            text: "Clear this slot";
+                            vertical-alignment: center;
+                        }
+                    }
+                    pick_clear_ta := TouchArea { mouse-cursor: pointer; clicked => { root.plan_cleared(); } }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #14211aee;
+        border-radius: 12px;
+        height: 40px;
+        width: min(520px, parent.width - 48px);
+        x: (parent.width - self.width) / 2 + 48px;
+        y: parent.height - self.height - 24px - root.safe-area-insets.bottom;
+        Text {
+            color: #ffffff;
+            font-size: 13px;
+            horizontal-alignment: center;
+            text: root.toast;
+            vertical-alignment: center;
+        }
+    }
+}

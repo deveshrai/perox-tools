@@ -5208,6 +5208,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "nutrition-tracker"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "perox-slint",
+ "perox-ui",
+ "serde",
+ "serde_json",
+ "slint",
+ "ureq",
+]
+
+[[package]]
 name = "objc-sys"
 version = "0.3.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
