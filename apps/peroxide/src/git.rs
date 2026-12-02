@@ -1024,7 +1024,9 @@ fn save_all(s: &mut AppState) -> Result<(), CommandError> {
         .map(|d| d.id)
         .collect();
     for id in dirty {
-        s.docs.save(id).map_err(err)?;
+        s.docs
+            .save(id)
+            .map_err(|e| crate::ide::conflict(s, id, e))?;
         s.lsp.did_save(id, &s.docs);
     }
     Ok(())

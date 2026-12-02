@@ -2226,10 +2226,14 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Saves the active file, or the given one.",
+      "description": "Saves the active file, or the given one. If the file changed on disk since it was opened or last saved here (another program or window), it isn't saved: the error says so, and the window asks the person whether to overwrite or reload. `force: true` overwrites the change on disk.",
       "id": "file.save",
       "params": {
         "properties": {
+          "force": {
+            "description": "Save even if the file changed on disk since (its change is lost)",
+            "type": "boolean"
+          },
           "path": {
             "description": "The file (default: the active one)",
             "type": "string"

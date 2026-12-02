@@ -145,13 +145,83 @@ impl PeroxApp {
                 let n = ide::apply_workspace_edit(&mut self.state, &edit);
                 self.state.status = format!("Changed {n} file(s). Save to keep the changes.");
             }
-            Effect::Save(doc) => {
-                if let Ok(path) = self.state.docs.save(doc) {
+            Effect::Save(doc) => match self.state.docs.save(doc) {
+                Ok(path) => {
                     self.state.lsp.did_save(doc, &self.state.docs);
                     self.state.status = format!("Formatted and saved {}", path.display());
                 }
-            }
+                // Not silently: a failed save (a full disk) or a change on disk.
+                Err(e) => {
+                    if e.contains(crate::docs::CHANGED_ON_DISK) {
+                        self.state.save_conflict = Some(doc);
+                    }
+                    self.state.status = e;
+                }
+            },
             Effect::Message(m) => self.state.status = m,
+        }
+    }
+
+    /// A save that didn't happen because the file changed on disk meanwhile: overwrite
+    /// that change, reload (dropping the edits here), or leave it.
+    fn save_conflict_prompt(&mut self, ctx: &egui::Context) {
+        let Some(id) = self.state.save_conflict else {
+            return;
+        };
+        let Some(name) = self.state.docs.get(id).map(|d| {
+            d.path
+                .file_name()
+                .map_or_else(String::new, |n| n.to_string_lossy().into_owned())
+        }) else {
+            self.state.save_conflict = None;
+            return;
+        };
+        let mut choice = None;
+        egui::Modal::new(egui::Id::unique("save_conflict")).show(ctx, |ui| {
+            ui.heading(format!("{name} changed on disk"));
+            ui.label(
+                "Another program or window changed it since you opened or last saved it here. \
+                 Saving now would replace that change with yours.",
+            );
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                if ui.button("Save Mine Anyway").clicked() {
+                    choice = Some(0);
+                }
+                if ui.button("Reload (Discard Mine)").clicked() {
+                    choice = Some(1);
+                }
+                if ui.button("Cancel").clicked() || ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    choice = Some(2);
+                }
+            });
+        });
+        match choice {
+            Some(0) => {
+                self.state.save_conflict = None;
+                match self.state.docs.save_over(id) {
+                    Ok(_) => {
+                        self.state.lsp.did_save(id, &self.state.docs);
+                        self.state.status = format!("Saved {name} over the change on disk");
+                    }
+                    Err(e) => self.state.status = e,
+                }
+            }
+            Some(1) => {
+                self.state.save_conflict = None;
+                match self.state.docs.reload(id) {
+                    Ok(()) => {
+                        if let Some(d) = self.state.docs.get_mut(id) {
+                            let edits = d.editor.take_lsp_edits();
+                            self.state.lsp.did_change(id, &self.state.docs, &edits);
+                        }
+                        self.state.status = format!("Reloaded {name} from disk");
+                    }
+                    Err(e) => self.state.status = e,
+                }
+            }
+            Some(_) => self.state.save_conflict = None,
+            None => {}
         }
     }
 
@@ -953,6 +1023,7 @@ impl PeroxApp {
             ctx.request_repaint_after(Duration::from_millis(250));
         }
         self.handle_quit(&ctx);
+        self.save_conflict_prompt(&ctx);
     }
 }
 

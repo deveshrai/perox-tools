@@ -139,6 +139,15 @@ impl BuildState {
     }
 }
 
+/// A save's error; if the file changed on disk, the window also asks the person what
+/// to do (overwrite or reload).
+pub(crate) fn conflict(s: &mut AppState, id: DocId, e: String) -> CommandError {
+    if e.contains(crate::docs::CHANGED_ON_DISK) {
+        s.save_conflict = Some(id);
+    }
+    err(e)
+}
+
 fn err(msg: impl Into<String>) -> CommandError {
     CommandError::Failed(msg.into())
 }
@@ -339,7 +348,7 @@ pub fn start_build_env(
         .map(|d| d.id)
         .collect();
     for id in dirty {
-        s.docs.save(id).map_err(err)?;
+        s.docs.save(id).map_err(|e| conflict(s, id, e))?;
         s.lsp.did_save(id, &s.docs);
         s.git.refresh(&s.ctx);
     }
@@ -2065,8 +2074,11 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("file.save", "Save", Access::Edit)
-                .description("Saves the active file, or the given one.")
-                .params(json!({ "type": "object", "properties": { "path": { "description": "The file (default: the active one)", "type": "string" } } })),
+                .description("Saves the active file, or the given one. If the file changed on disk since it was opened or last saved here (another program or window), it isn't saved: the error says so, and the window asks the person whether to overwrite or reload. `force: true` overwrites the change on disk.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "description": "The file (default: the active one)", "type": "string" },
+                    "force": { "description": "Save even if the file changed on disk since (its change is lost)", "type": "boolean" }
+                } })),
             |s, inv| {
                 let id = match inv.args.get("path") {
                     Some(_) => {
@@ -2079,7 +2091,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if s.settings.format_on_save && is_rust && s.lsp.format_then_save(id, &s.docs) {
                     return Ok(json!({ "saving": "after formatting" }));
                 }
-                let path = s.docs.save(id).map_err(err)?;
+                let force = inv.args["force"].as_bool() == Some(true);
+                let saved = if force { s.docs.save_over(id) } else { s.docs.save(id) };
+                let path = saved.map_err(|e| conflict(s, id, e))?;
                 s.lsp.did_save(id, &s.docs);
                     s.git.refresh(&s.ctx);
                 s.status = format!("Saved {}", rel(s, &path));
@@ -2092,7 +2106,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let dirty: Vec<DocId> = s.docs.list.iter().filter(|d| d.is_dirty()).map(|d| d.id).collect();
                 let mut saved = Vec::new();
                 for id in dirty {
-                    let p = s.docs.save(id).map_err(err)?;
+                    let p = s.docs.save(id).map_err(|e| conflict(s, id, e))?;
                     s.lsp.did_save(id, &s.docs);
                     s.git.refresh(&s.ctx);
                     saved.push(rel(s, &p));

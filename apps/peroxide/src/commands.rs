@@ -40,6 +40,9 @@ pub struct AppState {
     pub code_actions: Option<(DocId, Vec<(String, Value)>)>,
     /// The rename prompt's text while it's open.
     pub rename: Option<String>,
+    /// A save that didn't happen because the file changed on disk: the window asks
+    /// whether to overwrite that change or reload.
+    pub save_conflict: Option<DocId>,
     pub watcher: Option<crate::watcher::Watcher>,
     pub terminal: Option<perox_terminal::Terminal>,
     pub git: crate::git::Git,
@@ -120,6 +123,7 @@ impl AppState {
             references: Vec::new(),
             code_actions: None,
             rename: None,
+            save_conflict: None,
             watcher: None,
             terminal: None,
             git: Default::default(),
@@ -177,7 +181,9 @@ impl AppState {
                 continue;
             };
             if doc.editor.core.text() == disk {
-                continue; // our own save, or no real change
+                // Our own save, or no real change: what's on disk is what's shown.
+                doc.on_disk = crate::docs::content_hash(disk.as_bytes());
+                continue;
             }
             let name = path
                 .file_name()
@@ -190,6 +196,7 @@ impl AppState {
             }
             doc.editor.set_text(&disk);
             doc.editor.core.doc.mark_saved();
+            doc.on_disk = crate::docs::content_hash(disk.as_bytes());
             let edits = doc.editor.take_lsp_edits();
             self.lsp.did_change(id, &self.docs, &edits);
             self.status = format!("Reloaded {name} (changed on disk)");
