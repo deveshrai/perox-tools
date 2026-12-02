@@ -212,9 +212,10 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 18px; justify-content: space
 // each download at its file. Without network or the API, the buttons go to Releases.
 (async () => {
   try {
-    const r = await fetch("https://api.github.com/repos/deveshrai/perox-tools/releases?per_page=5");
+    const r = await fetch("https://api.github.com/repos/deveshrai/perox-tools/releases?per_page=20");
     if (!r.ok) return;
-    const releases = (await r.json()).filter(x => !x.draft && x.assets.length);
+    // Android previews (android-* tags, from the android-port branch) aren't desktop downloads.
+    const releases = (await r.json()).filter(x => !x.draft && x.assets.length && !x.tag_name.startsWith("android-"));
     const rel = releases[0];
     if (!rel) return;
     const find = re => rel.assets.find(a => re.test(a.name));
