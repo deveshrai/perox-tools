@@ -26,6 +26,7 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | The IDE starts and draws on an Android tablet | Working (emulator, Android 15) |
 | Keeps clear of the status and navigation bars | Working (insets read from the window through JNI) |
 | APK packaging without the Android SDK tools | Working: manifest, zip and v2 signature in pure Rust (`perox-package/src/apk`), verified by `apksigner` |
+| Linking on the device without a C compiler | Working: `tools/perox-ld` does clang's part (Android start files, libc, libunwind, 1.6 MB of NDK pieces) and calls rust-lld. The IDE itself, linked this way, runs. No new-app template needs a C compiler. |
 | Rust 1.100.0 that runs on Android (`aarch64-linux-android` host) | Building from source |
 | cargo for Android (vendored OpenSSL) | Next |
 | Running the toolchain from inside the app | Next |

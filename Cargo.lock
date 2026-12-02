@@ -5773,6 +5773,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "perox-ld"
+version = "0.8.1"
+
+[[package]]
 name = "perox-lsp"
 version = "0.8.1"
 dependencies = [

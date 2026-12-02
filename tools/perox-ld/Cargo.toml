@@ -1,0 +1,12 @@
+[package]
+name = "perox-ld"
+description = "PeroxIDE on Android: links Rust programs for Android with rust-lld, as clang's driver would (no C compiler on the device)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
