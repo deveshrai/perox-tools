@@ -240,16 +240,34 @@ pub fn checks() -> Vec<Check> {
 
     // The C compiler and linker.
     let (ok, detail, fix) = if cfg!(target_os = "android") {
-        // No C compiler on Android: perox-ld links with rust-lld (tools/perox-ld).
-        match tools::toolchain_dir().map(|d| d.join("bin/perox-ld")) {
-            Some(p) if p.is_file() => (
+        // Android: clang (cc) and perox-ld with rust-lld, installed with PeroxIDE.
+        let dir = tools::toolchain_dir();
+        let has = |b: &str| {
+            dir.as_ref()
+                .is_some_and(|d| d.join("bin").join(b).is_file())
+        };
+        match (has("cc"), has("perox-ld")) {
+            (true, true) => (
                 true,
-                "perox-ld with rust-lld, installed with PeroxIDE".into(),
+                runs("cc", &["--version"]).map_or_else(
+                    || "clang and perox-ld, installed with PeroxIDE".into(),
+                    |v| format!("{}, and perox-ld, installed with PeroxIDE", first_line(&v)),
+                ),
                 None,
             ),
-            _ => (
+            (cc, ld) => (
                 false,
-                "the linker (perox-ld) isn't installed: PeroxIDE's toolchain is incomplete".into(),
+                format!(
+                    "PeroxIDE's toolchain is incomplete: {} missing",
+                    [
+                        (!cc).then_some("the C compiler (cc)"),
+                        (!ld).then_some("the linker (perox-ld)"),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+                ),
                 None,
             ),
         }
@@ -288,11 +306,7 @@ pub fn checks() -> Vec<Check> {
     };
     out.push(Check {
         id: "c-toolchain",
-        title: if cfg!(target_os = "android") {
-            "Linker"
-        } else {
-            "C compiler and linker"
-        },
+        title: "C compiler and linker",
         required: true,
         ok,
         detail,

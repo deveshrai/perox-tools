@@ -17,7 +17,8 @@
 //! APK and unpacked on the device): the toolchain is Rust built for Android hosts
 //! (`PEROX_ANDROID_DIST`: x.py's dist folder), with cargo for Android
 //! (`PEROX_ANDROID_CARGO`), perox-ld built for Android, and `PEROX_ANDROID_EXTRA`'s
-//! `android-ndk/`, `skia/`, `libc++_shared.so` and `git-install/git` (git for Android), all stripped with `PEROX_ANDROID_STRIP`
+//! `android-ndk/`, `skia/`, `libc++_shared.so`, `git-install/git` (git for Android) and
+//! `clang-build/` (clang for Android; the sysroot from `ANDROID_NDK_HOME`), all stripped with `PEROX_ANDROID_STRIP`
 //! (the NDK's llvm-strip); the SDK carries `third_party/`; the crates cover apps'
 //! Android builds.
 
@@ -328,6 +329,8 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
         &[],
     )?;
     bytes += copy_tree(&extra.join("skia"), &dir.join("skia"), &[])?;
+    // A C compiler for crates with C in them (ring, SQLite, ...).
+    bytes += android_c(&extra.join("clang-build"), &dir)?;
     // git for Android (built with the NDK; see README.md): what a tablet needs of it.
     bytes += android_git(&extra.join("git-install/git"), &dir)?;
     // LLVM in rustc and rust-lld is C++: the NDK's shared libc++ goes beside them.
@@ -366,6 +369,83 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
         bytes / 1_000_000
     );
     Ok(())
+}
+
+/// clang (built for Android hosts from rustc's LLVM source; android/TOOLCHAIN.md),
+/// llvm-ar, clang's own headers, and an Android sysroot (the NDK's headers for
+/// aarch64, API 30's libraries, the static libc++), with `cc`, `c++` and `ar` wrappers
+/// that give clang the target and the sysroot, so cargo's `cc` crate just works.
+fn android_c(clang_build: &Path, dir: &Path) -> Res<u64> {
+    let mut bytes = 0;
+    let bin = dir.join("bin");
+    let clang = std::fs::read_dir(clang_build.join("bin"))
+        .map_err(io(&clang_build.join("bin")))?
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| {
+            p.file_name().is_some_and(|n| {
+                let n = n.to_string_lossy();
+                n.starts_with("clang-") && n[6..].chars().all(|c| c.is_ascii_digit())
+            })
+        })
+        .ok_or("no clang-NN in the clang build (ninja clang llvm-ar)")?;
+    bytes += std::fs::copy(&clang, bin.join("clang")).map_err(io(&clang))?;
+    let ar = clang_build.join("bin/llvm-ar");
+    bytes += std::fs::copy(&ar, bin.join("llvm-ar")).map_err(io(&ar))?;
+    // clang's own headers (stddef.h, arm_neon.h, ...), where -resource-dir points.
+    let res = clang_build.join("lib/clang");
+    let version = std::fs::read_dir(&res)
+        .map_err(io(&res))?
+        .flatten()
+        .next()
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .ok_or("no clang resource folder")?;
+    bytes += copy_tree(
+        &res.join(&version).join("include"),
+        &dir.join("lib/clang").join(&version).join("include"),
+        &[],
+    )?;
+    // The sysroot: aarch64's headers and API 30's libraries.
+    let ndk = env_path("ANDROID_NDK_HOME")?;
+    let usr = ndk.join("toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr");
+    let other_arches = [
+        "arm-linux-androideabi",
+        "i686-linux-android",
+        "x86_64-linux-android",
+        "riscv64-linux-android",
+    ];
+    bytes += copy_tree(
+        &usr.join("include"),
+        &dir.join("sysroot/usr/include"),
+        &other_arches,
+    )?;
+    let lib = usr.join("lib/aarch64-linux-android");
+    let to = dir.join("sysroot/usr/lib/aarch64-linux-android");
+    bytes += copy_tree(&lib.join("30"), &to.join("30"), &[])?;
+    for f in ["libc++_static.a", "libc++abi.a", "libc++_shared.so"] {
+        bytes += std::fs::copy(lib.join(f), to.join(f)).map_err(io(&lib.join(f)))?;
+    }
+    let wrapper = |driver: &str| {
+        format!(
+            "#!/system/bin/sh\n# PeroxIDE's C compiler for Android: clang with the target and sysroot it carries.\nt=\"$(dirname \"$0\")/..\"\nexec \"$t/bin/clang\" {driver}--target=aarch64-linux-android30 --sysroot=\"$t/sysroot\" -resource-dir=\"$t/lib/clang/{version}\" \"$@\"\n"
+        )
+    };
+    for (name, text) in [
+        ("cc", wrapper("")),
+        ("c++", wrapper("--driver-mode=g++ ")),
+        (
+            "ar",
+            "#!/system/bin/sh\nexec \"$(dirname \"$0\")/llvm-ar\" \"$@\"\n".to_owned(),
+        ),
+    ] {
+        let p = bin.join(name);
+        std::fs::write(&p, text).map_err(io(&p))?;
+        set_executable(&p)?;
+    }
+    for b in ["clang", "llvm-ar"] {
+        set_executable(&bin.join(b))?;
+    }
+    Ok(bytes)
 }
 
 /// git's install merged into the toolchain. Its built-in commands are links to `git`,

@@ -138,6 +138,19 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                     home.join("toolchain/skia").display()
                 ),
             );
+            // C and C++ for crates that build some (ring, SQLite): the toolchain's
+            // clang wrappers (cargo's cc crate reads these).
+            let bin = home.join("toolchain/bin");
+            for (var, tool) in [
+                ("CC", "cc"),
+                ("CXX", "c++"),
+                ("AR", "ar"),
+                ("CC_aarch64_linux_android", "cc"),
+                ("CXX_aarch64_linux_android", "c++"),
+                ("AR_aarch64_linux_android", "ar"),
+            ] {
+                std::env::set_var(var, bin.join(tool));
+            }
             // HTTPS for cargo and git: Android's CA certificates as one bundle file.
             if let Some(ca) = android::ca_bundle(&home) {
                 std::env::set_var("SSL_CERT_FILE", &ca);
