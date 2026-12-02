@@ -22,7 +22,8 @@
 //! `PEROX_MACOS_NOTARY_PROFILE` (a `notarytool` keychain profile) on macOS. Without them
 //! the packages are unsigned: they work, after the OS asks the person once.
 
-pub mod deb;
+pub mod apk;
+mod deb;
 pub mod info;
 pub mod macos;
 pub mod windows;

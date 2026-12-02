@@ -83,6 +83,46 @@ fn new_app_cli(args: &[std::ffi::OsString]) -> i32 {
     }
 }
 
+/// Android starts here (NativeActivity): the IDE's home is the app's private storage,
+/// logs and panics go to logcat, and the window is the activity's.
+#[cfg(target_os = "android")]
+#[allow(unsafe_code)]
+#[unsafe(no_mangle)]
+fn android_main(app: winit::platform::android::activity::AndroidApp) {
+    android_logger::init_once(
+        android_logger::Config::default()
+            .with_max_level(log::LevelFilter::Info)
+            .with_tag("PeroxIDE"),
+    );
+    std::panic::set_hook(Box::new(|info| log::error!("panic: {info}")));
+    if let Some(home) = app.internal_data_path() {
+        let tmp = home.join("tmp");
+        let _ = std::fs::create_dir_all(&tmp);
+        // SAFETY: the first thing the process does, before any other thread starts.
+        unsafe {
+            std::env::set_var("HOME", &home);
+            std::env::set_var("TMPDIR", &tmp);
+            std::env::set_var("XDG_CONFIG_HOME", home.join(".config"));
+            std::env::set_var("XDG_DATA_HOME", home.join(".local/share"));
+            std::env::set_var("XDG_CACHE_HOME", home.join(".cache"));
+        }
+        log::info!("home {}", home.display());
+    }
+    perf::started();
+    let options = eframe::NativeOptions {
+        android_app: Some(app),
+        ..Default::default()
+    };
+    if let Err(e) = eframe::run_native(
+        "PeroxIDE",
+        options,
+        Box::new(|cc| Ok(Box::new(app::PeroxApp::new(&cc.egui_ctx, None)))),
+    ) {
+        log::error!("PeroxIDE stopped: {e}");
+    }
+}
+
+#[cfg_attr(target_os = "android", allow(dead_code))]
 fn main() -> eframe::Result {
     perf::started();
     // `peroxide --new-app <folder> [--template <id>]`: makes an app and exits, without a

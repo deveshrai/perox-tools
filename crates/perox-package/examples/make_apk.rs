@@ -1,0 +1,30 @@
+//! `make_apk <libperoxide.so> <out.apk> <key file>`: packages PeroxIDE for Android with
+//! perox-package's own APK code. The key file is made on first use.
+use perox_package::apk::{ApkSpec, apksig::Identity, build};
+
+fn main() {
+    let a: Vec<String> = std::env::args().collect();
+    let (lib, out, key) = (&a[1], &a[2], std::path::Path::new(&a[3]));
+    if !key.exists() {
+        std::fs::write(key, Identity::new_secret()).unwrap();
+    }
+    let id = Identity::from_secret(&std::fs::read(key).unwrap(), "PeroxIDE development").unwrap();
+    let mut libs = vec![("arm64-v8a".to_string(), lib.into())];
+    for extra in a.iter().skip(4) {
+        libs.push(("arm64-v8a".into(), extra.into()));
+    }
+    let spec = ApkSpec {
+        package: "dev.perox.peroxide".into(),
+        label: "PeroxIDE".into(),
+        version_code: 1,
+        version_name: "0.8.1".into(),
+        min_sdk: 30,
+        target_sdk: 28_u32.max(std::env::var("TARGET_SDK").ok().and_then(|v| v.parse().ok()).unwrap_or(35)),
+        lib_name: "peroxide".into(),
+        libs,
+        files: vec![],
+        debuggable: true,
+    };
+    build(&spec, &id, std::path::Path::new(out)).unwrap();
+    println!("{out}");
+}

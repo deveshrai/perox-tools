@@ -33,7 +33,7 @@ slint-interpreter = { version = "=1.19.0", default-features = false, features = 
 slint-build = "=1.19.0"
 i-slint-compiler = "=1.19.0"
 i-slint-core = "=1.19.0"
-eframe = "=0.37.0"
+eframe = { version = "=0.37.0", default-features = false, features = ["clipboard", "default_fonts", "links", "system_fonts", "wgpu"] }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 thiserror = "=2.0.21"
@@ -105,3 +105,4 @@ opt-level = 3
 # Fixed copies of dependencies (see third_party/README.md).
 [patch.crates-io]
 egui-wgpu = { path = "third_party/egui-wgpu" }
+rfd = { path = "third_party/rfd" }

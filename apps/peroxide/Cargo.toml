@@ -23,6 +23,16 @@ sdk = "../../target/bundle/sdk"
 toolchain = "../../target/bundle/toolchain"
 crates = "../../target/bundle/crates"
 
+# Android loads the IDE as a library (NativeActivity calls android_main).
+[lib]
+name = "peroxide"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "peroxide"
+path = "src/main.rs"
+
 [dependencies]
 perox-icons.workspace = true
 perox-terminal.workspace = true
@@ -64,3 +74,28 @@ winit = "=0.30.13"
 # Keeping the IDE from App Nap while it records (recorder.rs).
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
+
+# Android (local port, not pushed): NativeActivity, no Java of our own.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { workspace = true, features = ["accesskit", "wayland", "x11", "web_screen_reader"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+android_logger = "0.15"
+winit = "=0.30.13"
+log = "0.4"
+
+[package.metadata.android]
+manifest_override = "android/AndroidManifest.xml"
+package = "dev.perox.peroxide"
+apk_name = "PeroxIDE"
+build_targets = ["aarch64-linux-android"]
+strip = "strip"
+
+[package.metadata.android.sdk]
+min_sdk_version = 30
+target_sdk_version = 35
+
+[package.metadata.android.signing.release]
+path = "/Users/devesh/.android/debug.keystore"
+keystore_password = "android"
