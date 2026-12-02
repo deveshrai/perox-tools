@@ -113,9 +113,10 @@ footer { padding: 36px 0 56px; color: var(--weak); font-size: 14px; border-top: 
   const names = { mac: "Download for macOS", win: "Download for Windows", linux: "Download for Linux (.deb)" };
   if (os) document.getElementById("primary-label").textContent = names[os];
   try {
-    const r = await fetch("https://api.github.com/repos/deveshrai/perox-tools/releases?per_page=5");
+    const r = await fetch("https://api.github.com/repos/deveshrai/perox-tools/releases?per_page=20");
     if (!r.ok) return;
-    const rel = (await r.json()).find(x => !x.draft && x.assets.length);
+    // Android previews (android-* tags, from the android-port branch) aren't desktop downloads.
+    const rel = (await r.json()).find(x => !x.draft && x.assets.length && !x.tag_name.startsWith("android-"));
     if (!rel) return;
     const find = re => rel.assets.find(a => re.test(a.name));
     const files = {
