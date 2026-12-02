@@ -153,6 +153,9 @@ pub fn write(
     target_dir: &Path,
     check: &str,
 ) -> Result<Light, String> {
+    if let Some(l) = reuse(root, cargo, target_dir, check) {
+        return Ok(l);
+    }
     let rustc = cargo.with_file_name(if cfg!(windows) { "rustc.exe" } else { "rustc" });
     let host = run(&rustc, &["-vV"], root, env)?
         .lines()
@@ -205,12 +208,140 @@ pub fn write(
         .filter_map(|m| scripts.get(m.as_str()?)?["out_dir"].as_str())
         .map(PathBuf::from)
         .collect();
-    Ok(Light {
+    let light = Light {
         path,
         crates,
         packages: meta["packages"].as_array().map_or(0, Vec::len),
         generated,
+    };
+    // What it was made from, so the next start can use it without the check.
+    let manifests: Vec<String> = meta["workspace_members"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|m| pkgs_manifest(&meta, m.as_str()?))
+        .collect();
+    let _ = std::fs::write(
+        target_dir.join(MADE_FROM),
+        json!({
+            "check": check,
+            "cargo": cargo.to_string_lossy(),
+            "manifests": manifests,
+            "crates": light.crates,
+            "packages": light.packages,
+            "generated": light.generated,
+        })
+        .to_string(),
+    );
+    Ok(light)
+}
+
+/// Beside rust-project.json: what it was made from ([`reuse`]).
+const MADE_FROM: &str = "light-made-from.json";
+
+fn pkgs_manifest(meta: &Value, id: &str) -> Option<String> {
+    meta["packages"]
+        .as_array()?
+        .iter()
+        .find(|p| p["id"] == id)?["manifest_path"]
+        .as_str()
+        .map(str::to_owned)
+}
+
+/// The project file written last time, if it's still right: written by the same cargo
+/// and check, after every manifest, Cargo.lock and cargo config last changed, with its
+/// generated code and proc macros still there. Then rust-analyzer starts without waiting
+/// for a check (the check on save keeps the generated code current).
+fn reuse(root: &Path, cargo: &Path, target_dir: &Path, check: &str) -> Option<Light> {
+    let path = target_dir.join("rust-project.json");
+    let made: Value =
+        serde_json::from_slice(&std::fs::read(target_dir.join(MADE_FROM)).ok()?).ok()?;
+    if made["check"] != check || made["cargo"] != json!(cargo.to_string_lossy()) {
+        return None;
+    }
+    let written = path.metadata().and_then(|m| m.modified()).ok()?;
+    let newer = |p: &Path| {
+        p.metadata()
+            .and_then(|m| m.modified())
+            .is_ok_and(|t| t > written)
+    };
+    let mut inputs: Vec<PathBuf> = vec![
+        root.join("Cargo.toml"),
+        root.join("Cargo.lock"),
+        root.join(".cargo").join("config.toml"),
+    ];
+    inputs.extend(
+        made["manifests"]
+            .as_array()?
+            .iter()
+            .filter_map(Value::as_str)
+            .map(PathBuf::from),
+    );
+    if inputs.iter().any(|p| newer(p)) {
+        return None;
+    }
+    let generated: Vec<PathBuf> = made["generated"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .map(PathBuf::from)
+        .collect();
+    if !generated.iter().all(|d| d.is_dir()) {
+        return None;
+    }
+    let project: Value = serde_json::from_slice(&std::fs::read(&path).ok()?).ok()?;
+    let macros_there = project["crates"].as_array()?.iter().all(|c| {
+        c["proc_macro_dylib_path"]
+            .as_str()
+            .is_none_or(|p| Path::new(p).is_file())
+    });
+    macros_there.then(|| Light {
+        path,
+        crates: made["crates"].as_u64().unwrap_or(0) as usize,
+        packages: made["packages"].as_u64().unwrap_or(0) as usize,
+        generated,
     })
+}
+
+/// The project's generated code (its members' build-script output folders), found
+/// with the check on save's command: for full analysis, which reads it but, like light
+/// analysis, isn't told when it changes.
+pub fn generated(
+    root: &Path,
+    cargo: &Path,
+    env: &[(String, String)],
+    target_dir: &Path,
+    check: &str,
+) -> Vec<PathBuf> {
+    let td = target_dir.to_string_lossy().into_owned();
+    let Ok(out) = run(
+        cargo,
+        &[
+            check,
+            "--message-format=json",
+            "--all-targets",
+            "--target-dir",
+            &td,
+        ],
+        root,
+        env,
+    ) else {
+        return Vec::new();
+    };
+    let root_manifest = root.join("Cargo.toml");
+    out.lines()
+        .filter_map(|l| serde_json::from_str::<Value>(l).ok())
+        .filter(|m| m["reason"] == "build-script-executed")
+        .filter(|m| {
+            // A member's: its package's manifest is in the project.
+            m["package_id"]
+                .as_str()
+                .is_some_and(|id| id.starts_with("path+file://"))
+                && m["out_dir"].as_str().is_some()
+        })
+        .filter_map(|m| m["out_dir"].as_str().map(PathBuf::from))
+        .filter(|_| root_manifest.is_file())
+        .collect()
 }
 
 /// Build-script results by package id, and proc-macro libraries by package id.
@@ -577,6 +708,42 @@ mod tests {
         );
         // Anything else passes through as it was.
         assert_eq!(absolute_spans("not json", &root), "not json");
+    }
+
+    #[test]
+    fn the_last_project_file_is_reused_until_an_input_changes() {
+        use std::time::{Duration, SystemTime};
+        let dir = std::env::temp_dir().join(format!("perox-light-reuse-{}", std::process::id()));
+        let target = dir.join("target").join("rust-analyzer");
+        let out = dir.join("out");
+        std::fs::create_dir_all(&target).unwrap();
+        std::fs::create_dir_all(&out).unwrap();
+        let old = SystemTime::now() - Duration::from_secs(60);
+        for f in ["Cargo.toml", "Cargo.lock"] {
+            std::fs::write(dir.join(f), "").unwrap();
+            std::fs::File::options()
+                .write(true)
+                .open(dir.join(f))
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        }
+        std::fs::write(target.join("rust-project.json"), r#"{"crates":[]}"#).unwrap();
+        let cargo = Path::new("/toolchain/bin/cargo");
+        let made = json!({ "check": "clippy", "cargo": cargo.to_string_lossy(),
+            "manifests": [dir.join("Cargo.toml").to_string_lossy()], "crates": 44, "packages": 349,
+            "generated": [out.to_string_lossy()] });
+        std::fs::write(target.join(MADE_FROM), made.to_string()).unwrap();
+
+        let l = reuse(&dir, cargo, &target, "clippy").expect("nothing changed");
+        assert_eq!((l.crates, l.packages, l.generated.len()), (44, 349, 1));
+        // Another check command, or another cargo: made again.
+        assert!(reuse(&dir, cargo, &target, "check").is_none());
+        assert!(reuse(&dir, Path::new("/other/cargo"), &target, "clippy").is_none());
+        // A manifest changed since (a dependency added): made again.
+        std::fs::write(dir.join("Cargo.toml"), "[dependencies]").unwrap();
+        assert!(reuse(&dir, cargo, &target, "clippy").is_none());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// A small cargo graph: app → slint → (winit, i-slint-core); app → image (direct, kept

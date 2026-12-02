@@ -210,6 +210,23 @@ pub fn initialize_params(root: &Path, check_command: &str, light: Option<&LightS
             "diagnostics": { "experimental": { "enable": false } }
         }
     });
+    if light.is_none() {
+        // Full analysis: build scripts run with the check on save's own command, so the
+        // generated code it remakes (a form's Rust) is the code rust-analyzer reads.
+        // clippy's builds are kept apart from check's, in other folders.
+        let td = analyzer_target_dir(root).to_string_lossy().into_owned();
+        params["initializationOptions"]["cargo"]["buildScripts"]["overrideCommand"] = json!([
+            "cargo",
+            check_command,
+            "--quiet",
+            "--workspace",
+            "--message-format=json",
+            "--all-targets",
+            "--keep-going",
+            "--target-dir",
+            td
+        ]);
+    }
     if let Some(l) = light {
         let o = &mut params["initializationOptions"];
         o["linkedProjects"] = json!([l.project.to_string_lossy()]);

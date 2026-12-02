@@ -249,6 +249,19 @@ fn kind(n: Option<u64>, label: &str) -> Kind {
     }
 }
 
+/// Full analysis: the project's generated code to watch (as light analysis does).
+fn full_generated(root: &Path, check: &str, env: &[(String, String)]) -> Vec<PathBuf> {
+    use perox_lsp::rust_analyzer::{analyzer_env, analyzer_target_dir};
+    let Some(cargo) = perox_build::tools::cargo() else {
+        return Vec::new();
+    };
+    let mut env = env.to_vec();
+    if let Some((k, v)) = analyzer_env(root) {
+        env.push((k.into(), v.into()));
+    }
+    perox_lsp::light::generated(root, &cargo, &env, &analyzer_target_dir(root), check)
+}
+
 /// Light analysis for the project at `root` (perox_lsp::light): writes its crate graph
 /// for rust-analyzer, and the check on save's command line (through this program, which
 /// makes cargo's file names absolute). `None` (full analysis) if that can't be done.
@@ -352,10 +365,10 @@ impl Lsp {
             } else {
                 light_setup(&root, check, &env)
             };
-            let generated = light
-                .as_ref()
-                .map(|l| l.generated.clone())
-                .unwrap_or_default();
+            let generated = match &light {
+                Some(l) => l.generated.clone(),
+                None => full_generated(&root, check, &env),
+            };
             let result = perox_lsp::rust_analyzer::start(
                 &program,
                 &root,
