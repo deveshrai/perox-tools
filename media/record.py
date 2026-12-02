@@ -730,6 +730,12 @@ def main():
                         break
                     time.sleep(0.5)
                 continue
+            if c == "copy_file":
+                # A file the IDE's file.write can't carry (a font, an image): copied in.
+                dst = args["to"].replace("{WORK}", work)
+                os.makedirs(os.path.dirname(dst), exist_ok=True)
+                shutil.copyfile(args["from"], dst)
+                continue
             ide.x(c, json.loads(json.dumps(args).replace("{WORK}", work)))
         # A plain status line to start with (not the MCP server's port).
         ide.x("status.show_message", {"text": "Ready"})

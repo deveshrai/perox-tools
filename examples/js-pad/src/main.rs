@@ -25,6 +25,9 @@ const TOP: f32 = 8.0;
 #[derive(Default)]
 struct App {
     path: Option<PathBuf>,
+    /// The name of a file not saved yet (an example's, `hello.js`): shown, and what Save
+    /// As suggests.
+    untitled: Option<String>,
     /// The text as last saved or opened, to know whether it changed.
     saved: String,
     tokens: Vec<js::Token>,
@@ -76,7 +79,11 @@ pub fn dedent_brace(text: &str, offset: usize) -> Option<(usize, String)> {
 impl App {
     fn file_name(&self) -> String {
         self.path.as_ref().and_then(|p| p.file_name()).map_or_else(
-            || "untitled.js".into(),
+            || {
+                self.untitled
+                    .clone()
+                    .unwrap_or_else(|| "untitled.js".into())
+            },
             |n| n.to_string_lossy().into_owned(),
         )
     }
@@ -147,6 +154,7 @@ impl App {
     fn load(&mut self, ui: &MainWindow, text: String, path: Option<PathBuf>) {
         self.saved = text.clone();
         self.path = path;
+        self.untitled = None;
         ui.set_code(text.into());
         ui.set_file_name(self.file_name().into());
         ui.set_modified(false);
@@ -316,7 +324,8 @@ impl MainWindowHandlers for App {
             && self.can_discard(ui)
         {
             self.load(ui, text.into(), None);
-            ui.set_file_name(format!("{}.js", name.to_lowercase()).into());
+            self.untitled = Some(format!("{}.js", name.to_lowercase()));
+            ui.set_file_name(self.file_name().into());
             ui.set_status(format!("Example: {name}").into());
         }
     }
@@ -354,7 +363,8 @@ fn start(app: &mut App, ui: &MainWindow, args: &[String]) {
     names.extend(examples::NAMES.iter().map(|n| SharedString::from(*n)));
     ui.set_examples(ModelRc::new(VecModel::from(names)));
     app.load(ui, examples::get("Hello").unwrap_or_default().into(), None);
-    ui.set_file_name("hello.js".into());
+    app.untitled = Some("hello.js".into());
+    ui.set_file_name(app.file_name().into());
     while let Some(a) = it.next() {
         match a.as_str() {
             "--example" => {
@@ -362,7 +372,8 @@ fn start(app: &mut App, ui: &MainWindow, args: &[String]) {
                     && let Some(text) = examples::get(n)
                 {
                     app.load(ui, text.into(), None);
-                    ui.set_file_name(format!("{}.js", n.to_lowercase()).into());
+                    app.untitled = Some(format!("{}.js", n.to_lowercase()));
+                    ui.set_file_name(app.file_name().into());
                 }
             }
             "--run" => run = true,
