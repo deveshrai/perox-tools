@@ -34,7 +34,8 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | The bundle inside the APK | Working: `assets/bundle/{toolchain,sdk,crates}` unpacked into the app's storage on first start and after updates, with progress; Set Up waits for it |
 | Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
 | File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
-| Building and installing an app's APK on the device | Next |
+| A PeroxIDE app on Android | Working when cross-built on the Mac: the Starter app, linked by perox-ld, packaged by perox-package, runs on the tablet (Slint with Skia on the GPU; its code-behind works). `include_ui!` gives apps their `android_main`. |
+| Building and installing an app's APK on the device | Next (needs rustc for Android) |
 | iPad | Later |
 
 ## How it fits together
@@ -44,6 +45,14 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 - **Home.** The IDE's home, temporary and settings folders are in the app's private
   storage (`/data/user/0/dev.perox.peroxide/files`).
 - **Rendering.** eframe and wgpu, with Vulkan or GLES, whichever the device has.
+- **Apps on Android.** `perox_ui::include_ui!()` also emits `android_main` on Android:
+  Slint takes the activity, then the app's own `main` runs. Apps made on Android get a
+  `cdylib` target, Slint's `backend-android-activity-06`, and `[patch.crates-io]` for
+  the two crates below.
+- **Slint's Android backend.** `third_party/i-slint-backend-android-activity` ships its
+  Java helper prebuilt (`java/classes.dex`), since upstream's build script needs javac
+  and d8, which the device doesn't have. Skia's prebuilt Android binaries come in the
+  bundle (`SKIA_BINARIES_URL=file://...`), and `perox-ld` links the NDK's static libc++.
 - **Native file dialogs.** `rfd` is vendored in `third_party/rfd` with an Android backend
   that answers "cancelled" until the in-app browser exists.
 - **Packaging.** `perox-package`'s `apk` module writes Android's binary XML manifest,

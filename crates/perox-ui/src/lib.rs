@@ -54,5 +54,18 @@ macro_rules! include_ui {
             include!(concat!(env!("OUT_DIR"), "/perox_handlers.rs"));
         }
         pub use generated_ui::*;
+
+        /// Android starts the app here (NativeActivity): Slint takes the activity, then
+        /// the app's own `main` runs as on a desktop. (Apps made on Android depend on
+        /// Slint with `backend-android-activity-06` there.)
+        #[cfg(target_os = "android")]
+        #[unsafe(no_mangle)]
+        fn android_main(app: slint::android::AndroidApp) {
+            if let Err(e) = slint::android::init(app) {
+                eprintln!("couldn't start Slint on Android: {e}");
+                return;
+            }
+            let _ = main();
+        }
     };
 }

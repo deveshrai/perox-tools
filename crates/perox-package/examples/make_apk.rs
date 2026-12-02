@@ -14,8 +14,8 @@ fn main() {
         libs.push(("arm64-v8a".into(), extra.into()));
     }
     let spec = ApkSpec {
-        package: "dev.perox.peroxide".into(),
-        label: "PeroxIDE".into(),
+        package: env_or("PACKAGE", "dev.perox.peroxide"),
+        label: env_or("LABEL", "PeroxIDE"),
         version_code: 1,
         version_name: "0.8.1".into(),
         min_sdk: 30,
@@ -23,7 +23,7 @@ fn main() {
             .ok()
             .and_then(|v| v.parse().ok())
             .unwrap_or(28),
-        lib_name: "peroxide".into(),
+        lib_name: env_or("LIB_NAME", "peroxide"),
         libs,
         files: vec![],
         // `BUNDLE=<folder>`: its toolchain/, sdk/, crates/ go in as assets/bundle/.
@@ -35,4 +35,8 @@ fn main() {
     };
     build(&spec, &id, std::path::Path::new(out)).unwrap();
     println!("{out}");
+}
+
+fn env_or(name: &str, default: &str) -> String {
+    std::env::var(name).unwrap_or_else(|_| default.into())
 }
