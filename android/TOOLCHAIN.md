@@ -77,3 +77,32 @@ Android stores its CA certificates one per file, named by OpenSSL's old hash, wh
 OpenSSL 3 doesn't look up. At each start PeroxIDE joins them into
 `.cache/ca-certificates.pem`. It then sets `SSL_CERT_FILE`, `CARGO_HTTP_CAINFO` and
 `GIT_SSL_CAINFO` to that file.
+
+## clang, llvm-ar and lldb
+
+These come from the LLVM source inside the Rust tarball (`src/llvm-project`), so they
+are the same LLVM 23 as rustc.
+
+1. Build `lldb-tblgen` for the Mac: cmake with `LLVM_ENABLE_PROJECTS="clang;lldb"`,
+   `LLVM_INCLUDE_BENCHMARKS=OFF` and no tests, then `ninja lldb-tblgen`.
+2. Cross-configure `clang-build/` with:
+   - the NDK's `android.toolchain.cmake`, `ANDROID_ABI=arm64-v8a`,
+     `ANDROID_PLATFORM=android-30`;
+   - `LLVM_HOST_TRIPLE=aarch64-linux-android`,
+     `LLVM_DEFAULT_TARGET_TRIPLE=aarch64-linux-android30`,
+     `LLVM_TARGETS_TO_BUILD=AArch64`;
+   - `LLVM_ENABLE_PROJECTS="clang;lldb"`;
+   - no zlib, zstd, libxml2, terminfo, libedit, python, lua, curses or lzma;
+   - `LLVM_NATIVE_TOOL_DIR` and `LLVM_TABLEGEN` from x.py's Mac LLVM build;
+   - `LLDB_TABLEGEN_EXE` from step 1.
+3. Run `ninja clang llvm-ar lldb-dap lldb-server lldb`. This takes about an hour.
+
+perox-bundle (`android_c`) installs:
+
+- `clang` and `llvm-ar`, with `cc`, `c++` and `ar` wrappers that give clang the target
+  and the sysroot;
+- clang's headers;
+- a sysroot from the NDK;
+- `lldb-dap`, `lldb-server`, `lldb` and `liblldb.so`.
+
+All of it is stripped.
