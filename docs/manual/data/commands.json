@@ -771,6 +771,31 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Puts an icon from PeroxIDE's library (designer.icons) beside the .slint file, as images/<name>.svg in black lines, and returns the `@image-url(...)` expression for `source` or `icon`. Recolour it in the form with `colorize` on an Image.",
+      "id": "designer.add_icon",
+      "params": {
+        "properties": {
+          "name": {
+            "description": "The icon's name, from designer.icons (`wallet`)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Icon"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Adds a .slint component library to the project (library-paths in ui/slint-project.json): a .slint file (import { X } from \"@name\") or a folder (import { X } from \"@name/file.slint\"). Its components appear in the palette and designer.components; the build and the preview find them.",
       "id": "designer.add_library",
       "params": {
@@ -1152,6 +1177,30 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Go to Element Handler"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Searches the icon library that comes with PeroxIDE: all of Lucide (1,539 line icons, ISC licence), by name and by the words each is tagged with (`money` finds `wallet`). designer.add_icon puts one in the app.",
+      "id": "designer.icons",
+      "params": {
+        "properties": {
+          "limit": {
+            "default": 40,
+            "maximum": 2000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Words to look for (`chevron left`, `money`); empty lists them all",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Find Icons"
     },
     {
       "access": "edit",

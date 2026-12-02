@@ -20,6 +20,7 @@ pub mod data;
 pub mod drop;
 pub mod file_browser;
 pub mod free;
+pub mod icons;
 pub mod keys;
 pub mod preview;
 pub mod prof;
@@ -160,6 +161,10 @@ pub struct Designer {
     resource_pick: Option<(String, String, file_browser::Browser)>,
     /// Its answer, for the field with that key to take on its next frame.
     resource_answer: Option<(String, std::path::PathBuf)>,
+    /// The icon library's window, open for an inspector field: its key and the search.
+    icon_pick: Option<(String, String)>,
+    /// The icon chosen there (its path beside the form), for that field's next frame.
+    icon_answer: Option<(String, String)>,
     /// The Translations window.
     pub translations: translations::Editor,
     /// The component the designed one inherits, if it's one of ours, and when it was
@@ -363,6 +368,7 @@ impl Designer {
                 self.resource_answer = Some((key, file));
             }
         }
+        self.icon_window(ui.ctx());
         self.shown_pass = ui.ctx().cumulative_pass_nr();
         {
             let _s = prof::scope("sync (parse when changed)");
@@ -1575,6 +1581,73 @@ impl Designer {
             file_browser::Browser::new(req),
         ));
         None
+    }
+
+    /// The icon library (Lucide), searchable, while a field asked for an icon: a click
+    /// puts the icon beside the form and gives the field its `@image-url`.
+    fn icon_window(&mut self, ctx: &egui::Context) {
+        let Some((key, mut query)) = self.icon_pick.take() else {
+            return;
+        };
+        let mut open = true;
+        let mut chosen = None;
+        egui::Window::new("Icons")
+            .id(egui::Id::unique("perox-designer-icons"))
+            .open(&mut open)
+            .default_size([460.0, 420.0])
+            .collapsible(false)
+            .show(ctx, |ui| {
+                let ink = ui.visuals().text_color();
+                ui.horizontal(|ui| {
+                    ui.label("Search");
+                    ui.add(
+                        egui::TextEdit::singleline(&mut query)
+                            .hint_text("wallet, money, chevron left…")
+                            .desired_width(240.0),
+                    )
+                    .request_focus();
+                });
+                let found = icons::search(&query, 400);
+                ui.label(
+                    egui::RichText::new(format!(
+                        "{} of Lucide {}'s icons (ISC licence). Recolour one with `colorize`.",
+                        found.len(),
+                        icons::VERSION
+                    ))
+                    .small()
+                    .weak(),
+                );
+                egui::ScrollArea::vertical().show(ui, |ui| {
+                    ui.horizontal_wrapped(|ui| {
+                        for icon in &found {
+                            let svg = icon.svg("#ffffff", 2.0).into_bytes();
+                            let img = egui::Image::from_bytes(
+                                format!("bytes://lucide/{}.svg", icon.name),
+                                svg,
+                            )
+                            .tint(ink)
+                            .fit_to_exact_size(egui::vec2(24.0, 24.0));
+                            let r = ui
+                                .add(egui::Button::image(img).min_size(egui::vec2(40.0, 40.0)))
+                                .on_hover_text(icon.name);
+                            if r.clicked() {
+                                chosen = Some(*icon);
+                            }
+                        }
+                    });
+                });
+            });
+        if let Some(icon) = chosen {
+            match icons::add_to(&icon, &self.form_dir()) {
+                Ok(rel) => {
+                    self.images = None;
+                    self.icon_answer = Some((key, rel));
+                }
+                Err(e) => self.error = Some(format!("Couldn't add the icon: {e}")),
+            }
+        } else if open {
+            self.icon_pick = Some((key, query));
+        }
     }
 
     /// The file PeroxIDE's own window chose for the field `key`, once.
@@ -3340,11 +3413,20 @@ impl Designer {
                                 .choose_resource("images", &key)
                                 .map(|rel| resources::image_url(&rel));
                         }
+                        if ui.button("Choose an icon…").clicked() {
+                            self.icon_pick = Some((key.clone(), String::new()));
+                        }
                     });
                 if let Some(file) = self.answer_for(&key) {
                     picked = self
                         .import_resource("images", &file)
                         .map(|rel| resources::image_url(&rel));
+                }
+                if matches!(&self.icon_answer, Some((k, _)) if *k == key) {
+                    picked = self
+                        .icon_answer
+                        .take()
+                        .map(|(_, rel)| resources::image_url(&rel));
                 }
                 picked
             }

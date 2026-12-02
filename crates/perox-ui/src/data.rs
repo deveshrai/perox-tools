@@ -90,7 +90,7 @@ impl Table {
 }
 
 #[cfg(feature = "sqlite")]
-pub use db::{Database, Error};
+pub use db::{Database, Error, Param};
 
 #[cfg(feature = "sqlite")]
 mod db {
@@ -100,6 +100,72 @@ mod db {
     use std::str::FromStr;
 
     pub use sqlx::Error;
+
+    /// A value for a `?` in a statement: what people typed goes in this way, never
+    /// pasted into the SQL. `"text".into()`, `42.into()`, `1.5.into()`, `None::<i64>.into()`.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Param {
+        Null,
+        Int(i64),
+        Real(f64),
+        Text(String),
+    }
+
+    impl From<&str> for Param {
+        fn from(v: &str) -> Self {
+            Param::Text(v.to_owned())
+        }
+    }
+    impl From<String> for Param {
+        fn from(v: String) -> Self {
+            Param::Text(v)
+        }
+    }
+    impl From<&String> for Param {
+        fn from(v: &String) -> Self {
+            Param::Text(v.clone())
+        }
+    }
+    impl From<i64> for Param {
+        fn from(v: i64) -> Self {
+            Param::Int(v)
+        }
+    }
+    impl From<i32> for Param {
+        fn from(v: i32) -> Self {
+            Param::Int(v.into())
+        }
+    }
+    impl From<bool> for Param {
+        fn from(v: bool) -> Self {
+            Param::Int(v.into())
+        }
+    }
+    impl From<f64> for Param {
+        fn from(v: f64) -> Self {
+            Param::Real(v)
+        }
+    }
+    impl<T: Into<Param>> From<Option<T>> for Param {
+        fn from(v: Option<T>) -> Self {
+            v.map_or(Param::Null, Into::into)
+        }
+    }
+
+    type Query<'q> = sqlx::query::Query<'q, sqlx::Sqlite, sqlx::sqlite::SqliteArguments>;
+
+    fn bind<'q>(sql: &str, params: &[Param]) -> Query<'q> {
+        let mut q = sqlx::query(AssertSqlSafe(sql.to_owned()));
+        for p in params {
+            q = match p {
+                Param::Null => q.bind(None::<i64>),
+                Param::Int(v) => q.bind(*v),
+                Param::Real(v) => q.bind(*v),
+                Param::Text(v) => q.bind(v.clone()),
+            };
+        }
+        q
+    }
 
     /// A SQLite database, queried from the UI thread: each call waits for its result.
     /// Keep queries quick there, or run them on a thread and hand the `Table` back with
@@ -130,13 +196,16 @@ mod db {
         /// Runs a query and returns its rows as text (NULL is empty, a blob is
         /// `<n bytes>`).
         pub fn query(&self, sql: &str) -> Result<Table, Error> {
+            self.query_with(sql, &[])
+        }
+
+        /// [`Database::query`] with values for its `?`s, in order:
+        /// `db.query_with("SELECT * FROM t WHERE name = ?", &[name.into()])`.
+        pub fn query_with(&self, sql: &str, params: &[Param]) -> Result<Table, Error> {
             check(sql)?;
             self.rt.block_on(async {
-                // Queries here are written by the app's author (or bound in the designer),
-                // not built from user input.
-                let rows = sqlx::query(AssertSqlSafe(sql.to_owned()))
-                    .fetch_all(&self.pool)
-                    .await?;
+                // The SQL is the app author's; values people typed come in as params.
+                let rows = bind(sql, params).fetch_all(&self.pool).await?;
                 let columns: Vec<String> = match rows.first() {
                     Some(r) => r.columns().iter().map(|c| c.name().to_owned()).collect(),
                     None => {
@@ -162,12 +231,24 @@ mod db {
         /// Runs a statement that changes data (`INSERT`, `CREATE TABLE`…); returns the
         /// rows it changed.
         pub fn execute(&self, sql: &str) -> Result<u64, Error> {
+            self.execute_with(sql, &[])
+        }
+
+        /// [`Database::execute`] with values for its `?`s, in order.
+        pub fn execute_with(&self, sql: &str, params: &[Param]) -> Result<u64, Error> {
             check(sql)?;
             self.rt.block_on(async {
-                let r = sqlx::query(AssertSqlSafe(sql.to_owned()))
-                    .execute(&self.pool)
-                    .await?;
+                let r = bind(sql, params).execute(&self.pool).await?;
                 Ok(r.rows_affected())
+            })
+        }
+
+        /// Runs an `INSERT` with values for its `?`s; returns the new row's id.
+        pub fn insert_with(&self, sql: &str, params: &[Param]) -> Result<i64, Error> {
+            check(sql)?;
+            self.rt.block_on(async {
+                let r = bind(sql, params).execute(&self.pool).await?;
+                Ok(r.last_insert_rowid())
             })
         }
     }
@@ -244,5 +325,26 @@ mod tests {
         assert!(empty.is_empty());
         assert_eq!(empty.columns, vec!["name"]);
         assert!(db.query("SELECT nope FROM nowhere").is_err());
+        // Values from people go in as parameters, quotes and all.
+        let id = db
+            .insert_with(
+                "INSERT INTO people (name, age, score) VALUES (?, ?, ?)",
+                &[
+                    "O'Brien'); DROP TABLE people; --".into(),
+                    50.into(),
+                    None::<f64>.into(),
+                ],
+            )
+            .unwrap();
+        assert_eq!(id, 3);
+        let t = db
+            .query_with("SELECT name, age FROM people WHERE age >= ?", &[50.into()])
+            .unwrap();
+        assert_eq!(t.rows, vec![vec!["O'Brien'); DROP TABLE people; --", "50"]]);
+        assert_eq!(
+            db.execute_with("DELETE FROM people WHERE name = ?", &["Ada".into()])
+                .unwrap(),
+            1
+        );
     }
 }

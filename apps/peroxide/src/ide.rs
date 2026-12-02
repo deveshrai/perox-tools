@@ -1383,6 +1383,44 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.icons", "Find Icons", Access::Read)
+                .description("Searches the icon library that comes with PeroxIDE: all of Lucide (1,539 line icons, ISC licence), by name and by the words each is tagged with (`money` finds `wallet`). designer.add_icon puts one in the app.")
+                .params(json!({ "type": "object", "properties": {
+                    "query": { "type": "string", "description": "Words to look for (`chevron left`, `money`); empty lists them all" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 40 }
+                } })),
+            |_, inv| {
+                let q = inv.args.get("query").and_then(Value::as_str).unwrap_or("");
+                let limit = inv.args.get("limit").and_then(Value::as_u64).unwrap_or(40) as usize;
+                let found: Vec<Value> = perox_designer::icons::search(q, limit)
+                    .into_iter()
+                    .map(|i| json!({ "name": i.name, "tags": i.tags }))
+                    .collect();
+                Ok(json!(found))
+            },
+        ),
+        (
+            CommandSpec::new("designer.add_icon", "Add Icon", Access::Edit)
+                .description("Puts an icon from PeroxIDE's library (designer.icons) beside the .slint file, as images/<name>.svg in black lines, and returns the `@image-url(...)` expression for `source` or `icon`. Recolour it in the form with `colorize` on an Image.")
+                .params(path_schema(json!({ "name": { "type": "string", "description": "The icon's name, from designer.icons (`wallet`)" } }))),
+            |s, inv| {
+                let path = resolve(s, inv, "path")?;
+                let name = inv.str_arg("name")?;
+                let icon = perox_designer::icons::get(name).ok_or_else(|| {
+                    let like: Vec<&str> = perox_designer::icons::search(name, 5).iter().map(|i| i.name).collect();
+                    err(if like.is_empty() {
+                        format!("No icon `{name}`: designer.icons finds them.")
+                    } else {
+                        format!("No icon `{name}`. Close: {}.", like.join(", "))
+                    })
+                })?;
+                let dir = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+                let rel = perox_designer::icons::add_to(&icon, &dir).map_err(|e| err(e.to_string()))?;
+                s.status = format!("Added the {name} icon");
+                Ok(json!({ "file": rel, "expression": perox_designer::resources::image_url(&rel) }))
+            },
+        ),
+        (
             CommandSpec::new("designer.actions", "Form Actions", Access::Read)
                 .description("A component's actions: callbacks without parameters, which menu items and buttons share. For each: name, its `<name>_enabled` property if it can be disabled, and the elements that run it (paths).")
                 .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" } }))),
