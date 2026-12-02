@@ -408,3 +408,47 @@ fn open_installer(name: &str) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())
 }
+
+/// Android's trusted CA certificates as one PEM file (`.cache/ca-certificates.pem`),
+/// written at each start (they change with system updates). Android keeps them one per
+/// file, named by OpenSSL's old hash, which OpenSSL 3 no longer looks up, so a bundle
+/// is what cargo's and git's curl can use. Only the PEM blocks: the files also hold a
+/// text dump curl won't read.
+pub fn ca_bundle(home: &std::path::Path) -> Option<std::path::PathBuf> {
+    let dir = [
+        "/apex/com.android.conscrypt/cacerts",
+        "/system/etc/security/cacerts",
+    ]
+    .into_iter()
+    .map(std::path::Path::new)
+    .find(|d| d.is_dir())?;
+    let mut pem = String::new();
+    let mut names: Vec<_> = std::fs::read_dir(dir)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .collect();
+    names.sort();
+    for p in names {
+        let Ok(text) = std::fs::read_to_string(&p) else {
+            continue;
+        };
+        let mut inside = false;
+        for line in text.lines() {
+            if line.starts_with("-----BEGIN CERTIFICATE-----") {
+                inside = true;
+            }
+            if inside {
+                pem.push_str(line);
+                pem.push('\n');
+            }
+            if line.starts_with("-----END CERTIFICATE-----") {
+                inside = false;
+            }
+        }
+    }
+    let out = home.join(".cache/ca-certificates.pem");
+    let _ = std::fs::create_dir_all(out.parent()?);
+    crate::atomic::write(&out, pem.as_bytes()).ok()?;
+    Some(out)
+}

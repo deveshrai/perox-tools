@@ -137,6 +137,12 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                     home.join("toolchain/skia").display()
                 ),
             );
+            // HTTPS for cargo and git: Android's CA certificates as one bundle file.
+            if let Some(ca) = android::ca_bundle(&home) {
+                std::env::set_var("SSL_CERT_FILE", &ca);
+                std::env::set_var("CARGO_HTTP_CAINFO", &ca);
+                std::env::set_var("GIT_SSL_CAINFO", &ca);
+            }
             if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
                 std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
             }

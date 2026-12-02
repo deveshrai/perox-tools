@@ -32,6 +32,7 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | cargo for Android | Built from the 1.100.0 source with OpenSSL, curl, libgit2 and libssh2 compiled in (44 MB, no other libraries); runs from the app's storage |
 | Running the toolchain from inside the app | Working for cargo (targetSdk 28); rustc next |
 | The bundle inside the APK | Working: `assets/bundle/{toolchain,sdk,crates}` unpacked into the app's storage on first start and after updates, with progress; Set Up waits for it |
+| git | Working: git 2.56.1 built for Android (android/TOOLCHAIN.md), in the toolchain; HTTPS clone, fetch and push through curl and OpenSSL, using Android's CA certificates |
 | Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
 | File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
 | A PeroxIDE app on Android | Working when cross-built on the Mac: the Starter app, linked by perox-ld, packaged by perox-package, runs on the tablet (Slint with Skia on the GPU; its code-behind works). `include_ui!` gives apps their `android_main`. |

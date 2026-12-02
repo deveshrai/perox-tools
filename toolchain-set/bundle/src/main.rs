@@ -14,7 +14,7 @@
 //! APK and unpacked on the device): the toolchain is Rust built for Android hosts
 //! (`PEROX_ANDROID_DIST`: x.py's dist folder), with cargo for Android
 //! (`PEROX_ANDROID_CARGO`), perox-ld built for Android, and `PEROX_ANDROID_EXTRA`'s
-//! `android-ndk/`, `skia/` and `libc++_shared.so`, all stripped with `PEROX_ANDROID_STRIP`
+//! `android-ndk/`, `skia/`, `libc++_shared.so` and `git-install/git` (git for Android), all stripped with `PEROX_ANDROID_STRIP`
 //! (the NDK's llvm-strip); the SDK carries `third_party/`; the crates cover apps'
 //! Android builds.
 
@@ -119,6 +119,8 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
         &[],
     )?;
     bytes += copy_tree(&extra.join("skia"), &dir.join("skia"), &[])?;
+    // git for Android (built with the NDK; see README.md): what a tablet needs of it.
+    bytes += android_git(&extra.join("git-install/git"), &dir)?;
     // LLVM in rustc and rust-lld is C++: the NDK's shared libc++ goes beside them.
     let cxx = extra.join("libc++_shared.so");
     bytes += std::fs::copy(&cxx, dir.join("lib/libc++_shared.so")).map_err(io(&cxx))?;
@@ -155,6 +157,51 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
         bytes / 1_000_000
     );
     Ok(())
+}
+
+/// git's install merged into the toolchain. Its built-in commands are links to `git`,
+/// which runs them itself: dropped. `git-remote-https` and friends become two-line
+/// wrappers around `git-remote-http`. Server-side programs stay out.
+fn android_git(src: &Path, dir: &Path) -> Res<u64> {
+    const LEFT_OUT: &[&str] = &[
+        "git-daemon",
+        "git-http-backend",
+        "git-imap-send",
+        "git-shell",
+        "git-cvsserver",
+        "scalar",
+    ];
+    fn walk(src: &Path, base: &Path, dir: &Path, bytes: &mut u64) -> Res<()> {
+        for e in std::fs::read_dir(src).map_err(io(src))?.flatten() {
+            let p = e.path();
+            let rel = p.strip_prefix(base).unwrap_or(&p);
+            let to = dir.join(rel);
+            let name = e.file_name().to_string_lossy().into_owned();
+            let ft = std::fs::symlink_metadata(&p).map_err(io(&p))?.file_type();
+            if ft.is_symlink() {
+                let target = std::fs::read_link(&p).map_err(io(&p))?;
+                if target.as_os_str() == "git" {
+                    continue;
+                }
+                let t = target.to_string_lossy();
+                let script = format!("#!/system/bin/sh\nexec \"$(dirname \"$0\")/{t}\" \"$@\"\n");
+                std::fs::write(&to, script).map_err(io(&to))?;
+                set_executable(&to)?;
+            } else if ft.is_dir() {
+                std::fs::create_dir_all(&to).map_err(io(&to))?;
+                walk(&p, base, dir, bytes)?;
+            } else if !LEFT_OUT.contains(&name.as_str()) {
+                if let Some(parent) = to.parent() {
+                    std::fs::create_dir_all(parent).map_err(io(parent))?;
+                }
+                *bytes += std::fs::copy(&p, &to).map_err(io(&p))?;
+            }
+        }
+        Ok(())
+    }
+    let mut bytes = 0;
+    walk(src, src, dir, &mut bytes)?;
+    Ok(bytes)
 }
 
 /// Executables and shared libraries (ELF files, not archives or objects) under `dir`.
