@@ -99,7 +99,17 @@ impl BuildState {
                     }
                     self.output.push(l);
                 }
-                perox_build::Event::Diagnostic(d) => self.diagnostics.push(d),
+                // The same message at the same place once (Slint repeats some).
+                perox_build::Event::Diagnostic(d) => {
+                    if !self.diagnostics.iter().any(|x| {
+                        x.file == d.file
+                            && x.line == d.line
+                            && x.column == d.column
+                            && x.message == d.message
+                    }) {
+                        self.diagnostics.push(d)
+                    }
+                }
                 perox_build::Event::Artifact(a) => self.artifacts.push(a),
                 perox_build::Event::Finished { success } => finished = Some(success),
             }

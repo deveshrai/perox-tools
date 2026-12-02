@@ -347,8 +347,21 @@ pub mod build {
             println!("cargo:rerun-if-changed={}", translations.display());
             config = config.with_bundled_translations(translations);
         }
-        if let Err(e) = slint_build::compile_with_config(path, config) {
-            panic!("Slint compile error in {}: {e}", path.display());
+        match slint_build::compile_with_config(path, config) {
+            Ok(()) => {}
+            // Each error as cargo's own (`error: <file>:<line>: <message>`), so the IDE
+            // lists them in Problems at their lines, and the build fails cleanly (a
+            // panic here printed them as one long Rust list).
+            Err(slint_build::CompileError::CompileError(errors)) => {
+                for e in errors {
+                    println!("cargo::error={}", e.replace('\n', " "));
+                }
+                return;
+            }
+            Err(e) => {
+                println!("cargo::error=Slint couldn't build {}: {e}", path.display());
+                return;
+            }
         }
         let main = main_file(path);
         let code = super::handlers_for_main(&main, &mut |p| std::fs::read_to_string(p).ok());

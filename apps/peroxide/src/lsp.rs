@@ -1271,53 +1271,91 @@ fn semantic(
     let Some(data) = data.as_array() else {
         return Vec::new();
     };
-    let nums: Vec<usize> = data
-        .iter()
-        .map(|n| n.as_u64().unwrap_or(0) as usize)
-        .collect();
-    let mods_of = |bits: usize| -> Vec<&str> {
+    // The token types and modifiers by index, worked out once (a big file has a million
+    // tokens: per-token string work made typing in it slow).
+    let bit = |name: &str| {
         ra.token_modifiers
             .iter()
-            .enumerate()
-            .filter(|(i, _)| bits & (1 << i) != 0)
-            .map(|(_, s)| s.as_str())
-            .collect()
+            .position(|m| m == name)
+            .map_or(0, |i| 1usize << i)
     };
-    let mut out = Vec::new();
-    let (mut line, mut col) = (0usize, 0usize);
-    for t in nums.as_chunks::<5>().0 {
-        if t[0] > 0 {
-            line += t[0];
-            col = t[1];
-        } else {
-            col += t[1];
-        }
-        let ty = ra.token_types.get(t[3]).map_or("", String::as_str);
-        let mods = mods_of(t[4]);
-        let has = |m: &str| mods.contains(&m);
-        let hl = match ty {
-            "function" | "method" if has("unsafe") => Some(Hl::Unsafe),
-            "function" => Some(Hl::Function),
-            "method" => Some(Hl::Method),
-            "macro" => Some(Hl::Macro),
+    let (unsafe_, mutable, static_or_const) = (
+        bit("unsafe"),
+        bit("mutable"),
+        bit("static") | bit("constant"),
+    );
+    #[derive(Clone, Copy)]
+    enum Rule {
+        Fixed(Option<Hl>),
+        /// function / method: unsafe, or this.
+        Callable(Hl),
+        /// variable / parameter: mutable; a variable static or constant; else this.
+        Binding {
+            variable: bool,
+            otherwise: Option<Hl>,
+        },
+        /// keyword: highlighted only when unsafe.
+        Keyword,
+    }
+    let rules: Vec<Rule> = ra
+        .token_types
+        .iter()
+        .map(|ty| match ty.as_str() {
+            "function" => Rule::Callable(Hl::Function),
+            "method" => Rule::Callable(Hl::Method),
+            "macro" => Rule::Fixed(Some(Hl::Macro)),
             "struct" | "enum" | "interface" | "trait" | "typeAlias" | "union" | "class"
-            | "type" | "typeParameter" => Some(Hl::Type),
-            "builtinType" => Some(Hl::BuiltinType),
-            "enumMember" | "constParameter" => Some(Hl::Constant),
-            "variable" | "parameter" if has("mutable") => Some(Hl::Mutable),
-            "variable" if has("static") || has("constant") => Some(Hl::Constant),
-            "parameter" => Some(Hl::Parameter),
-            "property" => Some(Hl::Property),
-            "namespace" => Some(Hl::Namespace),
-            "lifetime" => Some(Hl::Lifetime),
-            "selfKeyword" => Some(Hl::SelfKw),
-            "keyword" if has("unsafe") => Some(Hl::Unsafe),
-            "attribute" | "decorator" => Some(Hl::Attribute),
-            _ => None,
+            | "type" | "typeParameter" => Rule::Fixed(Some(Hl::Type)),
+            "builtinType" => Rule::Fixed(Some(Hl::BuiltinType)),
+            "enumMember" | "constParameter" => Rule::Fixed(Some(Hl::Constant)),
+            "variable" => Rule::Binding {
+                variable: true,
+                otherwise: None,
+            },
+            "parameter" => Rule::Binding {
+                variable: false,
+                otherwise: Some(Hl::Parameter),
+            },
+            "property" => Rule::Fixed(Some(Hl::Property)),
+            "namespace" => Rule::Fixed(Some(Hl::Namespace)),
+            "lifetime" => Rule::Fixed(Some(Hl::Lifetime)),
+            "selfKeyword" => Rule::Fixed(Some(Hl::SelfKw)),
+            "keyword" => Rule::Keyword,
+            "attribute" | "decorator" => Rule::Fixed(Some(Hl::Attribute)),
+            _ => Rule::Fixed(None),
+        })
+        .collect();
+    let mut out = Vec::with_capacity(data.len() / 5);
+    let (mut line, mut col) = (0usize, 0usize);
+    let num = |v: &Value| v.as_u64().unwrap_or(0) as usize;
+    for t in data.as_chunks::<5>().0 {
+        let (dl, dc, len, ty, mods) = (num(&t[0]), num(&t[1]), num(&t[2]), num(&t[3]), num(&t[4]));
+        if dl > 0 {
+            line += dl;
+            col = dc;
+        } else {
+            col += dc;
+        }
+        let hl = match rules.get(ty).copied().unwrap_or(Rule::Fixed(None)) {
+            Rule::Fixed(h) => h,
+            Rule::Callable(h) => Some(if mods & unsafe_ != 0 { Hl::Unsafe } else { h }),
+            Rule::Binding {
+                variable,
+                otherwise,
+            } => {
+                if mods & mutable != 0 {
+                    Some(Hl::Mutable)
+                } else if variable && mods & static_or_const != 0 {
+                    Some(Hl::Constant)
+                } else {
+                    otherwise
+                }
+            }
+            Rule::Keyword => (mods & unsafe_ != 0).then_some(Hl::Unsafe),
         };
         if let Some(hl) = hl {
             let start = ed.core.doc.char_of(Pos { line, col });
-            out.push((start..start + t[2], hl));
+            out.push((start..start + len, hl));
         }
     }
     out

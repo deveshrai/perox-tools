@@ -153,9 +153,13 @@ impl Job {
         let wake: Arc<dyn Fn() + Send + Sync> = Arc::new(wake);
         let root = root.to_owned();
         thread::spawn(move || {
+            let mut plain = PlainErrors::default();
             for line in BufReader::new(reader).lines().map_while(Result::ok) {
                 for e in parse_stdout_line(&line, &root) {
                     let _ = tx.send(e);
+                }
+                if let Some(d) = plain.feed(&line, &root) {
+                    let _ = tx.send(Event::Diagnostic(d));
                 }
                 wake();
             }
@@ -227,6 +231,98 @@ impl Drop for Job {
         if self.is_running() {
             self.stop();
         }
+    }
+}
+
+/// Errors cargo prints as text, not JSON, made into Problems with a place: a form
+/// that doesn't compile (the build script's `error: ui/x.slint:2: message`), and a
+/// Cargo.toml that can't be read (`failed to parse manifest at …`, then a few lines
+/// later `TOML parse error at line N, column M`, then what's wrong). Without them a
+/// failed build showed nothing in Problems.
+#[derive(Debug, Default)]
+pub struct PlainErrors {
+    /// A plain `error: message`, waiting for its `--> file:line:column`.
+    last_error: Option<String>,
+    manifest: Option<PathBuf>,
+    /// The manifest's error place, waiting for the line that says what's wrong.
+    toml_at: Option<(usize, usize)>,
+}
+
+impl PlainErrors {
+    pub fn feed(&mut self, raw: &str, root: &Path) -> Option<Diagnostic> {
+        let line = strip_ansi(raw);
+        let text = line.trim();
+        let diag = |file: PathBuf, l: usize, c: usize, message: String| Diagnostic {
+            level: Level::Error,
+            message,
+            file: Some(file),
+            line: l,
+            column: c,
+            end_line: l,
+            end_column: c + 1,
+            rendered: line.clone(),
+        };
+        // error: /path/ui/main_window.slint:2: Parse error
+        if let Some(rest) = text.strip_prefix("error: ")
+            && let Some(i) = rest.find(".slint:")
+        {
+            // cargo names the package first: `error: app@0.1.0: /p/ui/x.slint:2: …`.
+            let (rest, i) = match rest.split_once(": ") {
+                Some((pkg, after)) if pkg.contains('@') && !pkg.contains('/') => {
+                    (after, i - pkg.len() - 2)
+                }
+                _ => (rest, i),
+            };
+            let file = &rest[..i + 6];
+            let after = &rest[i + 7..];
+            let (num, message) = after.split_once(": ")?;
+            let l: usize = num.trim().parse().ok()?;
+            return Some(diag(root.join(file), l, 1, message.trim().to_owned()));
+        }
+        // error: unquoted keys cannot be empty…
+        //   --> Cargo.toml:19:3          (cargo's own errors, in rustc's layout)
+        if let Some(place) = text.strip_prefix("--> ")
+            && let Some(message) = self.last_error.take()
+        {
+            let mut parts = place.rsplitn(3, ':');
+            let (c, l, file) = (parts.next()?, parts.next()?, parts.next()?);
+            let (l, c) = (l.parse().ok()?, c.parse().ok()?);
+            let name = Path::new(file)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned());
+            let message = match name.as_deref() {
+                Some("Cargo.toml") => format!("Cargo.toml: {message}"),
+                _ => message,
+            };
+            return Some(diag(root.join(file), l, c, message));
+        }
+        if let Some(message) = text.strip_prefix("error: ") {
+            self.last_error = Some(message.to_owned());
+        } else if !text.is_empty() {
+            self.last_error = None;
+        }
+        if let Some(rest) = text.strip_prefix("error: failed to parse manifest at `") {
+            self.manifest = rest.strip_suffix('`').map(PathBuf::from);
+            return None;
+        }
+        if let Some(rest) = text.strip_prefix("TOML parse error at line ")
+            && self.manifest.is_some()
+        {
+            let (l, c) = rest.split_once(", column ")?;
+            self.toml_at = Some((l.trim().parse().ok()?, c.trim().parse().ok()?));
+            return None;
+        }
+        // The message: the first line after the place that isn't the source excerpt.
+        if let Some((l, c)) = self.toml_at
+            && !text.is_empty()
+            && !text.starts_with('|')
+            && !text.chars().next().is_some_and(|ch| ch.is_ascii_digit())
+        {
+            self.toml_at = None;
+            let file = self.manifest.take()?;
+            return Some(diag(file, l, c, format!("Cargo.toml: {text}")));
+        }
+        None
     }
 }
 
@@ -308,6 +404,56 @@ pub fn strip_ansi(s: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn plain_text_errors_become_problems() {
+        let root = Path::new("/p");
+        let mut p = PlainErrors::default();
+        let d = p
+            .feed(
+                "error: app@0.1.0: /p/ui/main_window.slint:2: Parse error",
+                root,
+            )
+            .unwrap();
+        assert_eq!(
+            (d.file.as_deref(), d.line, d.message.as_str()),
+            (Some(Path::new("/p/ui/main_window.slint")), 2, "Parse error")
+        );
+        let lines = [
+            "error: failed to parse manifest at `/p/Cargo.toml`",
+            "",
+            "Caused by:",
+            "  TOML parse error at line 30, column 1",
+            "     |",
+            "  30 | [[[broken",
+            "     |  ^",
+            "  invalid table header",
+        ];
+        let got: Vec<Diagnostic> = lines.iter().filter_map(|l| p.feed(l, root)).collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(
+            (got[0].file.as_deref(), got[0].line, got[0].column),
+            (Some(Path::new("/p/Cargo.toml")), 30, 1)
+        );
+        assert_eq!(got[0].message, "Cargo.toml: invalid table header");
+        // cargo 1.100's layout for its own errors.
+        let got: Vec<Diagnostic> = [
+            "error: unquoted keys cannot be empty, expected letters",
+            "  --> Cargo.toml:19:3",
+            "   |",
+        ]
+        .iter()
+        .filter_map(|l| p.feed(l, root))
+        .collect();
+        assert_eq!(got.len(), 1, "{got:?}");
+        assert_eq!(
+            (got[0].file.as_deref(), got[0].line, got[0].column),
+            (Some(Path::new("/p/Cargo.toml")), 19, 3)
+        );
+        assert!(got[0].message.starts_with("Cargo.toml: unquoted keys"));
+        // Ordinary output isn't an error.
+        assert!(p.feed("   Compiling app v0.1.0", root).is_none());
+    }
+
     use super::*;
 
     #[test]
