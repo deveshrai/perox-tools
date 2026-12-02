@@ -260,10 +260,11 @@ fn reuse(root: &Path, cargo: &Path, target_dir: &Path, check: &str) -> Option<Li
         return None;
     }
     let written = path.metadata().and_then(|m| m.modified()).ok()?;
+    // At or after: a change in the same instant (coarse timestamps) counts as a change.
     let newer = |p: &Path| {
         p.metadata()
             .and_then(|m| m.modified())
-            .is_ok_and(|t| t > written)
+            .is_ok_and(|t| t >= written)
     };
     let mut inputs: Vec<PathBuf> = vec![
         root.join("Cargo.toml"),
@@ -729,6 +730,13 @@ mod tests {
                 .unwrap();
         }
         std::fs::write(target.join("rust-project.json"), r#"{"crates":[]}"#).unwrap();
+        let half = SystemTime::now() - Duration::from_secs(30);
+        std::fs::File::options()
+            .write(true)
+            .open(target.join("rust-project.json"))
+            .unwrap()
+            .set_modified(half)
+            .unwrap();
         let cargo = Path::new("/toolchain/bin/cargo");
         let made = json!({ "check": "clippy", "cargo": cargo.to_string_lossy(),
             "manifests": [dir.join("Cargo.toml").to_string_lossy()], "crates": 44, "packages": 349,
