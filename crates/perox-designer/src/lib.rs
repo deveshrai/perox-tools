@@ -14,6 +14,7 @@ pub mod catalog;
 pub mod components;
 pub mod data;
 pub mod drop;
+pub mod file_browser;
 pub mod free;
 pub mod keys;
 pub mod preview;
@@ -149,6 +150,12 @@ pub struct Designer {
     /// An import to add along with the property edit being applied: a font file
     /// (`(None, "fonts/X.ttf")`) or a name (`(Some("Palette"), "std-widgets.slint")`).
     pending_import: Option<(Option<String>, String)>,
+    /// PeroxIDE's own Open window (Android), open for an inspector field: its key
+    /// (`[path]/property`, or `#database`), what it's for (`images`, `fonts`,
+    /// `database`), and the window.
+    resource_pick: Option<(String, String, file_browser::Browser)>,
+    /// Its answer, for the field with that key to take on its next frame.
+    resource_answer: Option<(String, std::path::PathBuf)>,
     /// The Translations window.
     pub translations: translations::Editor,
     /// The component the designed one inherits, if it's one of ours, and when it was
@@ -343,6 +350,15 @@ impl Designer {
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, path: &Path) -> Vec<Action> {
         let _whole = prof::scope("designer (all)");
         self.last_shown = Some(std::time::Instant::now());
+        if let Some((key, _, b)) = &mut self.resource_pick
+            && let Some(answer) = b.show(ui.ctx())
+        {
+            let key = key.clone();
+            self.resource_pick = None;
+            if let Some(file) = answer {
+                self.resource_answer = Some((key, file));
+            }
+        }
         self.shown_pass = ui.ctx().cumulative_pass_nr();
         {
             let _s = prof::scope("sync (parse when changed)");
@@ -1314,12 +1330,21 @@ impl Designer {
                 .clone()
                 .unwrap_or_else(|| "none".into());
             ui.label(RichText::new(shown).monospace());
-            if ui.button("Choose…").clicked()
+            let chosen = if ui.button("Choose…").clicked()
                 && let Some(root) = data::crate_root(&self.form_dir())
-                && let Some(file) = rfd::FileDialog::new()
-                    .add_filter("SQLite", &["db", "sqlite", "sqlite3"])
-                    .set_directory(&root)
-                    .pick_file()
+            {
+                let req = file_browser::Request::new(
+                    file_browser::Kind::OpenFile,
+                    "A SQLite database to show while designing",
+                )
+                .filter("SQLite", &["db", "sqlite", "sqlite3"])
+                .dir(&root);
+                self.pick_file("#database", "database", req)
+            } else {
+                self.answer_for("#database")
+            };
+            if let Some(file) = chosen
+                && let Some(root) = data::crate_root(&self.form_dir())
             {
                 match resources::relative(&root, &file) {
                     Some(rel) => {
@@ -1515,18 +1540,72 @@ impl Designer {
 
     /// Asks for an image or font file and brings it into the form's folder (`sub`:
     /// `images` or `fonts`). Returns its path relative to the form.
-    fn choose_resource(&mut self, sub: &str) -> Option<String> {
+    /// A font just copied in: its family as the value, its import to add with it.
+    fn use_font(&mut self, rel: String) -> Option<String> {
+        match resources::font_family(&self.form_dir().join(&rel)) {
+            Some(family) => {
+                self.pending_import = Some((None, rel));
+                Some(perox_slint::syntax::quote(&family))
+            }
+            None => {
+                self.error = Some(format!("{rel} isn't a font file Slint can read"));
+                None
+            }
+        }
+    }
+
+    /// A file for the field `key`: the system's dialog now, or (Android) PeroxIDE's own
+    /// window, whose answer the field takes on a later frame ([`Self::answer_for`]).
+    fn pick_file(
+        &mut self,
+        key: &str,
+        what: &str,
+        req: file_browser::Request,
+    ) -> Option<std::path::PathBuf> {
+        if file_browser::native() {
+            return req.ask_native();
+        }
+        self.resource_pick = Some((
+            key.to_owned(),
+            what.to_owned(),
+            file_browser::Browser::new(req),
+        ));
+        None
+    }
+
+    /// The file PeroxIDE's own window chose for the field `key`, once.
+    fn answer_for(&mut self, key: &str) -> Option<std::path::PathBuf> {
+        match &self.resource_answer {
+            Some((k, _)) if k == key => self.resource_answer.take().map(|(_, f)| f),
+            _ => None,
+        }
+    }
+
+    fn choose_resource(&mut self, sub: &str, key: &str) -> Option<String> {
         let dir = self.form_dir();
         let exts = if sub == "fonts" {
             resources::FONT_EXTENSIONS
         } else {
             resources::IMAGE_EXTENSIONS
         };
-        let file = rfd::FileDialog::new()
-            .add_filter(if sub == "fonts" { "Fonts" } else { "Images" }, exts)
-            .set_directory(&dir)
-            .pick_file()?;
-        match resources::import_file(&file, &dir, sub) {
+        let req = file_browser::Request::new(
+            file_browser::Kind::OpenFile,
+            if sub == "fonts" {
+                "Add a font"
+            } else {
+                "Choose an image"
+            },
+        )
+        .filter(if sub == "fonts" { "Fonts" } else { "Images" }, exts)
+        .dir(&dir);
+        let file = self.pick_file(key, sub, req)?;
+        self.import_resource(sub, &file)
+    }
+
+    /// Copies `file` into the project's `sub` folder; its path there.
+    fn import_resource(&mut self, sub: &str, file: &Path) -> Option<String> {
+        let dir = self.form_dir();
+        match resources::import_file(file, &dir, sub) {
             Ok(rel) => {
                 self.images = None;
                 Some(rel)
@@ -3251,10 +3330,15 @@ impl Designer {
                         ui.separator();
                         if ui.button("Choose a file…").clicked() {
                             picked = self
-                                .choose_resource("images")
+                                .choose_resource("images", &key)
                                 .map(|rel| resources::image_url(&rel));
                         }
                     });
+                if let Some(file) = self.answer_for(&key) {
+                    picked = self
+                        .import_resource("images", &file)
+                        .map(|rel| resources::image_url(&rel));
+                }
                 picked
             }
             PropKind::Font => {
@@ -3281,20 +3365,16 @@ impl Designer {
                             ui.separator();
                         }
                         if ui.button("Add a font file…").clicked()
-                            && let Some(rel) = self.choose_resource("fonts")
+                            && let Some(rel) = self.choose_resource("fonts", &key)
                         {
-                            match resources::font_family(&self.form_dir().join(&rel)) {
-                                Some(family) => {
-                                    self.pending_import = Some((None, rel));
-                                    picked = Some(perox_slint::syntax::quote(&family));
-                                }
-                                None => {
-                                    self.error =
-                                        Some(format!("{rel} isn't a font file Slint can read"))
-                                }
-                            }
+                            picked = self.use_font(rel);
                         }
                     });
+                if let Some(file) = self.answer_for(&key)
+                    && let Some(rel) = self.import_resource("fonts", &file)
+                {
+                    picked = self.use_font(rel);
+                }
                 picked
             }
             PropKind::Duration => {

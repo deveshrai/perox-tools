@@ -9,7 +9,8 @@ mod code_behind;
 mod commands;
 mod debug;
 mod docs;
-mod file_browser;
+// PeroxIDE's own Open/Save window, shared with the designer.
+use perox_designer::file_browser;
 mod git;
 mod icons;
 mod ide;
