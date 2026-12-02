@@ -860,7 +860,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "index": { "type": "integer", "minimum": 0, "description": "Child position; default: last" },
                     "kind": { "description": "The element: `Button`, `VerticalBox`, a project component…", "type": "string" },
                     "id": { "description": "An id for the new element", "type": "string" },
-                    "props": { "description": "Properties to set, as .slint expressions by name", "type": "object", "additionalProperties": { "type": "string" } }
+                    "props": { "description": "Properties to set, as .slint expressions by name", "type": "object", "additionalProperties": { "type": "string" } },
+                    "header": { "description": "Repeat it or show it only sometimes, from the start (as designer.set_header): `for t in root.items`, `if root.show`. Its properties can then use the loop's names (`t.name`), and it can go where only a `for` may (a ListView).", "type": "string" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -934,10 +935,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if canvas && let Some(w) = wid {
                     work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
                 }
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 let count = doc.component(&comp).and_then(|c| c.at(&parent)).map_or(0, |p| p.children.len());
                 let mut path = parent;
                 path.push(index.min(count));
+                // `for`/`if` in the same change: the form is checked once, as a whole.
+                if let Some(h) = inv.args["header"].as_str().filter(|h| !h.trim().is_empty()) {
+                    let e = perox_slint::edit::set_header(&work, &comp, &path, Some(h)).map_err(|e| err(e.to_string()))?;
+                    work = perox_slint::edit::apply(&work, &e);
+                }
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "added": path_key(&path), "id": wid }))
             },
         ),
