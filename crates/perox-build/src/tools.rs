@@ -9,11 +9,7 @@ use std::sync::OnceLock;
 pub const RUST_VERSION: &str = "1.100.0";
 
 fn exe(name: &str) -> String {
-    if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    }
+    perox_platform::exe(name)
 }
 
 /// A folder installed with the IDE: in `PEROXIDE_BUNDLE` (Android), beside its executable, in a macOS bundle's

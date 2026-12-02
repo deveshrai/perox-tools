@@ -1333,7 +1333,8 @@ fn find_bar(ui: &mut egui::Ui, st: &mut EditorState) -> bool {
 // ── input ────────────────────────────────────────────────────────────────
 
 fn word_mod(m: &Modifiers) -> bool {
-    if cfg!(target_os = "macos") {
+    // Word by word: Option on Apple keyboards, Ctrl elsewhere.
+    if perox_platform::MODIFIER == perox_platform::Modifier::Command {
         m.alt
     } else {
         m.ctrl
@@ -1341,7 +1342,7 @@ fn word_mod(m: &Modifiers) -> bool {
 }
 
 fn line_mod(m: &Modifiers) -> bool {
-    cfg!(target_os = "macos") && m.mac_cmd
+    perox_platform::MODIFIER == perox_platform::Modifier::Command && m.mac_cmd
 }
 
 fn handle_keys(ui: &egui::Ui, st: &mut EditorState, recency: &mut Recency, out: &mut Output) {
@@ -1588,7 +1589,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             core.undo();
             edited = true;
         }
-        Key::Y if m.command && !cfg!(target_os = "macos") => {
+        Key::Y if m.command && perox_platform::MODIFIER == perox_platform::Modifier::Control => {
             core.redo();
             edited = true;
         }
@@ -1609,7 +1610,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             open_find(st, m.alt);
             return;
         }
-        Key::H if m.ctrl && !cfg!(target_os = "macos") => {
+        Key::H if m.ctrl && perox_platform::MODIFIER == perox_platform::Modifier::Control => {
             open_find(st, true);
             return;
         }

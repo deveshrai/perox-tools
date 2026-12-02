@@ -55,17 +55,15 @@ fn build(dir: &Path) -> Option<PathBuf> {
         .unwrap()
         .success();
     assert!(ok, "the target builds");
-    let exe = dir.join("target/debug").join(if cfg!(windows) {
-        "dbg_target.exe"
-    } else {
-        "dbg_target"
-    });
+    let exe = dir
+        .join("target/debug")
+        .join(perox_platform::exe("dbg_target"));
     Some(exe)
 }
 
 fn sysroot() -> Option<PathBuf> {
     let cargo = perox_build::tools::cargo()?;
-    let rustc = cargo.with_file_name(if cfg!(windows) { "rustc.exe" } else { "rustc" });
+    let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
     let out = Command::new(rustc)
         .args(["--print", "sysroot"])
         .envs(perox_build::tools::env())

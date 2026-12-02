@@ -7,6 +7,10 @@
 //!
 //! The canvas is drawn by Slint itself ([`preview`]), so what you see is what runs.
 
+// Android's thread_local! expands differently (emulated TLS), and clippy asks for a
+// `const` initializer that is already there.
+#![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
+
 pub mod actions;
 pub mod brush;
 pub mod canvas;
@@ -3290,7 +3294,10 @@ impl Designer {
                 let shown = if current.is_empty() {
                     "none".to_owned()
                 } else {
-                    keys::display(&current, cfg!(target_os = "macos"))
+                    keys::display(
+                        &current,
+                        perox_platform::MODIFIER == perox_platform::Modifier::Command,
+                    )
                 };
                 let r = ui.button(shown).on_hover_text(format!(
                     "Click, then press the shortcut (Esc cancels). In the file: {}",

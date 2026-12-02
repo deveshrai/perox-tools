@@ -87,9 +87,12 @@ impl Details {
             if let Some(x) = a.get("package").and_then(Value::as_str) {
                 self.android_package = x.to_owned();
             }
-            if let Some(x) = a.get("version_code").and_then(Value::as_u64) {
+            if let Some(x) = a.get("version_code") {
+                let n = x
+                    .as_u64()
+                    .ok_or("version_code must be a whole number, 1 or more")?;
                 self.android_version_code =
-                    u32::try_from(x).map_err(|_| "version_code is too big")?;
+                    u32::try_from(n).map_err(|_| "version_code is too big")?;
             }
             if let Some(x) = a.get("permissions").and_then(Value::as_array) {
                 self.android_permissions = x
@@ -112,6 +115,17 @@ impl Details {
             out.push(format!(
                 "The version must be three numbers, like 1.2.3 (it's {:?}).",
                 self.version
+            ));
+        }
+        let id_ok = self.identifier.split('.').count() >= 2
+            && self
+                .identifier
+                .split('.')
+                .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'));
+        if !id_ok {
+            out.push(format!(
+                "The identifier must look like com.example.my-app: two or more parts of letters, digits and - (it's {:?}).",
+                self.identifier
             ));
         }
         let pkg_ok = self.android_package.split('.').count() >= 2
@@ -236,7 +250,13 @@ mod tests {
         let mut bad = back.clone();
         bad.android_package = "stocks".into();
         bad.version = "one".into();
-        assert_eq!(bad.problems().len(), 2);
+        bad.identifier = "../../etc/passwd".into();
+        assert_eq!(bad.problems().len(), 3);
+        assert!(
+            bad.clone()
+                .apply_json(&json!({"android": {"version_code": 1.5}}))
+                .is_err()
+        );
         assert!(bad.write(&dir).is_err());
         assert_eq!(Details::read(&dir).unwrap(), back);
         std::fs::remove_dir_all(&dir).unwrap();

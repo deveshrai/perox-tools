@@ -96,7 +96,7 @@ fn sysroot_commands() -> Vec<String> {
     let Some(cargo) = perox_build::tools::cargo() else {
         return Vec::new();
     };
-    let rustc = cargo.with_file_name(if cfg!(windows) { "rustc.exe" } else { "rustc" });
+    let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
     let run = |args: &[&str]| {
         std::process::Command::new(&rustc)
             .args(args)
@@ -164,13 +164,7 @@ fn start(s: &mut AppState, launch: Launch) -> Result<Value, CommandError> {
 /// the system's.
 pub fn find_adapter(s: &AppState) -> Option<std::path::PathBuf> {
     let bundled = perox_build::tools::toolchain_dir()
-        .map(|d| {
-            d.join("bin").join(if cfg!(windows) {
-                "lldb-dap.exe"
-            } else {
-                "lldb-dap"
-            })
-        })
+        .map(|d| d.join("bin").join(perox_platform::exe("lldb-dap")))
         .filter(|p| p.is_file());
     adapter::find(
         s.settings

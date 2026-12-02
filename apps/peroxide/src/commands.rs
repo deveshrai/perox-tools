@@ -298,7 +298,7 @@ impl Activity {
 type Handler = fn(&mut AppState, &Invocation) -> Result<Value, CommandError>;
 
 pub fn register(bus: &mut CommandBus<AppState>) {
-    let commands: [(CommandSpec, Handler); 17] = [
+    let commands: [(CommandSpec, Handler); 18] = [
         (
             CommandSpec::new("app.info", "About This IDE", Access::Read)
                 .description("Name and version of the running PeroxIDE, and whether a project is open."),
@@ -308,6 +308,25 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "version": env!("CARGO_PKG_VERSION"),
                     "project": s.project.as_ref().map(|p| p.root.display().to_string())
                 }))
+            },
+        ),
+        (
+            CommandSpec::new("app.platform", "Platform Facts", Access::Read)
+                .description("How this system does the basics the IDE and its apps depend on: the OS (macos, windows, linux, android), the executable suffix, the shell commands run in, how commands are chained, the shortcut modifier (Cmd or Ctrl), whether there are native file dialogs, whether the executable bit and read-only files matter, and whether file names ignore case.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |_, _| {
+                let facts: serde_json::Map<String, Value> = perox_platform::facts()
+                    .into_iter()
+                    .map(|(k, v)| {
+                        let v = match v.as_str() {
+                            "true" => Value::Bool(true),
+                            "false" => Value::Bool(false),
+                            _ => Value::String(v),
+                        };
+                        (k.to_owned(), v)
+                    })
+                    .collect();
+                Ok(Value::Object(facts))
             },
         ),
         (
@@ -552,6 +571,7 @@ mod tests {
             [
                 "activity.recent",
                 "app.info",
+                "app.platform",
                 "status.show_message",
                 "view.screenshot"
             ]

@@ -58,7 +58,7 @@ macro_rules! include_ui {
         /// The app is also a library (Android starts it as one): this makes `main`, and
         /// everything it uses, reachable from the library, as the program's own.
         #[doc(hidden)]
-        #[allow(dead_code)]
+        #[allow(dead_code, clippy::main_recursion)]
         pub fn __perox_main() {
             let _ = main();
         }

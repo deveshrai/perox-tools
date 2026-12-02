@@ -75,8 +75,8 @@ mod tests {
     #[test]
     fn command_p_and_command_shift_p_are_different() {
         let cmd = Modifiers {
-            mac_cmd: cfg!(target_os = "macos"),
-            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: perox_platform::MODIFIER == perox_platform::Modifier::Command,
+            ctrl: perox_platform::MODIFIER == perox_platform::Modifier::Control,
             command: true,
             ..Default::default()
         };
@@ -90,8 +90,8 @@ mod tests {
     #[test]
     fn each_shortcut_fires_exactly_its_command() {
         let cmd = Modifiers {
-            mac_cmd: cfg!(target_os = "macos"),
-            ctrl: !cfg!(target_os = "macos"),
+            mac_cmd: perox_platform::MODIFIER == perox_platform::Modifier::Command,
+            ctrl: perox_platform::MODIFIER == perox_platform::Modifier::Control,
             command: true,
             ..Default::default()
         };

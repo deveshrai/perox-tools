@@ -5785,6 +5785,7 @@ dependencies = [
 name = "perox-build"
 version = "0.8.1"
 dependencies = [
+ "perox-platform",
  "serde_json",
 ]
 
@@ -5813,6 +5814,7 @@ name = "perox-dap"
 version = "0.8.1"
 dependencies = [
  "perox-build",
+ "perox-platform",
  "serde_json",
 ]
 
@@ -5826,6 +5828,7 @@ dependencies = [
  "i-slint-core",
  "image",
  "perox-icons",
+ "perox-platform",
  "perox-slint",
  "perox-ui",
  "rfd",
@@ -5842,6 +5845,7 @@ version = "0.8.1"
 dependencies = [
  "eframe",
  "perox-icons",
+ "perox-platform",
  "regex",
  "ropey",
  "tree-sitter",
@@ -5864,6 +5868,7 @@ version = "0.8.1"
 name = "perox-lsp"
 version = "0.8.1"
 dependencies = [
+ "perox-platform",
  "serde_json",
 ]
 
@@ -5895,11 +5900,16 @@ dependencies = [
  "getrandom 0.3.4",
  "image",
  "p256",
+ "perox-platform",
  "sha2 0.10.9",
  "tar",
  "toml",
  "zip",
 ]
+
+[[package]]
+name = "perox-platform"
+version = "0.8.1"
 
 [[package]]
 name = "perox-project"
@@ -5972,6 +5982,7 @@ version = "0.8.1"
 dependencies = [
  "alacritty_terminal",
  "eframe",
+ "perox-platform",
 ]
 
 [[package]]
@@ -6014,6 +6025,7 @@ dependencies = [
  "perox-lsp",
  "perox-mcp",
  "perox-package",
+ "perox-platform",
  "perox-project",
  "perox-slint",
  "perox-terminal",

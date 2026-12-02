@@ -2363,7 +2363,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 .description("Saves a copy of a package Package App made (by default the last one; an APK on Android) where you choose: on Android, Android's own picker (Downloads, a cloud drive, a USB stick); elsewhere, the Save dialog. With `to`, copies it there directly.")
                 .params(json!({ "type": "object", "properties": {
                     "file": { "type": "string", "description": "The package (default: the first file the last Package App made)" },
-                    "to": { "type": "string", "description": "Where to copy it (a file path); without it, asks" }
+                    "to": { "type": "string", "description": "Where to copy it (a file path; an agent's must be in the project). Without it, asks the person where; agents must give it" }
                 } })),
             |s, inv| {
                 let file = match inv.args.get("file") {
@@ -2376,12 +2376,20 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if !file.is_file() {
                     return Err(err(format!("{} isn't there.", file.display())));
                 }
-                if let Some(to) = inv.args.get("to").and_then(Value::as_str) {
-                    let to = PathBuf::from(to);
+                if inv.args.get("to").is_some() {
+                    // Checked like any path: an agent's stays inside the project.
+                    let to = resolve(s, inv, "to")?;
                     std::fs::copy(&file, &to)
                         .map_err(|e| err(format!("Couldn't copy to {}: {e}", to.display())))?;
                     s.status = format!("Exported to {}", to.display());
                     return Ok(json!({ "exported": to }));
+                }
+                if matches!(inv.origin, Origin::Agent { .. }) {
+                    // The picker is for people; on a desktop it would hold up the IDE
+                    // until someone answered it.
+                    return Err(err(
+                        "Give `to`: a path in the project to copy the package to. Where else to save it is the person's choice, from Build › Export Package….",
+                    ));
                 }
                 #[cfg(target_os = "android")]
                 {

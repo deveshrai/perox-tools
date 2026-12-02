@@ -126,8 +126,7 @@ pub fn cargo_home() -> Option<PathBuf> {
     std::env::var_os("CARGO_HOME")
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(|h| PathBuf::from(h).join(".cargo"))
+            std::env::var_os(perox_platform::HOME_VAR).map(|h| PathBuf::from(h).join(".cargo"))
         })
 }
 
@@ -335,13 +334,7 @@ pub fn checks() -> Vec<Check> {
 
     // The debugger.
     let dap = tools::toolchain_dir()
-        .map(|d| {
-            d.join("bin").join(if cfg!(windows) {
-                "lldb-dap.exe"
-            } else {
-                "lldb-dap"
-            })
-        })
+        .map(|d| d.join("bin").join(perox_platform::exe("lldb-dap")))
         .filter(|p| p.is_file())
         .or_else(perox_dap_path);
     out.push(Check {
@@ -391,11 +384,7 @@ fn perox_dap_path() -> Option<PathBuf> {
             .map(PathBuf::from)
             .filter(|p| p.is_file());
     }
-    let name = if cfg!(windows) {
-        "lldb-dap.exe"
-    } else {
-        "lldb-dap"
-    };
+    let name = &perox_platform::exe("lldb-dap");
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();

@@ -78,7 +78,7 @@ impl Request {
 
 /// Whether the system's own dialogs are used.
 pub fn native() -> bool {
-    !cfg!(target_os = "android")
+    perox_platform::NATIVE_FILE_DIALOGS
 }
 
 /// The window, while it's open.

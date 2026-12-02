@@ -35,6 +35,7 @@ name = "peroxide"
 path = "src/main.rs"
 
 [dependencies]
+perox-platform.workspace = true
 perox-icons.workspace = true
 perox-terminal.workspace = true
 perox-core.workspace = true

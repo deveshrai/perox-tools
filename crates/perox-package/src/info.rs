@@ -159,11 +159,7 @@ impl AppInfo {
             .and_then(|n| n.as_str())
             .map(str::to_owned)
             .unwrap_or_else(|| name.clone());
-        let exe = if cfg!(windows) {
-            format!("{bin}.exe")
-        } else {
-            bin.clone()
-        };
+        let exe = perox_platform::exe(&bin);
         let icon = s(&meta, "icon")
             .map(|i| project.join(i))
             .or_else(|| {
@@ -258,11 +254,7 @@ pub(crate) fn sample(dir: &Path) -> AppInfo {
         "[package]\nname = \"stock-dashboard\"\nversion = \"1.2.3\"\ndescription = \"Stocks at a glance\"\n\n[dependencies]\nslint = \"1\"\n\n[package.metadata.peroxide]\npublisher = \"Example Ltd\"\n",
     )
     .unwrap();
-    let exe = if cfg!(windows) {
-        "stock-dashboard.exe"
-    } else {
-        "stock-dashboard"
-    };
+    let exe = &perox_platform::exe("stock-dashboard");
     std::fs::write(
         dir.join("target/release").join(exe),
         b"\x7fELF pretend binary",

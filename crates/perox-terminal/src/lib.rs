@@ -234,7 +234,7 @@ impl Terminal {
                     }
                 }
                 // On Windows and Linux Ctrl+C arrives as Copy: send it to the shell (interrupt).
-                egui::Event::Copy if !cfg!(target_os = "macos") => out.push(0x03),
+                egui::Event::Copy if perox_platform::CTRL_IS_SHORTCUT_KEY => out.push(0x03),
                 egui::Event::Key {
                     key,
                     pressed: true,

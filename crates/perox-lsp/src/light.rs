@@ -156,7 +156,7 @@ pub fn write(
     if let Some(l) = reuse(root, cargo, target_dir, check) {
         return Ok(l);
     }
-    let rustc = cargo.with_file_name(if cfg!(windows) { "rustc.exe" } else { "rustc" });
+    let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
     let host = run(&rustc, &["-vV"], root, env)?
         .lines()
         .find_map(|l| l.strip_prefix("host: ").map(str::to_owned))

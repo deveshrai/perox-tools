@@ -4,11 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn exe(name: &str) -> String {
-    if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    }
+    perox_platform::exe(name)
 }
 
 /// The debug adapter to use: `configured` (a setting) if given, else `PEROXIDE_DAP`,

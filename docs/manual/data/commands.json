@@ -35,6 +35,19 @@
       "title": "About This IDE"
     },
     {
+      "access": "read",
+      "agents": true,
+      "description": "How this system does the basics the IDE and its apps depend on: the OS (macos, windows, linux, android), the executable suffix, the shell commands run in, how commands are chained, the shortcut modifier (Cmd or Ctrl), whether there are native file dialogs, whether the executable bit and read-only files matter, and whether file names ignore case.",
+      "id": "app.platform",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Platform Facts"
+    },
+    {
       "access": "execute",
       "agents": false,
       "description": "",
@@ -124,7 +137,7 @@
             "type": "string"
           },
           "to": {
-            "description": "Where to copy it (a file path); without it, asks",
+            "description": "Where to copy it (a file path; an agent's must be in the project). Without it, asks the person where; agents must give it",
             "type": "string"
           }
         },
