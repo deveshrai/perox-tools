@@ -74,6 +74,39 @@ impl Project {
         Ok(Self::from_metadata(&meta))
     }
 
+    /// Opens the project containing `path` from its folder alone, when cargo can't read
+    /// it (no toolchain yet, a broken one, or a Cargo.toml with a mistake in it): its
+    /// files can still be edited and designed, and the mistake fixed. No packages.
+    pub fn open_without_cargo(path: &Path) -> Result<Self, String> {
+        let manifest = find_manifest(path)
+            .ok_or_else(|| format!("No Cargo.toml in {} or above it.", path.display()))?;
+        let root = manifest.parent().unwrap_or(Path::new(".")).to_path_buf();
+        // `name = "…"` under [package], if it can be seen; else the folder's name.
+        let text = std::fs::read_to_string(&manifest).unwrap_or_default();
+        let mut in_package = false;
+        let mut name = None;
+        for line in text.lines().map(str::trim) {
+            if line.starts_with('[') {
+                in_package = line == "[package]";
+            } else if in_package
+                && let Some(v) = line.strip_prefix("name")
+                && let Some(v) = v.trim_start().strip_prefix('=')
+            {
+                name = Some(v.trim().trim_matches('"').to_owned());
+                break;
+            }
+        }
+        let name = name.unwrap_or_else(|| {
+            root.file_name()
+                .map_or("project".into(), |n| n.to_string_lossy().into_owned())
+        });
+        Ok(Self {
+            root,
+            name,
+            packages: Vec::new(),
+        })
+    }
+
     pub fn from_metadata(meta: &Value) -> Self {
         let root = PathBuf::from(meta["workspace_root"].as_str().unwrap_or("."));
         let packages: Vec<Package> = meta["packages"]

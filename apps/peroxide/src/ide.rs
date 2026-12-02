@@ -234,9 +234,18 @@ pub fn open_file(
 }
 
 pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError> {
-    let cargo = perox_build::tools::cargo()
-        .ok_or_else(|| err("cargo isn't installed (Toolchain Set missing)."))?;
-    let project = Project::open(path, &cargo).map_err(err)?;
+    // Without a working cargo (none yet, a broken one, or a Cargo.toml with a mistake
+    // in it) the project still opens from its folder, so it can be edited and fixed.
+    let (project, limited) = match perox_build::tools::cargo() {
+        Some(cargo) => match Project::open(path, &cargo) {
+            Ok(p) => (p, None),
+            Err(e) => (Project::open_without_cargo(path).map_err(err)?, Some(e)),
+        },
+        None => (
+            Project::open_without_cargo(path).map_err(err)?,
+            Some("Rust isn't installed".to_owned()),
+        ),
+    };
     s.tree = Some(project.file_tree(20_000));
     s.files = project.files(50_000);
     s.lsp.start(&project.root);
@@ -249,8 +258,18 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
         .map(|x| x.breakpoints.clone())
         .unwrap_or_default();
     s.debug.reset(saved);
-    let info = project_info(&project);
-    s.status = format!("Opened {}", project.name);
+    let mut info = project_info(&project);
+    if let Some(why) = &limited {
+        info["without_cargo"] = json!(why);
+    }
+    s.status = match &limited {
+        None => format!("Opened {}", project.name),
+        Some(why) => format!(
+            "Opened {} without cargo ({}): editing and designing work; to build, fix Cargo.toml or use Tools › Set Up",
+            project.name,
+            why.lines().next().unwrap_or("cargo couldn't read it")
+        ),
+    };
     s.save_session(); // the project being left
     s.settings.remember_project(&project.root);
     s.watcher = crate::watcher::Watcher::new(&project.root, s.ctx.clone());
@@ -308,7 +327,9 @@ pub fn start_build_env(
         .as_ref()
         .map(|p| p.root.clone())
         .ok_or_else(|| err("No project is open."))?;
-    let cargo = perox_build::tools::cargo().ok_or_else(|| err("cargo isn't installed."))?;
+    let cargo = perox_build::tools::cargo().ok_or_else(|| {
+        err("Rust isn't installed, so there's no cargo to build with: Tools › Set Up installs it.")
+    })?;
     // Save everything first, as people expect.
     let dirty: Vec<DocId> = s
         .docs

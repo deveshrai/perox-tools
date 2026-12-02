@@ -63,7 +63,7 @@ impl Tests {
     /// Starts finding tests in the background.
     pub fn discover(&mut self, root: PathBuf, ctx: &egui::Context) {
         let Some(cargo) = perox_build::tools::cargo() else {
-            self.error = Some("cargo isn't installed.".into());
+            self.error = Some("Rust isn't installed, so there's no cargo to run tests with: Tools › Set Up installs it.".into());
             return;
         };
         let (tx, rx) = mpsc::channel();
