@@ -24,6 +24,8 @@ pub enum EditError {
     InvalidName(String),
     /// The component's root can't be removed, moved or named.
     Root,
+    /// The file has a syntax error where the edit would go (an element with no `}`).
+    Broken,
 }
 
 impl std::fmt::Display for EditError {
@@ -37,6 +39,10 @@ impl std::fmt::Display for EditError {
                 "`{n}` isn't a valid name (letters, digits, - and _; not starting with a digit)"
             ),
             EditError::Root => write!(f, "that isn't possible on the component's root"),
+            EditError::Broken => write!(
+                f,
+                "the form has a syntax error there (a block that isn't closed): fix it in Source first"
+            ),
         }
     }
 }
@@ -48,8 +54,21 @@ pub fn apply(src: &str, edits: &[TextEdit]) -> String {
     let mut sorted: Vec<&TextEdit> = edits.iter().collect();
     sorted.sort_by_key(|e| std::cmp::Reverse(e.range.start));
     let mut out = src.to_owned();
+    let mut limit = out.len();
     for e in sorted {
-        out.replace_range(e.range.clone(), &e.text);
+        let r = &e.range;
+        // A range that doesn't fit (out of bounds, backwards, overlapping the edit
+        // after it, or inside a character) is a bug in the edit: left out, never a crash.
+        if r.start > r.end
+            || r.end > limit
+            || !out.is_char_boundary(r.start)
+            || !out.is_char_boundary(r.end)
+        {
+            debug_assert!(false, "bad edit range {r:?} in {} bytes", out.len());
+            continue;
+        }
+        out.replace_range(r.clone(), &e.text);
+        limit = r.start;
     }
     out
 }
@@ -133,7 +152,21 @@ fn member_indent(src: &str, el: &Element) -> String {
 
 /// Inserts a member line (`name: value;`, a handler) into `el`: after its last property,
 /// handler or declaration that comes before its child elements.
-fn insert_member(src: &str, el: &Element, line: &str) -> TextEdit {
+fn insert_member(src: &str, el: &Element, line: &str) -> Result<TextEdit, EditError> {
+    closed(src, el)?;
+    Ok(insert_member_in(src, el, line))
+}
+
+/// An element the parser could close (`{` … `}`): a syntax error can leave one unclosed,
+/// with nothing inside it to edit.
+fn closed(src: &str, el: &Element) -> Result<(), EditError> {
+    if el.close <= el.open || el.close > src.len() || el.span.start > el.open {
+        return Err(EditError::Broken);
+    }
+    Ok(())
+}
+
+fn insert_member_in(src: &str, el: &Element, line: &str) -> TextEdit {
     // Properties read best before the element's handlers.
     let first_child = el
         .children
@@ -280,7 +313,7 @@ pub fn set_property(
             range: p.value_span.clone(),
             text: value.into(),
         },
-        None => insert_member(src, el, &member(value)),
+        None => insert_member(src, el, &member(value))?,
     }])
 }
 
@@ -355,7 +388,7 @@ pub fn set_handler(
             range: h.span.clone(),
             text,
         },
-        None => insert_member(src, el, &text),
+        None => insert_member(src, el, &text)?,
     }])
 }
 
@@ -385,10 +418,10 @@ pub fn set_animation(
         }],
         Some(_) => {
             let mut edits = remove_animation(src, comp, path, prop)?;
-            edits.push(insert_member(src, el, &text));
+            edits.push(insert_member(src, el, &text)?);
             edits
         }
-        None => vec![insert_member(src, el, &text)],
+        None => vec![insert_member(src, el, &text)?],
     })
 }
 
@@ -537,7 +570,17 @@ fn reindent(block: &str, from: &str, to: &str) -> String {
 }
 
 /// Where a new child goes in `parent` at `index`, and the text to put there.
-fn insert_child_edit(src: &str, parent: &Element, index: usize, body: &str) -> TextEdit {
+fn insert_child_edit(
+    src: &str,
+    parent: &Element,
+    index: usize,
+    body: &str,
+) -> Result<TextEdit, EditError> {
+    closed(src, parent)?;
+    Ok(insert_child_edit_in(src, parent, index, body))
+}
+
+fn insert_child_edit_in(src: &str, parent: &Element, index: usize, body: &str) -> TextEdit {
     let indent = member_indent(src, parent);
     let text = reindent(body, "", &indent);
     if single_line(src, parent) {
@@ -618,7 +661,7 @@ pub fn add_element(
         p,
         index.min(p.children.len()),
         &body,
-    )])
+    )?])
 }
 
 /// Makes the element at `path` repeated or conditional: `header` is `for item in model`
@@ -635,6 +678,9 @@ pub fn set_header(
     let doc = parse(src);
     let el = element(component(&doc, comp)?, path)?;
     let start = el.id_span.as_ref().map_or(el.kind_span.start, |r| r.start);
+    if start < el.span.start {
+        return Err(EditError::Broken);
+    }
     let text = match header.map(str::trim).filter(|h| !h.is_empty()) {
         Some(h) => {
             if !(h.starts_with("for ") || h.starts_with("if ")) {
@@ -665,7 +711,7 @@ pub fn add_children_slot(
         p,
         index.min(p.children.len()),
         "@children",
-    )])
+    )?])
 }
 
 /// An element's source with its indentation removed (the first line starts at column 0,
@@ -693,7 +739,7 @@ pub fn insert_source(
         p,
         index.min(p.children.len()),
         &block.replace('\t', &unit),
-    )])
+    )?])
 }
 
 pub fn remove_element(src: &str, comp: &str, path: &[usize]) -> Result<Vec<TextEdit>, EditError> {
@@ -751,7 +797,7 @@ pub fn move_element(
     let block = &src[el.span.clone()];
     let body = reindent(block, &indent_at(src, el.span.start), "");
     let remove = delete_member(src, el.span.clone());
-    let insert = insert_child_edit(src, parent, index.min(parent.children.len()), &body);
+    let insert = insert_child_edit(src, parent, index.min(parent.children.len()), &body)?;
     if remove.range.start < insert.range.end && insert.range.start < remove.range.end {
         return Err(EditError::IntoItself);
     }
@@ -853,25 +899,31 @@ pub fn add_callback(
         .map(|cb| cb.span.end)
         .max()
         .or_else(|| c.properties.iter().map(|p| p.span.end).max());
-    Ok(vec![declare(src, c, after, &line)])
+    Ok(vec![declare(src, c, after, &line)?])
 }
 
 /// Inserts a declaration line at the top of a component: after `after`, else right
 /// after `{`.
-fn declare(src: &str, c: &Component, after: Option<usize>, line: &str) -> TextEdit {
+fn declare(
+    src: &str,
+    c: &Component,
+    after: Option<usize>,
+    line: &str,
+) -> Result<TextEdit, EditError> {
     let root = &c.root;
+    closed(src, root)?;
     if single_line(src, root) {
-        return insert_member(src, root, line);
+        return Ok(insert_member_in(src, root, line));
     }
     let indent = member_indent(src, root);
     let at = match after {
         Some(end) => line_end(src, end),
         None => root.open + 1,
     };
-    TextEdit {
+    Ok(TextEdit {
         range: at..at,
         text: format!("\n{indent}{line}"),
-    }
+    })
 }
 
 /// Exposes `target` (`name_edit.text`) to code as `in-out property <ty> name <=> target;`,
@@ -896,7 +948,7 @@ pub fn expose_property(
         .map(|p| p.span.end)
         .max()
         .or_else(|| c.callbacks.iter().map(|cb| cb.span.end).max());
-    Ok(vec![declare(src, c, after, &line)])
+    Ok(vec![declare(src, c, after, &line)?])
 }
 
 /// Declares a root property with an optional initial value:
@@ -945,7 +997,7 @@ pub fn declare_property(
         .map(|p| p.span.end)
         .max()
         .or_else(|| c.callbacks.iter().map(|cb| cb.span.end).max());
-    Ok(vec![declare(src, c, after, &line)])
+    Ok(vec![declare(src, c, after, &line)?])
 }
 
 /// The initial value written in a root property's declaration (`… name: value;`).

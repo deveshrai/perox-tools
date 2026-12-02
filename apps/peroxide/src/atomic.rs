@@ -34,6 +34,14 @@ fn write_with(path: &Path, bytes: &[u8], mode: Option<u32>) -> std::io::Result<(
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
+    // A read-only file stays read-only: a rename would replace it regardless, where
+    // writing into it would have been refused.
+    if std::fs::metadata(&target).is_ok_and(|m| m.permissions().readonly()) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::PermissionDenied,
+            "the file is read-only",
+        ));
+    }
     let temp = temp_name(dir, &name);
     let result = (|| {
         let mut options = std::fs::OpenOptions::new();
@@ -152,6 +160,23 @@ mod tests {
             std::fs::metadata(&f).unwrap().permissions().mode() & 0o777,
             0o600
         );
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn a_read_only_file_is_refused() {
+        let d = temp_dir("ro");
+        let f = d.join("a.txt");
+        std::fs::write(&f, "old").unwrap();
+        let mut perm = std::fs::metadata(&f).unwrap().permissions();
+        perm.set_readonly(true);
+        std::fs::set_permissions(&f, perm.clone()).unwrap();
+        let e = write(&f, b"new").unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::PermissionDenied);
+        assert_eq!(std::fs::read_to_string(&f).unwrap(), "old");
+        #[allow(clippy::permissions_set_readonly_false)]
+        perm.set_readonly(false);
+        std::fs::set_permissions(&f, perm).unwrap();
         std::fs::remove_dir_all(&d).unwrap();
     }
 

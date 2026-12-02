@@ -262,7 +262,21 @@ impl<S> CommandBus<S> {
                 ));
             }
         };
-        (entry.handler)(state, &Invocation { args, origin })
+        // A bug in one command (a panic) fails that command, not the IDE: it would
+        // otherwise end the program and take any unsaved work with it.
+        let call =
+            std::panic::AssertUnwindSafe(|| (entry.handler)(state, &Invocation { args, origin }));
+        std::panic::catch_unwind(call).unwrap_or_else(|panic| {
+            let why = panic
+                .downcast_ref::<String>()
+                .map(String::as_str)
+                .or_else(|| panic.downcast_ref::<&str>().copied())
+                .unwrap_or("unknown");
+            Err(CommandError::Failed(format!(
+                "PeroxIDE hit a bug running `{id}` ({why}). The command didn't finish; \
+                 nothing else was affected. Please report it."
+            )))
+        })
     }
 }
 
@@ -318,6 +332,25 @@ mod tests {
     const AGENT_EDIT: Origin = Origin::Agent {
         max_access: Access::Edit,
     };
+
+    #[test]
+    fn a_panicking_command_fails_alone() {
+        let mut bus = bus();
+        bus.register(
+            CommandSpec::new("doc.boom", "Boom", Access::Read),
+            |_: &mut State, _| -> Result<Value, CommandError> { panic!("slice out of range") },
+        )
+        .unwrap();
+        let mut s = State::default();
+        let e = bus
+            .execute(&mut s, "doc.boom", json!({}), Origin::User)
+            .unwrap_err();
+        assert!(e.to_string().contains("slice out of range"), "{e}");
+        // The bus, and the state, carry on.
+        bus.execute(&mut s, "doc.set", json!({"text": "after"}), Origin::User)
+            .unwrap();
+        assert_eq!(s.text, "after");
+    }
 
     #[test]
     fn executes_and_mutates_state() {
