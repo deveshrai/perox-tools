@@ -64,6 +64,8 @@ pub struct AppState {
     pub recency: Recency,
     pub layout_requests: Vec<LayoutRequest>,
     pub open_dialog_requested: bool,
+    /// Export Package: ask where to save this file (desktops; Android has ExportActivity).
+    pub export_requested: Option<std::path::PathBuf>,
     /// The App Details window: the app's folder, the details being edited, and why the
     /// last save didn't happen.
     pub details_window: Option<(std::path::PathBuf, crate::app_details::Details, String)>,
@@ -131,6 +133,7 @@ impl AppState {
             save_conflict: None,
             agent_awake: None,
             details_window: None,
+            export_requested: None,
             watcher: None,
             terminal: None,
             git: Default::default(),

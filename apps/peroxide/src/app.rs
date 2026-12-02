@@ -497,6 +497,7 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "project.details");
                 item(ui, actions, "build.package");
+                item(ui, actions, "build.export");
                 ui.separator();
                 item(ui, actions, "build.stop");
             });
@@ -1014,6 +1015,16 @@ impl PeroxApp {
             );
         }
         self.details_window(&ctx);
+        if let Some(file) = self.state.export_requested.take() {
+            let name = file
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            self.pick(
+                Request::new(Kind::Save, "Export the package").file_name(name),
+                Picked::Export(file),
+            );
+        }
         // PeroxIDE's own Open/Save window, where it stands in for the system's.
         if let Some((b, _)) = &mut self.browser
             && let Some(answer) = b.show(&ctx)
@@ -1125,6 +1136,7 @@ enum Picked {
     Project,
     NewApp(&'static str),
     DetailsIcon,
+    Export(std::path::PathBuf),
 }
 
 impl PeroxApp {
@@ -1153,6 +1165,9 @@ impl PeroxApp {
             }
             Picked::NewApp(template) => {
                 self.run_user("project.new", json!({ "path": path, "template": template }));
+            }
+            Picked::Export(file) => {
+                self.run_user("build.export", json!({ "file": file, "to": path }));
             }
             Picked::DetailsIcon => {
                 if let Some((dir, d, error)) = &mut self.state.details_window {

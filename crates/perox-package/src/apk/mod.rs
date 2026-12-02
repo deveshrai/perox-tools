@@ -38,6 +38,8 @@ pub struct ApkSpec {
     pub providers: Vec<(String, String)>,
     /// The launcher icon (a PNG or other image; scaled to 192 px).
     pub icon: Option<PathBuf>,
+    /// `(class, theme)`: more activities (from `dex`; not exported).
+    pub activities: Vec<(String, Option<u32>)>,
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
@@ -96,6 +98,15 @@ pub fn manifest(s: &ApkSpec) -> El {
         )
         .child(
             app.child(activity)
+                .children(s.activities.iter().map(|(class, theme)| {
+                    let a = El::new("activity")
+                        .a("name", Val::Str(class.clone()))
+                        .a("exported", Val::Bool(false));
+                    match theme {
+                        Some(t) => a.a("theme", Val::Ref(*t)),
+                        None => a,
+                    }
+                }))
                 .children(s.providers.iter().map(|(class, auth)| {
                     El::new("provider")
                         .a("name", Val::Str(class.clone()))
@@ -176,6 +187,7 @@ pub fn package_app(
         dex: None,
         providers: vec![],
         icon: info.icon.clone(),
+        activities: vec![],
     };
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let apk = out.join(format!("{}.apk", info.name));
@@ -329,6 +341,7 @@ mod tests {
             dex: None,
             providers: vec![("dev.perox.test.Files".into(), "dev.perox.test.files".into())],
             icon: None,
+            activities: vec![],
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);

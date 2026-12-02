@@ -115,6 +115,28 @@
     {
       "access": "execute",
       "agents": true,
+      "description": "Saves a copy of a package Package App made (by default the last one; an APK on Android) where you choose: on Android, Android's own picker (Downloads, a cloud drive, a USB stick); elsewhere, the Save dialog. With `to`, copies it there directly.",
+      "id": "build.export",
+      "params": {
+        "properties": {
+          "file": {
+            "description": "The package (default: the first file the last Package App made)",
+            "type": "string"
+          },
+          "to": {
+            "description": "Where to copy it (a file path); without it, asks",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Export Package…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
       "description": "Saves all files and runs `cargo fmt --all` (rustfmt on every file); open files reload with the result.",
       "id": "build.fmt",
       "params": {

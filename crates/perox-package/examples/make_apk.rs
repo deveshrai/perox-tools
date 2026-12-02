@@ -36,6 +36,16 @@ fn main() {
         // it builds to Android's installer.
         dex: std::env::var_os("DEX").map(Into::into),
         icon: std::env::var_os("ICON").map(Into::into),
+        // With ApkProvider: ExportActivity, which saves APKs where the person chooses
+        // (Theme.Translucent.NoTitleBar: no window of its own).
+        activities: if std::env::var_os("DEX").is_some() {
+            vec![(
+                "dev.perox.peroxide.ExportActivity".into(),
+                Some(0x0103_0010),
+            )]
+        } else {
+            vec![]
+        },
         providers: if std::env::var_os("DEX").is_some() {
             vec![(
                 "dev.perox.peroxide.ApkProvider".into(),

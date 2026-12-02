@@ -2248,6 +2248,43 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("build.export", "Export Package…", Access::Execute)
+                .description("Saves a copy of a package Package App made (by default the last one; an APK on Android) where you choose: on Android, Android's own picker (Downloads, a cloud drive, a USB stick); elsewhere, the Save dialog. With `to`, copies it there directly.")
+                .params(json!({ "type": "object", "properties": {
+                    "file": { "type": "string", "description": "The package (default: the first file the last Package App made)" },
+                    "to": { "type": "string", "description": "Where to copy it (a file path); without it, asks" }
+                } })),
+            |s, inv| {
+                let file = match inv.args.get("file") {
+                    Some(_) => resolve(s, inv, "file")?,
+                    None => match &s.build.packaged {
+                        Some(Ok(files)) if !files.is_empty() => files[0].clone(),
+                        _ => return Err(err("Nothing packaged yet: run Package App first.")),
+                    },
+                };
+                if !file.is_file() {
+                    return Err(err(format!("{} isn't there.", file.display())));
+                }
+                if let Some(to) = inv.args.get("to").and_then(Value::as_str) {
+                    let to = PathBuf::from(to);
+                    std::fs::copy(&file, &to)
+                        .map_err(|e| err(format!("Couldn't copy to {}: {e}", to.display())))?;
+                    s.status = format!("Exported to {}", to.display());
+                    return Ok(json!({ "exported": to }));
+                }
+                #[cfg(target_os = "android")]
+                {
+                    crate::android::export_file(&file).map_err(err)?;
+                    Ok(json!({ "asking": file, "hint": "Android's picker is open: choose where to save it." }))
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    s.export_requested = Some(file.clone());
+                    Ok(json!({ "asking": file }))
+                }
+            },
+        ),
+        (
             CommandSpec::new("build.package", "Package App…", Access::Execute)
                 .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
                 .params(json!({ "type": "object", "properties": {

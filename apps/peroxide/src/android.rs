@@ -452,3 +452,52 @@ pub fn ca_bundle(home: &std::path::Path) -> Option<std::path::PathBuf> {
     crate::atomic::write(&out, pem.as_bytes()).ok()?;
     Some(out)
 }
+
+/// Opens ExportActivity (android/java), which asks Android's picker where to save
+/// `file` and copies it there.
+#[allow(unsafe_code)]
+pub fn export_file(file: &std::path::Path) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    let name = file
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let intent = env.new_object(jni_str!("android/content/Intent"), jni_sig!("()V"), &[])?;
+        let pkg = env.new_string("dev.perox.peroxide")?;
+        let class = env.new_string("dev.perox.peroxide.ExportActivity")?;
+        env.call_method(
+            &intent,
+            jni_str!("setClassName"),
+            jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+            &[JValue::Object(&pkg), JValue::Object(&class)],
+        )?;
+        for (k, v) in [
+            ("path", file.to_string_lossy().into_owned()),
+            ("name", name.clone()),
+        ] {
+            let k = env.new_string(k)?;
+            let v = env.new_string(v)?;
+            env.call_method(
+                &intent,
+                jni_str!("putExtra"),
+                jni_sig!("(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;"),
+                &[JValue::Object(&k), JValue::Object(&v)],
+            )?;
+        }
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
