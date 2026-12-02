@@ -1305,8 +1305,20 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if fields.is_empty() {
                     return Err(err("A struct needs at least one field."));
                 }
-                apply_form_edits(s, id, perox_slint::edit::declare_struct(&text, name, &fields))?;
-                Ok(json!({ "declared": name, "fields": fields.len() }))
+                let mut work = perox_slint::edit::apply(&text, &perox_slint::edit::declare_struct(&text, name, &fields));
+                // Field types other files export (`items: [Entry]`): imported, as for properties.
+                let file = resolve(s, inv, "path")?;
+                let ui_dir = perox_designer::translations::location(file.parent().unwrap_or(std::path::Path::new("."))).0;
+                let mut imported = Vec::new();
+                for (_, ty) in &fields {
+                    for (n, from) in perox_designer::components::struct_imports(&file, &work, ty, &ui_dir) {
+                        let e = perox_slint::edit::ensure_import(&work, &n, &from);
+                        work = perox_slint::edit::apply(&work, &e);
+                        imported.push(n);
+                    }
+                }
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
+                Ok(json!({ "declared": name, "fields": fields.len(), "imported": imported }))
             },
         ),
         (
