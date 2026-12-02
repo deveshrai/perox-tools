@@ -34,10 +34,15 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | The bundle inside the APK | Working: `assets/bundle/{toolchain,sdk,crates}` unpacked into the app's storage on first start and after updates, with progress; Set Up waits for it |
 | git | Working: git 2.56.1 built for Android (android/TOOLCHAIN.md), in the toolchain; HTTPS clone, fetch and push through curl and OpenSSL, using Android's CA certificates |
 | Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
-| File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
+| File dialogs | Working: PeroxIDE's own Open/Save window (projects, forms, icons, designer images, fonts and data), since system pickers give content URIs, not paths |
+| A C compiler | Working: clang (LLVM 23) with Android's headers; ring and SQLite compile on the tablet |
+| Debugging | Working for programs run from the IDE: breakpoints, stepping, variables (lldb-dap, lldb-server) |
+| Samples | Working: all eight, the same source as desktop, build and run on the tablet (File › Open Sample…) |
+| App Details, Package App (APK), Export Package | Working: details written into Cargo.toml; APKs with icon, id, version code, permissions; export through Android's save picker |
 | A PeroxIDE app on Android | Working when cross-built on the Mac: the Starter app, linked by perox-ld, packaged by perox-package, runs on the tablet (Slint with Skia on the GPU; its code-behind works). `include_ui!` gives apps their `android_main`. |
 | Building and installing an app's APK on the device | Working: New App, Build (all of Slint compiled on the tablet, about 13 minutes the first time on the emulator), Run (an APK packaged on the tablet in 2.5 s, handed to Android's installer by `ApkProvider`), Install, Open |
-| iPad | Later |
+| Debugging GUI apps | Next (each is its own installed Android app) |
+| iPad | Later, after a design session on how apps get built and installed there |
 
 ## How it fits together
 
