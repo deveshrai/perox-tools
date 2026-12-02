@@ -31,6 +31,10 @@ pub struct ApkSpec {
     pub debuggable: bool,
     /// `android.permission.*` names (`INTERNET`, ...).
     pub permissions: Vec<String>,
+    /// Compiled Java (`classes.dex`), if the app has any.
+    pub dex: Option<PathBuf>,
+    /// `(class, authority)`: content providers (not exported; they grant URI access).
+    pub providers: Vec<(String, String)>,
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
@@ -59,7 +63,7 @@ pub fn manifest(s: &ApkSpec) -> El {
         );
     let mut app = El::new("application")
         .a("label", Val::Str(s.label.clone()))
-        .a("hasCode", Val::Bool(false))
+        .a("hasCode", Val::Bool(s.dex.is_some()))
         .a("extractNativeLibs", Val::Bool(true))
         .a("resizeableActivity", Val::Bool(true));
     if s.debuggable {
@@ -82,7 +86,16 @@ pub fn manifest(s: &ApkSpec) -> El {
                 .a("glEsVersion", Val::Hex(0x0003_0000))
                 .a("required", Val::Bool(true)),
         )
-        .child(app.child(activity))
+        .child(
+            app.child(activity)
+                .children(s.providers.iter().map(|(class, auth)| {
+                    El::new("provider")
+                        .a("name", Val::Str(class.clone()))
+                        .a("authorities", Val::Str(auth.clone()))
+                        .a("exported", Val::Bool(false))
+                        .a("grantUriPermissions", Val::Bool(true))
+                })),
+        )
 }
 
 /// Builds and signs the APK at `out`.
@@ -97,6 +110,12 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
     zip.start_file("AndroidManifest.xml", deflate)
         .map_err(err)?;
     zip.write_all(&manifest).map_err(|e| e.to_string())?;
+    if let Some(dex) = &s.dex {
+        let bytes =
+            std::fs::read(dex).map_err(|e| format!("couldn't read {}: {e}", dex.display()))?;
+        zip.start_file("classes.dex", deflate).map_err(err)?;
+        zip.write_all(&bytes).map_err(|e| e.to_string())?;
+    }
     let mut entries: Vec<(String, &PathBuf)> = s
         .libs
         .iter()
@@ -193,6 +212,8 @@ mod tests {
             trees: vec![],
             debuggable: false,
             permissions: vec!["INTERNET".into()],
+            dex: None,
+            providers: vec![("dev.perox.test.Files".into(), "dev.perox.test.files".into())],
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);

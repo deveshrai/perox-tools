@@ -47,6 +47,10 @@ pub struct BuildState {
     /// Run of a console program: the build is going, then this binary (and its
     /// arguments) starts in the terminal panel (see [`run_built`]).
     pub run_in_terminal: Option<(String, Vec<String>)>,
+    /// Android: Run's build of an app's library is going; then it's packaged as an
+    /// APK and handed to Android's installer (android.rs).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub install_after: Option<perox_package::AppInfo>,
     /// Packaging running on a thread: its log lines, then the result.
     pub packaging: Option<std::sync::mpsc::Receiver<PackMsg>>,
     /// What the last packaging made, or why it failed.
@@ -411,6 +415,19 @@ fn start_run(s: &mut AppState, program_args: &[String]) -> Result<Value, Command
         let msg = "This is a workspace of several apps: open a file of the one to run.";
         s.status = msg.into();
         return Err(err(msg));
+    }
+    // Android: an app runs once it's installed. Build its library (Android starts apps
+    // as libraries), then package and install it (android::install_built).
+    #[cfg(target_os = "android")]
+    if let Some(info) = run_target(s).filter(|i| !i.console) {
+        let mut build_args = args.clone();
+        build_args.push("--lib".into());
+        let r = start_build_with(s, Kind::Build, &build_args)?;
+        s.build.install_after = Some(info);
+        return Ok(json!({
+            "started": r["started"],
+            "hint": "On Android: builds the app's library, packages it as an APK on this device and opens Android's installer for it (Open starts it). build.status shows `packaging`, then `packaged`."
+        }));
     }
     // A console program reads what's typed and may draw with colours: it runs in the
     // terminal panel, after a build that reports its errors as usual.

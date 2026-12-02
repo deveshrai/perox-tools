@@ -1,0 +1,45 @@
+#!/bin/sh
+# PeroxIDE for Android previews: builds the self-contained APK and (with --publish)
+# puts it on GitHub as a pre-release tagged android-<version> on the android-port branch.
+#
+#   android/release.sh a            # builds PeroxIDE-<workspace version>a.apk
+#   android/release.sh a --publish  # and publishes it
+#
+# Needs (see README.md): android/env.sh's NDK, and
+#   PEROX_ANDROID_TOOLCHAIN  folder with rustc-*/build/dist (x.py dist for Android hosts),
+#                            cargo-target/ (cargo for Android), android-ndk/, skia/,
+#                            libc++_shared.so
+#   PEROX_ANDROID_KEY        the signing key (keep it: updates need the same key)
+# Tags start with android-, never v: v* tags start the desktop release workflow, and
+# the website skips android-* releases.
+set -eu
+suffix="$1"; publish="${2:-}"
+cd "$(dirname "$0")/.."
+. android/env.sh
+T="$PEROX_ANDROID_TOOLCHAIN"
+base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+version="$base$suffix"
+# a=1, b=2, ...: each preview installs over the one before.
+code=$(printf '%d' "'$suffix"); code=$((code - 96))
+out="target-android/PeroxIDE-$version.apk"
+
+cargo build --release -p peroxide --lib --target aarch64-linux-android
+cargo build --release -p perox-ld --target aarch64-linux-android
+unset CARGO_TARGET_DIR
+PEROX_ANDROID=1 PEROX_ANDROID_DIST="$(ls -d "$T"/rustc-*-src/build/dist)" \
+  PEROX_ANDROID_CARGO="$T/cargo-target/aarch64-linux-android/release/cargo" \
+  PEROX_ANDROID_EXTRA="$T" \
+  PEROX_ANDROID_STRIP="$(dirname "$CC_aarch64_linux_android")/llvm-strip" \
+  cargo run --release -p perox-bundle -- "$T/bundle"
+BUNDLE="$T/bundle" VERSION_NAME="$version" VERSION_CODE="$code" \
+  cargo run --release -p perox-package --example make_apk -- \
+  target-android/aarch64-linux-android/release/libperoxide.so "$out" "$PEROX_ANDROID_KEY"
+echo "built $out ($version, code $code)"
+
+if [ "$publish" = "--publish" ]; then
+  git push -q origin android-port
+  gh release create "android-$version" "$out" \
+    --target android-port --prerelease \
+    --title "PeroxIDE for Android $version (preview)" \
+    --notes-file android/RELEASE_NOTES.md
+fi

@@ -74,6 +74,8 @@ pub fn attr_id(name: &str) -> Option<u32> {
         "debuggable" => 0x0101_000f,
         "exported" => 0x0101_0010,
         "theme" => 0x0101_0000,
+        "authorities" => 0x0101_0018,
+        "grantUriPermissions" => 0x0101_001b,
         "launchMode" => 0x0101_001d,
         "screenOrientation" => 0x0101_001e,
         "configChanges" => 0x0101_001f,

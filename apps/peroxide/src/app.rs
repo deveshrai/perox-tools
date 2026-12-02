@@ -674,6 +674,8 @@ impl PeroxApp {
             crate::debug::build_finished(&mut self.state, ok);
             crate::ide::package_built(&mut self.state, ok);
             crate::ide::run_built(&mut self.state, ok);
+            #[cfg(target_os = "android")]
+            crate::android::install_built(&mut self.state, ok);
             if kind == perox_build::Kind::Test
                 && let Some(root) = self.state.project.as_ref().map(|p| p.root.clone())
             {

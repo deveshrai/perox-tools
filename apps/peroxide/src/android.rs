@@ -299,3 +299,155 @@ pub fn bundle_became_ready() -> bool {
     static SEEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     STATE.load(Ordering::Relaxed) == 2 && !SEEN.swap(true, Ordering::Relaxed)
 }
+
+// --- Running an app: package it as an APK here, then Android's installer ---
+
+/// After Run's build of an app's library: packages it (on a thread) into
+/// `files/apks/<app>.apk`, signed with this device's key, and opens Android's installer
+/// for it. Progress and the result go where Package App's do (build.status, Output).
+pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
+    let Some(info) = s.build.install_after.take() else {
+        return;
+    };
+    if !ok {
+        return;
+    }
+    let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
+        return;
+    };
+    let lib = info.name.replace('-', "_");
+    // cargo copies the library into the project's target/ (the build itself is shared).
+    let so = info
+        .project
+        .join("target/debug")
+        .join(format!("lib{lib}.so"));
+    let (tx, rx) = std::sync::mpsc::channel();
+    s.build.packaging = Some(rx);
+    s.build.packaged = None;
+    s.build.output.push(String::new());
+    s.build.output.push(format!(
+        "── installing {} on this device ──",
+        info.display_name
+    ));
+    s.status = "Packaging for Android…".into();
+    let ctx = s.ctx.clone();
+    std::thread::spawn(move || {
+        let r = package_and_install(&home, &info, &lib, &so, &|line| {
+            let _ = tx.send(Ok(line.to_owned()));
+            ctx.request_repaint();
+        });
+        let _ = tx.send(Err(r.map(|p| vec![p])));
+        ctx.request_repaint();
+    });
+}
+
+fn package_and_install(
+    home: &std::path::Path,
+    info: &perox_package::AppInfo,
+    lib: &str,
+    so: &std::path::Path,
+    log: &dyn Fn(&str),
+) -> Result<std::path::PathBuf, String> {
+    use perox_package::apk::{ApkSpec, apksig::Identity, build};
+    if !so.is_file() {
+        return Err(format!(
+            "{} wasn't built: does Cargo.toml have Android's [lib] section (apps made on Android do)?",
+            so.display()
+        ));
+    }
+    // One key for every app this device builds: an update installs over the last
+    // version only when both were signed with the same key.
+    let key_path = home.join(".config/peroxide/android-apps.key");
+    if !key_path.is_file() {
+        let _ = std::fs::create_dir_all(key_path.parent().unwrap_or(home));
+        crate::atomic::write_private(&key_path, &Identity::new_secret())
+            .map_err(|e| format!("couldn't make a signing key: {e}"))?;
+        log("Made this device's signing key for apps (.config/peroxide/android-apps.key).");
+    }
+    let secret = std::fs::read(&key_path).map_err(|e| e.to_string())?;
+    let id = Identity::from_secret(&secret, "PeroxIDE apps")?;
+    let package = format!("dev.perox.app.{lib}");
+    let spec = ApkSpec {
+        package: package.clone(),
+        label: info.display_name.clone(),
+        version_code: 1,
+        version_name: info.version.clone(),
+        min_sdk: 30,
+        target_sdk: 35,
+        lib_name: lib.into(),
+        libs: vec![("arm64-v8a".into(), so.to_owned())],
+        files: vec![],
+        trees: vec![],
+        debuggable: true,
+        permissions: vec![],
+        dex: None,
+        providers: vec![],
+    };
+    let dir = home.join("apks");
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let apk = dir.join(format!("{lib}.apk"));
+    log(&format!("Packaging {} ({package})…", info.display_name));
+    let t = std::time::Instant::now();
+    build(&spec, &id, &apk)?;
+    let mb = std::fs::metadata(&apk).map_or(0, |m| m.len() >> 20);
+    log(&format!(
+        "{} ({mb} MB) in {:.1} s",
+        apk.display(),
+        t.elapsed().as_secs_f32()
+    ));
+    open_installer(&format!("{lib}.apk"))
+        .map_err(|e| format!("couldn't open Android's installer: {e}"))?;
+    log("Android's installer is open: Install, then Open.");
+    Ok(apk)
+}
+
+/// Opens Android's installer on `files/apks/<name>` (served by ApkProvider).
+#[allow(unsafe_code)]
+fn open_installer(name: &str) -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let s = env.new_string(format!("content://dev.perox.peroxide.apks/{name}"))?;
+        let uri = env
+            .call_static_method(
+                jni_str!("android/net/Uri"),
+                jni_str!("parse"),
+                jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                &[JValue::Object(&s)],
+            )?
+            .l()?;
+        let action = env.new_string("android.intent.action.VIEW")?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&action)],
+        )?;
+        let mime = env.new_string("application/vnd.android.package-archive")?;
+        env.call_method(
+            &intent,
+            jni_str!("setDataAndType"),
+            jni_sig!("(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;"),
+            &[JValue::Object(&uri), JValue::Object(&mime)],
+        )?;
+        // FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK
+        env.call_method(
+            &intent,
+            jni_str!("addFlags"),
+            jni_sig!("(I)Landroid/content/Intent;"),
+            &[JValue::Int(0x0000_0001 | 0x1000_0000)],
+        )?;
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}

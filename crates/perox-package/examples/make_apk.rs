@@ -31,7 +31,18 @@ fn main() {
             .map(|b| vec![("assets/bundle/".to_string(), b.into())])
             .unwrap_or_default(),
         debuggable: true,
-        permissions: vec!["INTERNET".into()],
+        permissions: vec!["INTERNET".into(), "REQUEST_INSTALL_PACKAGES".into()],
+        // DEX=<classes.dex>: PeroxIDE's ApkProvider (android/java), which hands the APKs
+        // it builds to Android's installer.
+        dex: std::env::var_os("DEX").map(Into::into),
+        providers: if std::env::var_os("DEX").is_some() {
+            vec![(
+                "dev.perox.peroxide.ApkProvider".into(),
+                "dev.perox.peroxide.apks".into(),
+            )]
+        } else {
+            vec![]
+        },
     };
     build(&spec, &id, std::path::Path::new(out)).unwrap();
     println!("{out}");
