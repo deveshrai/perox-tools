@@ -430,7 +430,7 @@ fn android_c(clang_build: &Path, dir: &Path) -> Res<u64> {
     }
     let wrapper = |driver: &str| {
         format!(
-            "#!/system/bin/sh\n# PeroxIDE's C compiler for Android: clang with the target and sysroot it carries.\nt=\"$(dirname \"$0\")/..\"\nexec \"$t/bin/clang\" {driver}--target=aarch64-linux-android30 --sysroot=\"$t/sysroot\" -resource-dir=\"$t/lib/clang/{version}\" \"$@\"\n"
+            "#!/system/bin/sh\n# PeroxIDE's C compiler for Android: clang with the target and sysroot it carries.\n# After the caller's arguments: cargo's cc crate passes --target without the API\n# level, which Android's headers refuse, and clang takes the last one.\nt=\"$(dirname \"$0\")/..\"\nexec \"$t/bin/clang\" {driver}\"$@\" --target=aarch64-linux-android30 --sysroot=\"$t/sysroot\" -resource-dir=\"$t/lib/clang/{version}\"\n"
         )
     };
     for (name, text) in [

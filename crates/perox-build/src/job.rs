@@ -246,6 +246,9 @@ pub struct PlainErrors {
     manifest: Option<PathBuf>,
     /// The manifest's error place, waiting for the line that says what's wrong.
     toml_at: Option<(usize, usize)>,
+    /// A build script that failed (`ring v0.17.14`), waiting for the line in its output
+    /// that says why.
+    build_script: Option<String>,
 }
 
 impl PlainErrors {
@@ -295,6 +298,39 @@ impl PlainErrors {
                 _ => message,
             };
             return Some(diag(root.join(file), l, c, message));
+        }
+        // A dependency's build script failed: the package, with the first error in
+        // what it printed (a C compiler's, say), else a pointer to Output.
+        if let Some(rest) = text.strip_prefix("error: failed to run custom build command for `") {
+            self.build_script = Some(rest.trim_end_matches('`').to_owned());
+            return None;
+        }
+        if let Some(pkg) = &self.build_script {
+            let said = text.strip_prefix("cargo:warning=").unwrap_or(text);
+            let why = said
+                .find("error: ")
+                .map(|i| said[i + 7..].trim().to_owned())
+                .filter(|w| !w.is_empty());
+            let end = text.starts_with("warning: build failed")
+                || text.starts_with("error: could not compile");
+            if why.is_some() || end {
+                let message = match why {
+                    Some(w) => format!("{pkg}'s build script failed: {w}"),
+                    None => format!("{pkg}'s build script failed (its output is in Output)"),
+                };
+                self.build_script = None;
+                return Some(Diagnostic {
+                    level: Level::Error,
+                    message,
+                    file: None,
+                    line: 0,
+                    column: 0,
+                    end_line: 0,
+                    end_column: 0,
+                    rendered: line.clone(),
+                });
+            }
+            return None;
         }
         if let Some(message) = text.strip_prefix("error: ") {
             self.last_error = Some(message.to_owned());
@@ -414,6 +450,50 @@ pub fn strip_ansi(s: &str) -> String {
         out.push(c);
     }
     out
+}
+
+#[cfg(test)]
+mod build_script_tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_build_script_is_a_problem_with_its_reason() {
+        let mut p = PlainErrors::default();
+        let root = Path::new("/p");
+        let lines = [
+            "error: failed to run custom build command for `ring v0.17.14`",
+            "",
+            "Caused by:",
+            "  --- stdout",
+            "  cargo:rerun-if-env-changed=CC",
+            "  cargo:warning=/s/sysroot/usr/include/sys/cdefs.h:365:2: error: Unversioned target triples are not supported!",
+            "  cargo:warning=1 error generated.",
+        ];
+        let got: Vec<Diagnostic> = lines.iter().filter_map(|l| p.feed(l, root)).collect();
+        assert_eq!(got.len(), 1);
+        assert_eq!(
+            got[0].message,
+            "ring v0.17.14's build script failed: Unversioned target triples are not supported!"
+        );
+        assert!(got[0].file.is_none());
+        // Without a line that says why: still a problem, at the end.
+        let mut p = PlainErrors::default();
+        assert!(
+            p.feed(
+                "error: failed to run custom build command for `x v1.0.0`",
+                root
+            )
+            .is_none()
+        );
+        assert!(p.feed("  --- stderr", root).is_none());
+        let d = p
+            .feed(
+                "warning: build failed, waiting for other jobs to finish...",
+                root,
+            )
+            .unwrap();
+        assert!(d.message.contains("x v1.0.0's build script failed"));
+    }
 }
 
 #[cfg(test)]
