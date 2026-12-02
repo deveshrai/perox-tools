@@ -67,6 +67,12 @@ pub fn exe(name: &str) -> String {
     format!("{name}{EXE_SUFFIX}")
 }
 
+/// Whether the IDE is a program it can start again for a helper job
+/// (`peroxide --absolute-cargo-messages …`). Not on Android: there it's a library inside
+/// the app, and its "executable" is Android's app_process, which aborts when run
+/// like that. Helpers come with the toolchain instead (`perox-cargo-paths`).
+pub const IDE_IS_A_PROGRAM: bool = !matches!(OS, Os::Android | Os::Ios);
+
 /// A shared library's file name: `lldb` -> `liblldb.so` (Linux, Android),
 /// `liblldb.dylib` (macOS), `lldb.dll` (Windows).
 pub fn dylib(name: &str) -> String {
@@ -165,6 +171,7 @@ pub fn facts() -> Vec<(&'static str, String)> {
         ("readonly_blocks_delete", READONLY_BLOCKS_DELETE.to_string()),
         ("case_insensitive_files", CASE_INSENSITIVE_FILES.to_string()),
         ("dylib_example", dylib("lldb")),
+        ("ide_is_a_program", IDE_IS_A_PROGRAM.to_string()),
     ]
 }
 

@@ -627,6 +627,38 @@ fn crate_json(
 /// A cargo JSON message with every span's `file_name` made absolute (from `root`).
 /// rust-analyzer resolves a check's file names against its project file's folder, which
 /// for light analysis isn't the project's.
+/// `<root> -- <program> <args…>`: runs the program (cargo check or clippy with JSON
+/// messages), passing its output on with every file name made absolute against
+/// `root`. Rust-analyzer's check on save under light analysis runs through this, as
+/// `peroxide --absolute-cargo-messages` or, where the IDE can't be run as a program
+/// (Android), as `perox-cargo-paths`. Returns the exit code.
+pub fn run_with_absolute_paths(args: &[std::ffi::OsString]) -> i32 {
+    use std::io::{BufRead, Write};
+    let (Some(root), Some(program)) = (args.first(), args.get(2)) else {
+        eprintln!("usage: perox-cargo-paths <root> -- <program> <args…>");
+        return 2;
+    };
+    let root = std::path::PathBuf::from(root);
+    let mut child = match std::process::Command::new(program)
+        .args(&args[3..])
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+    {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{}: {e}", program.to_string_lossy());
+            return 1;
+        }
+    };
+    if let Some(out) = child.stdout.take() {
+        let mut stdout = std::io::stdout().lock();
+        for line in std::io::BufReader::new(out).lines().map_while(Result::ok) {
+            let _ = writeln!(stdout, "{}", absolute_spans(&line, &root));
+        }
+    }
+    child.wait().ok().and_then(|s| s.code()).unwrap_or(1)
+}
+
 pub fn absolute_spans(line: &str, root: &Path) -> String {
     let Ok(mut m) = serde_json::from_str::<Value>(line) else {
         return line.to_owned();

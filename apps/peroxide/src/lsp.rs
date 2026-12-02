@@ -288,25 +288,45 @@ fn light_setup(
         "light analysis: {} crates of {}",
         light.crates, light.packages
     );
-    let me = std::env::current_exe().ok()?;
     let s = |p: &Path| p.to_string_lossy().into_owned();
+    // The helper that makes cargo's file names absolute: the IDE itself, or (where
+    // it can't be run as a program, on Android) the one the toolchain carries.
+    let wrapper: Vec<String> = if perox_platform::IDE_IS_A_PROGRAM {
+        vec![
+            s(&std::env::current_exe().ok()?),
+            "--absolute-cargo-messages".into(),
+        ]
+    } else {
+        let helper = perox_build::tools::toolchain_dir()?
+            .join("bin")
+            .join(perox_platform::exe("perox-cargo-paths"));
+        if !helper.is_file() {
+            eprintln!(
+                "light analysis unavailable: {} is missing",
+                helper.display()
+            );
+            return None;
+        }
+        vec![s(&helper)]
+    };
     Some(LightSetup {
         project: light.path,
         generated: light.generated,
-        check: vec![
-            s(&me),
-            "--absolute-cargo-messages".into(),
-            s(root),
-            "--".into(),
-            s(&cargo),
-            check.into(),
-            "--message-format=json".into(),
-            "--all-targets".into(),
-            "--manifest-path".into(),
-            s(&root.join("Cargo.toml")),
-            "--target-dir".into(),
-            s(&target),
-        ],
+        check: [wrapper, vec![s(root)]]
+            .concat()
+            .into_iter()
+            .chain([
+                "--".into(),
+                s(&cargo),
+                check.into(),
+                "--message-format=json".into(),
+                "--all-targets".into(),
+                "--manifest-path".into(),
+                s(&root.join("Cargo.toml")),
+                "--target-dir".into(),
+                s(&target),
+            ])
+            .collect(),
     })
 }
 

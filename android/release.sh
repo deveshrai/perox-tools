@@ -25,6 +25,7 @@ out="target-android/PeroxIDE-$version.apk"
 
 cargo build --release -p peroxide --lib --target aarch64-linux-android
 cargo build --release -p perox-ld --target aarch64-linux-android
+cargo build --release -p perox-lsp --bin perox-cargo-paths --target aarch64-linux-android
 unset CARGO_TARGET_DIR
 PEROX_ANDROID=1 PEROX_ANDROID_DIST="$(ls -d "$T"/rustc-*-src/build/dist)" \
   PEROX_ANDROID_CARGO="$T/cargo-target/aarch64-linux-android/release/cargo" \

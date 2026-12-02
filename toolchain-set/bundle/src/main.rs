@@ -308,13 +308,19 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
     std::fs::create_dir_all(&bin).map_err(io(&bin))?;
     let cargo = env_path("PEROX_ANDROID_CARGO")?;
     bytes += std::fs::copy(&cargo, bin.join("cargo")).map_err(io(&cargo))?;
-    let ld = root.join("target-android/aarch64-linux-android/release/perox-ld");
-    bytes += std::fs::copy(&ld, bin.join("perox-ld")).map_err(|e| {
-        format!(
-            "{}: {e} (cargo build --release -p perox-ld --target aarch64-linux-android)",
-            ld.display()
-        )
-    })?;
+    // PeroxIDE's own helper programs, built for Android: the linker driver, and what
+    // rust-analyzer's check runs through (the IDE can't be run as a program there).
+    for (tool, package) in [("perox-ld", "perox-ld"), ("perox-cargo-paths", "perox-lsp")] {
+        let from = root
+            .join("target-android/aarch64-linux-android/release")
+            .join(tool);
+        bytes += std::fs::copy(&from, bin.join(tool)).map_err(|e| {
+            format!(
+                "{}: {e} (cargo build --release -p {package} --bin {tool} --target aarch64-linux-android)",
+                from.display()
+            )
+        })?;
+    }
     let extra = env_path("PEROX_ANDROID_EXTRA")?;
     bytes += copy_tree(
         &extra.join("android-ndk"),
@@ -329,7 +335,7 @@ fn android_toolchain(root: &Path, out: &Path) -> Res<()> {
     // LLVM in rustc and rust-lld is C++: the NDK's shared libc++ goes beside them.
     let cxx = extra.join("libc++_shared.so");
     bytes += std::fs::copy(&cxx, dir.join("lib/libc++_shared.so")).map_err(io(&cxx))?;
-    for b in ["cargo", "perox-ld"] {
+    for b in ["cargo", "perox-ld", "perox-cargo-paths"] {
         set_executable(&bin.join(b))?;
     }
     // Debug symbols out of every program and shared library: a third of the size
