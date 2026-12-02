@@ -170,6 +170,37 @@ pub fn template(id: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.id == id)
 }
 
+/// What an app needs in its Cargo.toml to run on Android: a library target (Android
+/// starts apps as libraries; `perox_ui::include_ui!` gives it `android_main`), Slint's
+/// Android backend, and PeroxIDE's copies of two crates that need tools a device lacks
+/// (in the SDK's `third_party`).
+pub fn android_section(name: &str, sdk: &Path) -> String {
+    let lib = name.replace('-', "_");
+    let third = |c: &str| toml_path(&sdk.join("third_party").join(c));
+    format!(
+        r#"
+# Android: the app is also a library, which Android starts (see perox_ui::include_ui!).
+[lib]
+name = "{lib}"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "{name}"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = {{ version = "=1.19.0", features = ["backend-android-activity-06"] }}
+
+[patch.crates-io]
+rfd = {{ path = "{rfd}" }}
+i-slint-backend-android-activity = {{ path = "{slint_android}" }}
+"#,
+        rfd = third("rfd"),
+        slint_android = third("i-slint-backend-android-activity"),
+    )
+}
+
 /// Writes a new app from `t` into `dir`, which must not exist or be empty. Returns the
 /// file to open first.
 pub fn create_app(dir: &Path, sdk: &Path, t: &Template) -> Result<std::path::PathBuf, String> {
@@ -248,6 +279,14 @@ opt-level = 2
         ]);
     }
     files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
+    // Made on Android: the app also builds as the library Android starts.
+    if cfg!(target_os = "android") && !t.console {
+        for (rel, text) in files.iter_mut() {
+            if *rel == "Cargo.toml" {
+                text.push_str(&android_section(&name, sdk));
+            }
+        }
+    }
     // Made inside another project's workspace (a folder of projects with a Cargo.toml
     // higher up): cargo won't open the app until it's a member there, or its own
     // workspace. A new app is its own.
@@ -616,6 +655,17 @@ fn pathdiff(path: &Path, base: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_android_section_names_the_library_and_patches() {
+        let t = android_section("my-app", Path::new("/sdk"));
+        assert!(t.contains("name = \"my_app\""));
+        assert!(t.contains("crate-type = [\"cdylib\"]"));
+        assert!(t.contains("/sdk/third_party/rfd"));
+        assert!(t.contains("backend-android-activity-06"));
+        // It parses as TOML.
+        let _: toml::Table = toml::from_str(&t).unwrap();
+    }
 
     #[test]
     fn an_app_made_inside_a_workspace_is_its_own() {
