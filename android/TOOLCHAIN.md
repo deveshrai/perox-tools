@@ -106,3 +106,9 @@ perox-bundle (`android_c`) installs:
 - `lldb-dap`, `lldb-server`, `lldb` and `liblldb.so`.
 
 All of it is stripped.
+
+One change to lldb's source: `lldb/source/Host/posix/ProcessLauncherPosixFork.cpp`
+calls `setgid(getgid())` in the child it launches. An Android app has no setgid powers
+to drop, and its seccomp filter kills any process that calls `setgid`; that showed as
+"could not sync with inferior process". Skip the call `#if !defined(__ANDROID__)`.
+Termux carries the same fix.
