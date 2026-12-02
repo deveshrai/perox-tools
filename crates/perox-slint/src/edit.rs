@@ -882,14 +882,44 @@ pub fn declare_struct(src: &str, name: &str, fields: &[(String, String)]) -> Vec
             }
         }
     }
+    // After the file's other structs (one may use another, and Slint wants a type
+    // declared before it's used), else after the imports.
+    let last_struct = src
+        .match_indices("export struct ")
+        .filter_map(|(i, _)| {
+            let open = i + src[i..].find('{')?;
+            let mut depth = 0;
+            for (k, c) in src[open..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(open + k + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        })
+        .max();
     let doc = parse(src);
-    let at = doc
-        .imports
-        .iter()
-        .map(|i| i.span.end)
-        .max()
-        .map_or(0, |end| (line_end(src, end) + 1).min(src.len()));
-    let lead = if at > 0 { "\n" } else { "" };
+    let at = last_struct
+        .map(|end| (line_end(src, end) + 1).min(src.len()))
+        .or_else(|| {
+            doc.imports
+                .iter()
+                .map(|i| i.span.end)
+                .max()
+                .map(|end| (line_end(src, end) + 1).min(src.len()))
+        })
+        .unwrap_or(0);
+    let lead = if at > 0 && last_struct.is_none() {
+        "\n"
+    } else {
+        ""
+    };
     vec![TextEdit {
         range: at..at,
         text: format!("{lead}{decl}\n"),
@@ -1140,6 +1170,13 @@ mod tests {
             &declare_struct("export component W {}\n", "P", &fields2),
         );
         assert!(bare.starts_with("export struct P { id: int }\n"));
+        // A second struct goes after the first (it may use it).
+        let fields3 = vec![("rows".to_owned(), "[Row]".to_owned())];
+        let two = apply(&out, &declare_struct(&out, "Table", &fields3));
+        assert!(
+            two.find("struct Row").unwrap() < two.find("struct Table").unwrap(),
+            "{two}"
+        );
     }
 
     const SRC: &str = "import { Button } from \"std-widgets.slint\";\n// header\nexport component Main inherits Window {\n    title: \"Hi\";   // keep me\n    callback go();\n\n    VerticalLayout {\n        a := Text { text: \"A\"; }\n        /* between */\n        b := Text { text: \"B\"; }\n    }\n}\n";
