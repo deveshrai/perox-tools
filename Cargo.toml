@@ -101,3 +101,7 @@ opt-level = 3
 
 [profile.dev.package.visioncortex]
 opt-level = 3
+
+# Fixed copies of dependencies (see third_party/README.md).
+[patch.crates-io]
+egui-wgpu = { path = "third_party/egui-wgpu" }
