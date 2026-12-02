@@ -280,7 +280,10 @@ mod tests {
         std::fs::create_dir_all(dir.join(".cargo")).unwrap();
         let o = cargo_options(&dir);
         assert_eq!(o["targetDir"], true);
-        assert!(o.get("extraEnv").is_none(), "an ordinary project keeps its build folder");
+        assert!(
+            o.get("extraEnv").is_none(),
+            "an ordinary project keeps its build folder"
+        );
         std::fs::write(
             dir.join(".cargo").join("config.toml"),
             "[build]\nbuild-dir = \"{cargo-cache-home}/build/peroxide-apps\"\n",
