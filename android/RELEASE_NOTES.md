@@ -17,15 +17,14 @@ One APK holds the whole kit; nothing is downloaded:
 - **First start.** PeroxIDE unpacks its toolchain, about 660 MB, once.
 - **The terminal.** Android's own shell, with PeroxIDE's tools first on the PATH.
   `cargo new` / `cargo run` compile, link and run programs on the tablet.
-- **New App and Build.** Building a new Slint app compiles everything natively on the
-  tablet.
+- **New App, Build and Run.** Building a new Slint app compiles everything natively on
+  the tablet; about 13 minutes the first time, on an emulator. Run packages the app as
+  an APK on the tablet and opens Android's installer: Install, then Open. The first
+  time, Android asks you to allow installing apps from PeroxIDE.
 - **Keyboard and mouse,** and a resizable window.
 
 ## Not yet
 
-- **Running GUI apps from the IDE (Run).** An app needs to be installed as an APK
-  first; PeroxIDE can already make APKs, but handing them to Android's installer comes
-  in the next preview.
 - **Open and Save dialogs.** Android's own dialogs don't give real file paths, so
   PeroxIDE needs its own; until then, new apps go in `Projects/` in PeroxIDE's storage.
 - **Apps' windows draw under the status bar.**

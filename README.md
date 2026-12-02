@@ -35,7 +35,7 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | Terminal on Android's shell | Working: `/system/bin/sh` with toybox; PeroxIDE's `toolchain/bin` first on the PATH; `cargo new` works in it |
 | File dialogs (an in-app file browser) | Next: system pickers give content URIs, not paths a compiler can use |
 | A PeroxIDE app on Android | Working when cross-built on the Mac: the Starter app, linked by perox-ld, packaged by perox-package, runs on the tablet (Slint with Skia on the GPU; its code-behind works). `include_ui!` gives apps their `android_main`. |
-| Building and installing an app's APK on the device | Next (needs rustc for Android) |
+| Building and installing an app's APK on the device | Working: New App, Build (all of Slint compiled on the tablet, about 13 minutes the first time on the emulator), Run (an APK packaged on the tablet in 2.5 s, handed to Android's installer by `ApkProvider`), Install, Open |
 | iPad | Later |
 
 ## How it fits together
