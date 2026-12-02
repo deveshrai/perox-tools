@@ -90,11 +90,16 @@ impl Settings {
     /// Loads settings; missing or unreadable files give defaults. Makes sure a token exists.
     pub fn load() -> Self {
         let file = path();
-        let mut s: Settings = file
-            .as_ref()
-            .and_then(|p| std::fs::read(p).ok())
-            .and_then(|b| serde_json::from_slice(&b).ok())
-            .unwrap_or_default();
+        let bytes = file.as_ref().and_then(|p| std::fs::read(p).ok());
+        let parsed = bytes.as_deref().map(serde_json::from_slice::<Settings>);
+        // A settings file that can't be read (cut short by a crash, edited by hand) is
+        // kept beside the new one, not silently replaced: settings.json.unreadable.
+        if let (Some(Err(_)), Some(p), Some(b)) = (&parsed, &file, &bytes)
+            && !b.iter().all(u8::is_ascii_whitespace)
+        {
+            let _ = std::fs::write(p.with_extension("json.unreadable"), b);
+        }
+        let mut s: Settings = parsed.and_then(Result::ok).unwrap_or_default();
         s.file = file;
         if s.mcp.token.len() < 32 {
             s.mcp.token = perox_mcp::generate_token();
