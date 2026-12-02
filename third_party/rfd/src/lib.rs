@@ -1,3 +1,5 @@
+// Vendored for PeroxIDE's Android backend; upstream's own warnings on newer objc2 kept quiet.
+#![allow(deprecated, unused_unsafe)]
 //! Rusty File Dialogs is a cross platform library for using native file open/save dialogs.
 //! It provides both asynchronous and synchronous APIs. Supported platforms:
 //!

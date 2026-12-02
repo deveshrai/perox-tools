@@ -5,3 +5,6 @@
 .idea/
 .vscode/
 /dist
+
+# Android port build output
+/target-android

@@ -84,6 +84,7 @@ eframe = { workspace = true, features = ["android-native-activity"] }
 android_logger = "0.15"
 winit = "=0.30.13"
 log = "0.4"
+jni = "=0.22.4"
 
 [package.metadata.android]
 manifest_override = "android/AndroidManifest.xml"

@@ -5911,6 +5911,7 @@ dependencies = [
  "egui_extras",
  "egui_tiles",
  "image",
+ "jni",
  "log",
  "notify",
  "objc2 0.6.5",

@@ -112,6 +112,15 @@ fn u32le(out: &mut Vec<u8>, v: u32) {
 
 const NONE: u32 = 0xffff_ffff;
 
+/// A tree node's header: type, header size, size, line, no comment.
+fn node(body: &mut Vec<u8>, ty: u16, size: u32, line: u32) {
+    u16le(body, ty);
+    u16le(body, 16);
+    u32le(body, size);
+    u32le(body, line);
+    u32le(body, NONE);
+}
+
 /// Encodes `root` (the `<manifest>` element). An unknown `android:` attribute is an error.
 pub fn encode(root: &El) -> Result<Vec<u8>, String> {
     // The pool starts with every android attribute name, in resource-map order.
@@ -134,25 +143,11 @@ pub fn encode(root: &El) -> Result<Vec<u8>, String> {
 
     let mut body = Vec::new();
     let mut line = 1u32;
-    let node = |body: &mut Vec<u8>, ty: u16, size: u32, line: u32| {
-        u16le(body, ty);
-        u16le(body, 16);
-        u32le(body, size);
-        u32le(body, line);
-        u32le(body, NONE);
-    };
     node(&mut body, 0x0100, 24, line);
     u32le(&mut body, ns_prefix);
     u32le(&mut body, ns_uri);
 
-    fn element(
-        e: &El,
-        pool: &mut Pool,
-        body: &mut Vec<u8>,
-        line: &mut u32,
-        ns_uri: u32,
-        node: &dyn Fn(&mut Vec<u8>, u16, u32, u32),
-    ) {
+    fn element(e: &El, pool: &mut Pool, body: &mut Vec<u8>, line: &mut u32, ns_uri: u32) {
         *line += 1;
         // Framework attributes sorted by id, then plain ones.
         let mut attrs: Vec<&Attr> = e.attrs.iter().collect();
@@ -192,13 +187,13 @@ pub fn encode(root: &El) -> Result<Vec<u8>, String> {
             u32le(body, data);
         }
         for c in &e.children {
-            element(c, pool, body, line, ns_uri, node);
+            element(c, pool, body, line, ns_uri);
         }
         node(body, 0x0103, 24, *line);
         u32le(body, NONE);
         u32le(body, name);
     }
-    element(root, &mut pool, &mut body, &mut line, ns_uri, &node);
+    element(root, &mut pool, &mut body, &mut line, ns_uri);
     node(&mut body, 0x0101, 24, line);
     u32le(&mut body, ns_prefix);
     u32le(&mut body, ns_uri);

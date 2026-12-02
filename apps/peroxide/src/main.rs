@@ -1,5 +1,7 @@
 //! PeroxIDE application shell.
 
+#[cfg(target_os = "android")]
+mod android;
 mod app;
 mod atomic;
 mod code_behind;
@@ -109,6 +111,7 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         log::info!("home {}", home.display());
     }
     perf::started();
+    android::set_app(&app);
     let options = eframe::NativeOptions {
         android_app: Some(app),
         ..Default::default()

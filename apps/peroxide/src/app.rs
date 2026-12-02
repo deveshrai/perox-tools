@@ -711,6 +711,8 @@ impl PeroxApp {
         let mut actions: Vec<&'static str> = keymap::pressed(&ctx);
 
         let bars = perox_designer::prof::scope("ide: menu, toolbar, status");
+        #[cfg(target_os = "android")]
+        crate::android::reserve_system_bars(ui);
         egui::Panel::top("menu").show(ui, |ui| self.menu_bar(ui, &mut actions));
         egui::Panel::top("toolbar").show(ui, |ui| self.toolbar(ui, &mut actions));
 

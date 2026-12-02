@@ -9,6 +9,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle, RawDisplayHandle, Raw
 pub(crate) struct Filter {
     #[allow(dead_code)]
     pub name: String,
+    #[cfg_attr(target_os = "android", allow(dead_code))]
     pub extensions: Vec<String>,
 }
 

@@ -18,6 +18,15 @@ pub struct Identity {
     pub cert: Vec<u8>,
 }
 
+impl std::fmt::Debug for Identity {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        // Never the secret.
+        f.debug_struct("Identity")
+            .field("cert_bytes", &self.cert.len())
+            .finish_non_exhaustive()
+    }
+}
+
 impl Identity {
     /// The key from `bytes` (its 32-byte secret), with a certificate naming `name`.
     pub fn from_secret(bytes: &[u8], name: &str) -> Result<Self, String> {
@@ -73,19 +82,13 @@ pub fn public_key_info(key: &SigningKey) -> Vec<u8> {
 /// A self-signed X.509 v3 certificate for `key`, valid 2026–2076.
 fn certificate(key: &SigningKey, name: &str) -> Vec<u8> {
     let alg = seq(&[OID_ECDSA_SHA256]);
-    let cn = seq(&[&der(
-        0x31,
-        &seq(&[OID_CN, &der(0x0c, name.as_bytes())]),
-    )]);
+    let cn = seq(&[&der(0x31, &seq(&[OID_CN, &der(0x0c, name.as_bytes())]))]);
     // A serial from the public key: stable for a key, positive.
-    let mut serial = Sha256::digest(key.verifying_key().to_encoded_point(true).as_bytes())[..8]
-        .to_vec();
+    let mut serial =
+        Sha256::digest(key.verifying_key().to_encoded_point(true).as_bytes())[..8].to_vec();
     serial[0] &= 0x7f;
     serial[0] |= 0x01;
-    let validity = seq(&[
-        &der(0x17, b"260101000000Z"),
-        &der(0x18, b"20760101000000Z"),
-    ]);
+    let validity = seq(&[&der(0x17, b"260101000000Z"), &der(0x18, b"20760101000000Z")]);
     let tbs = seq(&[
         &der(0xa0, &der(0x02, &[2])),
         &der(0x02, &serial),
@@ -159,12 +162,7 @@ pub fn sign(zip: &[u8], id: &Identity) -> Result<Vec<u8>, String> {
     let sig: Signature = id.key.sign(&signed_data);
     let mut s = ECDSA_SHA256.to_le_bytes().to_vec();
     s.extend(lp(sig.to_der().as_bytes()));
-    let signer = [
-        lp(&signed_data),
-        lp(&lp(&s)),
-        lp(&public_key_info(&id.key)),
-    ]
-    .concat();
+    let signer = [lp(&signed_data), lp(&lp(&s)), lp(&public_key_info(&id.key))].concat();
     let value = lp(&lp(&signer));
 
     let mut pair = ((4 + value.len()) as u64).to_le_bytes().to_vec();

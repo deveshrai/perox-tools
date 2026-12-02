@@ -19,7 +19,10 @@ fn main() {
         version_code: 1,
         version_name: "0.8.1".into(),
         min_sdk: 30,
-        target_sdk: 28_u32.max(std::env::var("TARGET_SDK").ok().and_then(|v| v.parse().ok()).unwrap_or(35)),
+        target_sdk: std::env::var("TARGET_SDK")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(28),
         lib_name: "peroxide".into(),
         libs,
         files: vec![],

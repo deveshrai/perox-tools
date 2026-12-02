@@ -87,7 +87,8 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
         .compression_method(zip::CompressionMethod::Deflated)
         .last_modified_time(zip::DateTime::default());
     let err = |e: zip::result::ZipError| e.to_string();
-    zip.start_file("AndroidManifest.xml", deflate).map_err(err)?;
+    zip.start_file("AndroidManifest.xml", deflate)
+        .map_err(err)?;
     zip.write_all(&manifest).map_err(|e| e.to_string())?;
     let mut entries: Vec<(String, &PathBuf)> = s
         .libs
@@ -130,6 +131,9 @@ mod tests {
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);
-        assert_eq!(u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize, b.len());
+        assert_eq!(
+            u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize,
+            b.len()
+        );
     }
 }
