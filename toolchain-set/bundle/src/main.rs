@@ -385,6 +385,16 @@ fn android_c(clang_build: &Path, dir: &Path) -> Res<u64> {
     bytes += std::fs::copy(&clang, bin.join("clang")).map_err(io(&clang))?;
     let ar = clang_build.join("bin/llvm-ar");
     bytes += std::fs::copy(&ar, bin.join("llvm-ar")).map_err(io(&ar))?;
+    // The debugger (lldb-dap for the IDE; lldb-server, which lldb starts beside itself
+    // to run the program; lldb for the terminal), from the same build.
+    for b in ["lldb-dap", "lldb-server", "lldb"] {
+        let from = clang_build.join("bin").join(b);
+        bytes += std::fs::copy(&from, bin.join(b)).map_err(io(&from))?;
+        set_executable(&bin.join(b))?;
+    }
+    // lldb and lldb-dap load liblldb.so (found through LD_LIBRARY_PATH: android_main).
+    let liblldb = clang_build.join("lib/liblldb.so");
+    bytes += std::fs::copy(&liblldb, dir.join("lib/liblldb.so")).map_err(io(&liblldb))?;
     // clang's own headers (stddef.h, arm_neon.h, ...), where -resource-dir points.
     let res = clang_build.join("lib/clang");
     let version = std::fs::read_dir(&res)

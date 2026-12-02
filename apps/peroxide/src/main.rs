@@ -152,6 +152,13 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
             ] {
                 std::env::set_var(var, bin.join(tool));
             }
+            // The toolchain's shared libraries (liblldb, libc++_shared) for its programs.
+            let lib = home.join("toolchain/lib");
+            let ld = match std::env::var("LD_LIBRARY_PATH") {
+                Ok(old) if !old.is_empty() => format!("{}:{old}", lib.display()),
+                _ => lib.display().to_string(),
+            };
+            std::env::set_var("LD_LIBRARY_PATH", ld);
             // HTTPS for cargo and git: Android's CA certificates as one bundle file.
             if let Some(ca) = android::ca_bundle(&home) {
                 std::env::set_var("SSL_CERT_FILE", &ca);
