@@ -153,7 +153,22 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
             Pane::Editor(id) => self
                 .docs
                 .get(*id)
-                .map_or("(closed)".into(), |d| d.title())
+                .map_or("(closed)".into(), |d| {
+                    // A file of another project (left open with unsaved changes when
+                    // that project was closed) says which.
+                    let other = self
+                        .project_root
+                        .is_some_and(|root| !d.path.starts_with(root));
+                    match d
+                        .path
+                        .parent()
+                        .and_then(other_project_name)
+                        .filter(|_| other)
+                    {
+                        Some(project) => format!("{} · {project}", d.title()),
+                        None => d.title(),
+                    }
+                })
                 .into(),
             Pane::Problems => {
                 let n: usize = self.lsp.diagnostics.values().map(Vec::len).sum::<usize>()
@@ -758,4 +773,13 @@ fn activity(ui: &mut egui::Ui, log: &Activity) {
                 });
             }
         });
+}
+
+/// The name of the project folder a file is in (the nearest folder with a Cargo.toml).
+fn other_project_name(dir: &std::path::Path) -> Option<String> {
+    dir.ancestors()
+        .find(|d| d.join("Cargo.toml").is_file())
+        .or(Some(dir))
+        .and_then(|d| d.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
 }

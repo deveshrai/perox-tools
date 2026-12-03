@@ -259,6 +259,23 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             Some("Rust isn't installed".to_owned()),
         ),
     };
+    // The project being left: its session is saved, then its files close (opening it
+    // again brings them back). Ones with unsaved changes stay open.
+    s.save_session();
+    if let Some(old) = s.project.as_ref().map(|p| p.root.clone())
+        && old != project.root
+    {
+        let leaving: Vec<DocId> = s
+            .docs
+            .list
+            .iter()
+            .filter(|d| d.path.starts_with(&old) && !d.is_dirty())
+            .map(|d| d.id)
+            .collect();
+        for id in leaving {
+            let _ = close_doc(s, id, false);
+        }
+    }
     s.tree = Some(project.file_tree(20_000));
     s.files = project.files(50_000);
     s.lsp.start(&project.root);
@@ -283,7 +300,6 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             why.lines().next().unwrap_or("cargo couldn't read it")
         ),
     };
-    s.save_session(); // the project being left
     s.settings.remember_project(&project.root);
     s.watcher = crate::watcher::Watcher::new(&project.root, s.ctx.clone());
     s.git = crate::git::Git::open(&project.root);
