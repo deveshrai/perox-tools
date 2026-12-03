@@ -413,6 +413,9 @@ impl PaneUi<'_> {
             .and_then(|id| self.docs.get(id))
             .map(|d| d.path.clone());
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+            // Names stay on one line, however narrow the panel (it scrolls sideways):
+            // wrapped, they split mid-word ("Cargo." over "toml").
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.strong(&tree.name);
             for child in tree.children.iter().flatten() {
                 self.node(ui, child, active.as_deref());
