@@ -1,0 +1,156 @@
+import { VerticalBox, Spinner } from "std-widgets.slint";
+
+export struct Block { kind: int, text: string, lang: string, title: string }
+export struct Message { id: int, role: int, who: string, meta: string, blocks: [Block], streaming: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component MessageView inherits Rectangle {
+    in property <Message> msg: { id: 0, role: 1, who: "Assistant", meta: "qwen2.5 1.5B · 24 tok/s", streaming: false, blocks: [{ kind: 0, text: "Here is a function that adds two numbers:", lang: "", title: "" }, { kind: 1, text: "fn add(a: i32, b: i32) -> i32 {\n    a + b\n}", lang: "rust", title: "" }, { kind: 2, text: "{\"expression\": \"21 * 2\"}", lang: "", title: "calculator" }, { kind: 3, text: "42", lang: "", title: "calculator" }] };
+    callback copy_clicked(text: string);
+    callback save_clicked(text: string, lang: string);
+
+    row := HorizontalLayout {
+        padding-bottom: 6px;
+        padding-top: 6px;
+        spacing: 14px;
+        avatar := Rectangle {
+            background: root.msg.role == 0 ? #2c3246 : @linear-gradient(135deg, #7c6cff 0%, #22d3ee 100%);
+            border-radius: 10px;
+            height: 32px;
+            width: 32px;
+            image1 := Image {
+                colorize: #ffffff;
+                height: 17px;
+                source: root.msg.role == 0 ? @image-url("images/user.svg") : @image-url("images/bot.svg");
+                width: 17px;
+            }
+        }
+        col := VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 8px;
+            head := HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    color: #e7e9f0;
+                    font-size: 13px;
+                    font-weight: 700;
+                    text: root.msg.who;
+                }
+                Text {
+                    color: #6f7790;
+                    font-size: 11px;
+                    horizontal-stretch: 1;
+                    text: root.msg.meta;
+                    vertical-alignment: center;
+                }
+                if root.msg.streaming : busy := Spinner {
+                    height: 14px;
+                    indeterminate: true;
+                    width: 14px;
+                }
+            }
+            for b in root.msg.blocks : block := VerticalLayout {
+                spacing: 0px;
+                if b.kind == 0 : para := Text {
+                    color: #e7e9f0;
+                    font-size: 14px;
+                    text: b.text;
+                    wrap: word-wrap;
+                }
+                if b.kind == 1 : code := Rectangle {
+                    background: #0b0e16;
+                    border-color: #262b3a;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    code_col := VerticalLayout {
+                        padding: 12px;
+                        spacing: 8px;
+                        code_head := HorizontalLayout {
+                            spacing: 6px;
+                            Text {
+                                color: #6f7790;
+                                font-size: 11px;
+                                font-weight: 700;
+                                horizontal-stretch: 1;
+                                text: b.lang == "" ? "code" : b.lang;
+                            }
+                            copy_btn := Rectangle {
+                                border-radius: 6px;
+                                height: 22px;
+                                width: 26px;
+                                background: copy_ta.has-hover ? #ffffff14 : transparent;
+                                image2 := Image {
+                                    colorize: #a9afc2;
+                                    height: 13px;
+                                    source: @image-url("images/copy.svg");
+                                    width: 13px;
+                                }
+                                copy_ta := TouchArea { mouse-cursor: pointer; clicked => { root.copy_clicked(b.text); } }
+                            }
+                            save_btn := Rectangle {
+                                border-radius: 6px;
+                                height: 22px;
+                                width: 26px;
+                                background: save_ta.has-hover ? #ffffff14 : transparent;
+                                image3 := Image {
+                                    colorize: #a9afc2;
+                                    height: 13px;
+                                    source: @image-url("images/download.svg");
+                                    width: 13px;
+                                }
+                                save_ta := TouchArea { mouse-cursor: pointer; clicked => { root.save_clicked(b.text, b.lang); } }
+                            }
+                        }
+                        Text {
+                            color: #c9d1f5;
+                            font-family: "Menlo";
+                            font-size: 13px;
+                            text: b.text;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                if b.kind == 2 || b.kind == 3 : tool := Rectangle {
+                    background: b.kind == 2 ? #1c1f33 : #14241f;
+                    border-color: b.kind == 2 ? #34306a : #1f4a3b;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    tool_row := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        image4 := Image {
+                            colorize: b.kind == 2 ? #a99bff : #34d399;
+                            height: 14px;
+                            source: b.kind == 2 ? @image-url("images/wrench.svg") : @image-url("images/circle-check.svg");
+                            width: 14px;
+                            y: 2px;
+                        }
+                        tool_texts := VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 3px;
+                            Text {
+                                color: #a9afc2;
+                                font-size: 12px;
+                                font-weight: 700;
+                                text: (b.kind == 2 ? "Calling " : "Result of ") + b.title;
+                            }
+                            Text {
+                                color: #a9afc2;
+                                font-family: "Menlo";
+                                font-size: 12px;
+                                text: b.text;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                }
+                if b.kind == 4 : note := Text {
+                    color: #f59e0b;
+                    font-size: 12px;
+                    text: b.text;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

@@ -69,6 +69,13 @@ opt-level = 3
 [profile.dev.package.graphing-calculator]
 opt-level = 1
 
+# The AI Assistant's model runs at a usable speed only optimised, even in debug builds.
+[profile.dev.package.candle-core]
+opt-level = 3
+
+[profile.dev.package.candle-transformers]
+opt-level = 3
+
 # Pop Stencil runs a model and per-pixel image work on every picture: optimized even in
 # debug builds (unoptimized, the model takes many seconds).
 [profile.dev.package.pop-stencil]

@@ -1,0 +1,695 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox, ListView, Switch, TextEdit, Slider } from "std-widgets.slint";
+import { Session, SessionRow } from "parts/session_row.slint";
+import { Message, MessageView } from "parts/message_view.slint";
+import { ModelInfo, ModelCard } from "parts/model_card.slint";
+import { ToolInfo, ToolRow } from "parts/tool_row.slint";
+import { Server, ServerRow } from "parts/server_row.slint";
+import { Tabs } from "parts/tabs.slint";
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    in-out property <[Session]> sessions: [];
+    in-out property <int> current: 0;
+    in-out property <string> chat_title: "New chat";
+    in-out property <[Message]> messages: [];
+    in-out property <string> composing: "";
+    in-out property <bool> busy: false;
+    in-out property <string> status: "Qwen2.5 1.5B · ready";
+    in-out property <int> right_tab: 0;
+    in-out property <int> engine: 0;
+    in-out property <[ModelInfo]> models: [];
+    in-out property <string> models_dir: "";
+    in-out property <string> server_url: "http://127.0.0.1:11434";
+    in-out property <string> server_model: "llama3.2";
+    in-out property <string> server_status: "";
+    in-out property <float> temperature: 0.7;
+    in-out property <string> max_tokens: "1024";
+    in-out property <[ToolInfo]> tools: [];
+    in-out property <[Server]> servers: [];
+    in-out property <string> mcp_status: "";
+    in-out property <string> project_dir: "";
+    in-out property <bool> project_mode: false;
+    in-out property <string> project_summary: "Choose a folder to talk about its code.";
+    in-out property <bool> agents: false;
+    in-out property <string> toast: "";
+    callback new_chat();
+    callback session_clicked(id: int);
+    callback session_removed(id: int);
+    callback send_clicked();
+    callback stop_clicked();
+    callback copy_text(text: string);
+    callback save_code(text: string, lang: string);
+    callback engine_changed(engine: int);
+    callback model_action(id: int);
+    callback server_test();
+    callback tool_toggled(name: string, on: bool);
+    callback mcp_add(address: string);
+    callback mcp_removed(index: int);
+    callback choose_project();
+    callback project_toggled(on: bool);
+    callback quick_prompt(text: string);
+    callback settings_changed();
+    callback background_done();
+    title: "Assistant";
+    preferred-width: 1360px;
+    preferred-height: 860px;
+    min-width: 980px;
+    min-height: 620px;
+    background: #0b0e16;
+
+
+
+    body := HorizontalLayout {
+        spacing: 0px;
+        sidebar := Rectangle {
+            background: #0f121b;
+            width: 260px;
+            side_col := VerticalLayout {
+                padding: 14px;
+                padding-bottom: 14px + root.safe-area-insets.bottom;
+                padding-top: 16px + root.safe-area-insets.top;
+                spacing: 10px;
+                brand := HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
+                    logo := Rectangle {
+                        background: @linear-gradient(135deg, #7c6cff 0%, #22d3ee 100%);
+                        border-radius: 10px;
+                        height: 34px;
+                        width: 34px;
+                        y: 3px;
+                        image1 := Image {
+                            colorize: #ffffff;
+                            height: 18px;
+                            source: @image-url("images/sparkles.svg");
+                            width: 18px;
+                        }
+                    }
+                    brand_text := VerticalLayout {
+                        alignment: center;
+                        Text {
+                            color: #e7e9f0;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Assistant";
+                        }
+                        Text {
+                            color: #6f7790;
+                            font-size: 10px;
+                            text: "runs on this device";
+                        }
+                    }
+                }
+                new_btn := Rectangle {
+                    border-radius: 9px;
+                    height: 34px;
+                    background: new_btn_ta.has-hover ? #8f81ff : #7c6cff;
+                    new_btn_row := HorizontalLayout {
+                        alignment: center;
+                        padding-left: 12px;
+                        padding-right: 12px;
+                        spacing: 7px;
+                        image2 := Image {
+                            colorize: #ffffff;
+                            height: 14px;
+                            source: @image-url("images/square-pen.svg");
+                            width: 14px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #ffffff;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "New chat";
+                            vertical-alignment: center;
+                        }
+                    }
+                    new_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.new_chat(); } }
+                }
+                Text {
+                    color: #6f7790;
+                    font-size: 10px;
+                    font-weight: 700;
+                    letter-spacing: 1px;
+                    text: "CHATS";
+                }
+                session_list := ListView {
+                    vertical-stretch: 1;
+                    for s in root.sessions : srow := SessionRow {
+                        selected: s.id == root.current;
+                        session: s;
+                        clicked => { root.session_clicked(s.id); }
+                        removed => { root.session_removed(s.id); }
+                    }
+                }
+                status_box := Rectangle {
+                    background: #161a26;
+                    border-radius: 10px;
+                    height: 40px;
+                    status_row := HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 10px;
+                        spacing: 8px;
+                        Rectangle {
+                            background: root.busy ? #f59e0b : #34d399;
+                            border-radius: 4px;
+                            height: 8px;
+                            width: 8px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #a9afc2;
+                            font-size: 11px;
+                            horizontal-stretch: 1;
+                            overflow: elide;
+                            text: root.status;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+        chat_col := VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 0px;
+            spacing: 0px;
+            chat_head := Rectangle {
+                background: #0b0e16;
+                height: 56px + root.safe-area-insets.top;
+                head_row := HorizontalLayout {
+                    padding-left: 24px;
+                    padding-right: 20px;
+                    padding-top: root.safe-area-insets.top;
+                    spacing: 10px;
+                    Text {
+                        color: #e7e9f0;
+                        font-size: 15px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                        text: root.chat_title;
+                        vertical-alignment: center;
+                    }
+                    if root.project_mode : proj_chip := Rectangle {
+                        background: #1f2a24;
+                        border-radius: 13px;
+                        height: 26px;
+                        min-width: 120px;
+                        y: (parent.height - self.height) / 2;
+                        proj_chip_row := HorizontalLayout {
+                            padding-left: 10px;
+                            padding-right: 10px;
+                            spacing: 6px;
+                            image3 := Image {
+                                colorize: #34d399;
+                                height: 13px;
+                                source: @image-url("images/folder-code.svg");
+                                width: 13px;
+                                y: 6px;
+                            }
+                            Text {
+                                color: #34d399;
+                                font-size: 11px;
+                                font-weight: 700;
+                                text: "Project assistant";
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    agents_row := HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            color: #6f7790;
+                            font-size: 11px;
+                            text: "Plan, do, review";
+                            vertical-alignment: center;
+                        }
+                        agents_sw := Switch {
+                            checked <=> root.agents;
+                            height: 22px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                    }
+                }
+                Rectangle {
+                    background: #262b3a;
+                    height: 1px;
+                    y: parent.height - 1px;
+                }
+            }
+            msg_list := ListView {
+                vertical-stretch: 1;
+                for m in root.messages : msg_item := VerticalLayout {
+                    padding-bottom: 8px;
+                    padding-left: 28px;
+                    padding-right: 28px;
+                    padding-top: 8px;
+                    mview := MessageView { msg: m; copy_clicked(text) => { clip.text = text; clip.select-all(); clip.copy(); root.copy_text(text); } save_clicked(text, lang) => { root.save_code(text, lang); } }
+                }
+            }
+            if root.messages.length == 0 : empty := VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                vertical-stretch: 10;
+                empty_logo := HorizontalLayout {
+                    alignment: center;
+                    image4 := Image {
+                        colorize: #7c6cff;
+                        height: 40px;
+                        source: @image-url("images/sparkles.svg");
+                        width: 40px;
+                    }
+                }
+                Text {
+                    color: #e7e9f0;
+                    font-size: 18px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    text: "Ask anything. It runs here, on this device.";
+                }
+                Text {
+                    color: #6f7790;
+                    font-size: 13px;
+                    horizontal-alignment: center;
+                    text: "It can call tools (a calculator, the clock, files in a project, MCP servers) and stream its answer as it writes.";
+                    wrap: word-wrap;
+                }
+            }
+            composer_wrap := Rectangle {
+                height: 128px + root.safe-area-insets.bottom;
+                composer := Rectangle {
+                    background: #151925;
+                    border-color: #262b3a;
+                    border-radius: 16px;
+                    border-width: 1px;
+                    height: parent.height - 24px - root.safe-area-insets.bottom;
+                    width: parent.width - 48px;
+                    x: 24px;
+                    y: 12px;
+                    comp_row := HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        prompt := TextEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "Message the assistant";
+                            text <=> root.composing;
+                            wrap: word-wrap;
+                        }
+                        send := Rectangle {
+                            border-radius: 12px;
+                            height: 44px;
+                            width: 44px;
+                            y: parent.height - self.height - 10px;
+                            background: root.busy ? #ef4444 : send_ta.has-hover ? #8f81ff : #7c6cff;
+                            image5 := Image {
+                                colorize: #ffffff;
+                                height: 18px;
+                                source: root.busy ? @image-url("images/square.svg") : @image-url("images/arrow-up.svg");
+                                width: 18px;
+                            }
+                            send_ta := TouchArea { mouse-cursor: pointer; clicked => { if (root.busy) { root.stop_clicked(); } else { root.send_clicked(); } } }
+                        }
+                    }
+                }
+            }
+        }
+        right := Rectangle {
+            background: #111522;
+            width: 330px;
+            Rectangle {
+                background: #262b3a;
+                height: parent.height;
+                width: 1px;
+                x: 0px;
+            }
+            right_col := VerticalLayout {
+                padding: 14px;
+                padding-bottom: 14px + root.safe-area-insets.bottom;
+                padding-right: 14px + root.safe-area-insets.right;
+                padding-top: 14px + root.safe-area-insets.top;
+                spacing: 12px;
+                rtabs := Tabs {
+                    current <=> root.right_tab;
+                    items: ["Model", "Tools", "Project"];
+                }
+                if root.right_tab == 0 : model_tab := VerticalLayout {
+                    spacing: 10px;
+                    vertical-stretch: 1;
+                    Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        text: "ENGINE";
+                    }
+                    engine_tabs := Tabs {
+                        current <=> root.engine;
+                        items: ["Built in", "Ollama", "Server"];
+                        picked(index) => { root.engine_changed(index); }
+                    }
+                    if root.engine == 0 : model_list := ListView {
+                        vertical-stretch: 1;
+                        for md in root.models : model_item := VerticalLayout {
+                            padding-bottom: 8px;
+                            mcard := ModelCard { model: md; action => { root.model_action(md.id); } }
+                        }
+                    }
+                    if root.engine == 0 : mdir := Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        text: "GGUF models, run by the built-in engine (Rust, no server). Kept in " + root.models_dir;
+                        wrap: word-wrap;
+                    }
+                    if root.engine != 0 : server_box := VerticalLayout {
+                        spacing: 8px;
+                        Text {
+                            color: #a9afc2;
+                            font-size: 12px;
+                            text: root.engine == 1 ? "Ollama on this computer or your network" : "Any OpenAI-compatible server, such as llama.cpp's llama-server";
+                            wrap: word-wrap;
+                        }
+                        srv_url := LineEdit { text <=> root.server_url; accepted => { root.settings_changed(); } }
+                        srv_model := LineEdit {
+                            placeholder-text: "model name";
+                            text <=> root.server_model;
+                            accepted => { root.settings_changed(); }
+                        }
+                        srv_test := Rectangle {
+                            border-radius: 9px;
+                            height: 34px;
+                            background: srv_test_ta.has-hover ? #262b3d : #1a1e2c;
+                            border-width: 1px;
+                            border-color: #262b3a;
+                            srv_test_row := HorizontalLayout {
+                                alignment: center;
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 7px;
+                                image6 := Image {
+                                    colorize: #a9afc2;
+                                    height: 14px;
+                                    source: @image-url("images/plug.svg");
+                                    width: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #e7e9f0;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "Test the connection";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            srv_test_ta := TouchArea { mouse-cursor: pointer; clicked => { root.server_test(); } }
+                        }
+                        Text {
+                            color: #a9afc2;
+                            font-size: 12px;
+                            text: root.server_status;
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.engine != 0 : model_spacer := Rectangle { vertical-stretch: 1; }
+                    Text {
+                        color: #a9afc2;
+                        font-size: 12px;
+                        text: "Temperature " + Math.round(root.temperature * 10) / 10;
+                    }
+                    temp_slider := Slider {
+                        height: 24px;
+                        maximum: 1.5;
+                        minimum: 0;
+                        value <=> root.temperature;
+                        released(value) => { root.settings_changed(); }
+                    }
+                }
+                if root.right_tab == 1 : tools_tab := VerticalLayout {
+                    spacing: 8px;
+                    vertical-stretch: 1;
+                    Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        text: "TOOLS THE MODEL CAN CALL";
+                    }
+                    tool_list := ListView {
+                        vertical-stretch: 3;
+                        for t in root.tools : trow := ToolRow { tool: t; toggled(on) => { root.tool_toggled(t.name, on); } }
+                    }
+                    Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        text: "MCP SERVERS";
+                    }
+                    server_list := ListView {
+                        vertical-stretch: 2;
+                        for sv[i] in root.servers : srv_item := VerticalLayout {
+                            padding-bottom: 6px;
+                            svrow := ServerRow { server: sv; removed => { root.mcp_removed(i); } }
+                        }
+                    }
+                    mcp_row := HorizontalLayout {
+                        spacing: 6px;
+                        mcp_edit := LineEdit {
+                            horizontal-stretch: 1;
+                            placeholder-text: "http://…/mcp, or a command";
+                            accepted(text) => { root.mcp_add(self.text); self.text = ""; }
+                        }
+                        mcp_btn := Rectangle {
+                            border-radius: 9px;
+                            height: 34px;
+                            background: mcp_btn_ta.has-hover ? #262b3d : #1a1e2c;
+                            border-width: 1px;
+                            border-color: #262b3a;
+                            mcp_btn_row := HorizontalLayout {
+                                alignment: center;
+                                padding-left: 12px;
+                                padding-right: 12px;
+                                spacing: 7px;
+                                image7 := Image {
+                                    colorize: #a9afc2;
+                                    height: 14px;
+                                    source: @image-url("images/plus.svg");
+                                    width: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #e7e9f0;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "Add";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            mcp_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.mcp_add(mcp_edit.text); mcp_edit.text = ""; } }
+                        }
+                    }
+                    Text {
+                        color: #a9afc2;
+                        font-size: 11px;
+                        text: root.mcp_status;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.right_tab == 2 : proj_tab := VerticalLayout {
+                    spacing: 10px;
+                    vertical-stretch: 1;
+                    Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        text: "PROJECT ASSISTANT";
+                    }
+                    Text {
+                        color: #a9afc2;
+                        font-size: 12px;
+                        text: "Point it at a folder: it reads the files there (and nothing else) to answer about the code.";
+                        wrap: word-wrap;
+                    }
+                    dir_box := Rectangle {
+                        background: #1a1e2c;
+                        border-color: #262b3a;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        height: 40px;
+                        Text {
+                            color: #e7e9f0;
+                            font-size: 12px;
+                            height: parent.height;
+                            overflow: elide;
+                            text: root.project_dir == "" ? "No folder" : root.project_dir;
+                            vertical-alignment: center;
+                            width: parent.width - 20px;
+                            x: 10px;
+                        }
+                    }
+                    dir_btn := Rectangle {
+                        border-radius: 9px;
+                        height: 34px;
+                        background: dir_btn_ta.has-hover ? #262b3d : #1a1e2c;
+                        border-width: 1px;
+                        border-color: #262b3a;
+                        dir_btn_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 7px;
+                            image8 := Image {
+                                colorize: #a9afc2;
+                                height: 14px;
+                                source: @image-url("images/folder-open.svg");
+                                width: 14px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #e7e9f0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Choose a folder";
+                                vertical-alignment: center;
+                            }
+                        }
+                        dir_btn_ta := TouchArea { mouse-cursor: pointer; clicked => { root.choose_project(); } }
+                    }
+                    pm_row := HorizontalLayout {
+                        spacing: 10px;
+                        pm_sw := Switch {
+                            checked <=> root.project_mode;
+                            height: 22px;
+                            toggled => { root.project_toggled(self.checked); }
+                        }
+                        Text {
+                            color: #e7e9f0;
+                            font-size: 12px;
+                            text: "Answer about this project";
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        color: #a9afc2;
+                        font-size: 12px;
+                        text: root.project_summary;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        color: #6f7790;
+                        font-size: 10px;
+                        font-weight: 700;
+                        letter-spacing: 1px;
+                        text: "TRY";
+                    }
+                    qp0 := Rectangle {
+                        border-radius: 9px;
+                        height: 34px;
+                        background: qp0_ta.has-hover ? #262b3d : #1a1e2c;
+                        border-width: 1px;
+                        border-color: #262b3a;
+                        qp0_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 7px;
+                            image9 := Image {
+                                colorize: #a9afc2;
+                                height: 14px;
+                                source: @image-url("images/corner-down-right.svg");
+                                width: 14px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #e7e9f0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "What does this project do?";
+                                vertical-alignment: center;
+                            }
+                        }
+                        qp0_ta := TouchArea { mouse-cursor: pointer; clicked => { root.quick_prompt("What does this project do?"); } }
+                    }
+                    qp1 := Rectangle {
+                        border-radius: 9px;
+                        height: 34px;
+                        background: qp1_ta.has-hover ? #262b3d : #1a1e2c;
+                        border-width: 1px;
+                        border-color: #262b3a;
+                        qp1_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 7px;
+                            image10 := Image {
+                                colorize: #a9afc2;
+                                height: 14px;
+                                source: @image-url("images/corner-down-right.svg");
+                                width: 14px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #e7e9f0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Find the TODOs and say which matter most";
+                                vertical-alignment: center;
+                            }
+                        }
+                        qp1_ta := TouchArea { mouse-cursor: pointer; clicked => { root.quick_prompt("Find the TODOs and say which matter most"); } }
+                    }
+                    qp2 := Rectangle {
+                        border-radius: 9px;
+                        height: 34px;
+                        background: qp2_ta.has-hover ? #262b3d : #1a1e2c;
+                        border-width: 1px;
+                        border-color: #262b3a;
+                        qp2_row := HorizontalLayout {
+                            alignment: center;
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 7px;
+                            image11 := Image {
+                                colorize: #a9afc2;
+                                height: 14px;
+                                source: @image-url("images/corner-down-right.svg");
+                                width: 14px;
+                                y: (parent.height - self.height) / 2;
+                            }
+                            Text {
+                                color: #e7e9f0;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Suggest tests for the main module";
+                                vertical-alignment: center;
+                            }
+                        }
+                        qp2_ta := TouchArea { mouse-cursor: pointer; clicked => { root.quick_prompt("Suggest tests for the main module"); } }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #2c3246f2;
+        border-radius: 12px;
+        height: 38px;
+        width: min(520px, parent.width - 48px);
+        x: (parent.width - self.width) / 2;
+        y: 22px + root.safe-area-insets.top;
+        Text {
+            color: #e7e9f0;
+            font-size: 12px;
+            horizontal-alignment: center;
+            text: root.toast;
+            vertical-alignment: center;
+        }
+    }
+    clip := TextInput {
+        height: 0px;
+        read-only: true;
+        visible: false;
+        width: 0px;
+    }
+}

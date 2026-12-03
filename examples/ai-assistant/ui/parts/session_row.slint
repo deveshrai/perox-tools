@@ -1,0 +1,57 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Session { id: int, title: string, when: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component SessionRow inherits Rectangle {
+    in property <Session> session: { id: 0, title: "Explain lifetimes in Rust", when: "Today" };
+    in property <bool> selected: false;
+    callback clicked();
+    callback removed();
+    height: 44px;
+    border-radius: 10px;
+    background: root.selected ? #262b3d : ta.has-hover ? #1b2030 : transparent;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 6px;
+        spacing: 8px;
+        image1 := Image {
+            colorize: #6f7790;
+            height: 14px;
+            source: @image-url("images/message-square.svg");
+            width: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        texts := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            Text {
+                color: root.selected ? #ffffff : #a9afc2;
+                font-size: 13px;
+                font-weight: root.selected ? 600 : 400;
+                overflow: elide;
+                text: root.session.title;
+            }
+            Text {
+                color: #6f7790;
+                font-size: 10px;
+                text: root.session.when;
+            }
+        }
+        if root.selected : del := Rectangle {
+            border-radius: 6px;
+            height: 24px;
+            width: 24px;
+            y: (parent.height - self.height) / 2;
+            image2 := Image {
+                colorize: #6f7790;
+                height: 12px;
+                source: @image-url("images/trash-2.svg");
+                width: 12px;
+            }
+            del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}

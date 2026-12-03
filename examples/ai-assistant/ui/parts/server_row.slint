@@ -1,0 +1,57 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Server { name: string, address: string, status: string, ok: bool, tools: int }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ServerRow inherits Rectangle {
+    in property <Server> server: { name: "PeroxIDE", address: "http://127.0.0.1:27897/mcp", status: "12 tools", ok: true, tools: 12 };
+    callback removed();
+    border-radius: 10px;
+    background: #1a1e2c;
+    border-width: 1px;
+    border-color: #262b3a;
+    min-height: 52px;
+
+    row := HorizontalLayout {
+        padding: 10px;
+        spacing: 10px;
+        Rectangle {
+            background: root.server.ok ? #34d399 : #f87171;
+            border-radius: 4px;
+            height: 8px;
+            width: 8px;
+            y: (parent.height - self.height) / 2;
+        }
+        texts := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #e7e9f0;
+                font-size: 12px;
+                font-weight: 700;
+                text: root.server.name;
+            }
+            Text {
+                color: #6f7790;
+                font-size: 10px;
+                overflow: elide;
+                text: root.server.address + "  ·  " + root.server.status;
+            }
+        }
+        del := Rectangle {
+            border-radius: 6px;
+            height: 24px;
+            width: 24px;
+            y: (parent.height - self.height) / 2;
+            background: del_ta.has-hover ? #ffffff14 : transparent;
+            image1 := Image {
+                colorize: #6f7790;
+                height: 12px;
+                source: @image-url("images/x.svg");
+                width: 12px;
+            }
+            del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}
