@@ -30,19 +30,31 @@ pub fn wire(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> 
         Ok(())
     }
     let mut work = src.to_owned();
+    // Inside a `for` or `if` (a page shown only sometimes) the root can't reach the
+    // canvas by id: the canvas reports its size itself, as it changes.
+    let doc = perox_slint::parse(src);
+    let hidden = doc.component(comp).is_some_and(|c| {
+        c.find(id).is_some_and(|path| {
+            (1..=path.len()).any(|n| c.at(&path[..n]).is_some_and(|e| e.header.is_some()))
+        })
+    });
     step(&mut work, |w| {
         edit::declare_property(w, comp, "in", &format!("{id}_image"), "image", None)
     })?;
     for side in ["width", "height"] {
         step(&mut work, |w| {
-            edit::declare_property(
-                w,
-                comp,
-                "out",
-                &format!("{id}_{side}"),
-                "length",
-                Some(&format!("{id}.{side}")),
-            )
+            if hidden {
+                edit::declare_property(w, comp, "in-out", &format!("{id}_{side}"), "length", None)
+            } else {
+                edit::declare_property(
+                    w,
+                    comp,
+                    "out",
+                    &format!("{id}_{side}"),
+                    "length",
+                    Some(&format!("{id}.{side}")),
+                )
+            }
         })?;
     }
     step(&mut work, |w| {
@@ -63,7 +75,13 @@ pub fn wire(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> 
                 &path,
                 &format!("changed {side}"),
                 &[],
-                &format!("root.{id}_resized();"),
+                &if hidden {
+                    format!(
+                        "root.{id}_width = self.width; root.{id}_height = self.height; root.{id}_resized();"
+                    )
+                } else {
+                    format!("root.{id}_resized();")
+                },
             )
         })?;
     }
@@ -73,6 +91,16 @@ pub fn wire(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_canvas_on_a_page_reports_its_size() {
+        let src = "export component Main inherits Window {\n    in property <int> page;\n    VerticalBox {\n        if root.page == 1 : VerticalBox {\n            plot := Image { }\n        }\n    }\n}\n";
+        let out = wire(src, "Main", "plot").unwrap();
+        assert!(!out.contains("plot.width"), "{out}");
+        assert!(out.contains("in-out property <length> plot_width"), "{out}");
+        assert!(out.contains("root.plot_width = self.width;"), "{out}");
+        assert!(perox_slint::parse(&out).errors.is_empty());
+    }
 
     #[test]
     fn a_canvas_is_wired_for_drawing() {
