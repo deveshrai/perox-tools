@@ -14,6 +14,8 @@ pub enum Val {
     Bool(bool),
     /// A resource reference (`@mipmap/ic_launcher` is 0x7f010000 in our tables).
     Ref(u32),
+    /// A size in dp (`1280dp`).
+    Dp(u32),
 }
 
 #[derive(Debug, Clone)]
@@ -91,6 +93,9 @@ pub fn attr_id(name: &str) -> Option<u32> {
         "required" => 0x0101_028e,
         "extractNativeLibs" => 0x0101_04ea,
         "resizeableActivity" => 0x0101_04f6,
+        "gravity" => 0x0101_00af,
+        "defaultWidth" => 0x0101_04f4,
+        "defaultHeight" => 0x0101_04f5,
         _ => return None,
     })
 }
@@ -222,6 +227,8 @@ pub fn encode(root: &El) -> Result<Vec<u8>, String> {
                 Val::Hex(v) => (NONE, 0x11, *v),
                 Val::Bool(b) => (NONE, 0x12, if *b { NONE } else { 0 }),
                 Val::Ref(id) => (NONE, 0x01, *id),
+                // TYPE_DIMENSION: the whole number, radix 23p0, unit dip.
+                Val::Dp(v) => (NONE, 0x05, (*v << 8) | 1),
             };
             u32le(body, raw);
             u16le(body, 8);

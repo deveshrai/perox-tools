@@ -40,12 +40,15 @@ pub struct ApkSpec {
     pub icon: Option<PathBuf>,
     /// `(class, theme)`: more activities (from `dex`; not exported).
     pub activities: Vec<(String, Option<u32>)>,
+    /// The window's size in dp where apps get windows (Samsung DeX, desktop windowing):
+    /// the main form's preferred size, as the app opens on a desktop system.
+    pub window: Option<(u32, u32)>,
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
 /// handling its own configuration changes (a resize or keyboard doesn't restart it).
 pub fn manifest(s: &ApkSpec) -> El {
-    let activity = El::new("activity")
+    let mut activity = El::new("activity")
         .a("name", Val::Str("android.app.NativeActivity".into()))
         .a("label", Val::Str(s.label.clone()))
         .a("exported", Val::Bool(true))
@@ -66,6 +69,15 @@ pub fn manifest(s: &ApkSpec) -> El {
                         .a("name", Val::Str("android.intent.category.LAUNCHER".into())),
                 ),
         );
+    if let Some((w, h)) = s.window {
+        // center
+        activity = activity.child(
+            El::new("layout")
+                .a("defaultWidth", Val::Dp(w))
+                .a("defaultHeight", Val::Dp(h))
+                .a("gravity", Val::Hex(0x11)),
+        );
+    }
     let mut app = El::new("application").a("label", Val::Str(s.label.clone()));
     if s.icon.is_some() {
         app = app.a("icon", Val::Ref(arsc::ICON_ID));
@@ -154,6 +166,35 @@ pub fn app_key(log: &mut dyn FnMut(&str)) -> Result<apksig::Identity, String> {
     apksig::Identity::from_secret(&secret, "PeroxIDE apps")
 }
 
+/// The main form's preferred size (`preferred-width: 1280px` on the component that
+/// inherits Window, in a `.slint` file under `ui/`): Slint's logical pixels are dp.
+pub fn window_size(project: &Path) -> Option<(u32, u32)> {
+    let ui = project.join("ui");
+    let mut files: Vec<PathBuf> = std::fs::read_dir(&ui)
+        .ok()?
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.extension().is_some_and(|e| e == "slint"))
+        .collect();
+    // main_window.slint first.
+    files.sort_by_key(|p| !p.ends_with("main_window.slint"));
+    files.iter().find_map(|f| {
+        let text = std::fs::read_to_string(f).ok()?;
+        let body = &text[text.find("inherits Window")?..];
+        let px = |name: &str| -> Option<u32> {
+            let at = body.find(&format!("{name}:"))? + name.len() + 1;
+            let v = body[at..].trim_start();
+            let end = v.find("px")?;
+            v[..end]
+                .trim()
+                .parse::<f32>()
+                .ok()
+                .map(|n| n.round() as u32)
+        };
+        Some((px("preferred-width")?, px("preferred-height")?))
+    })
+}
+
 /// Packages an app's Android library (`lib<name>.so`, built for aarch64-linux-android)
 /// as `<out>/<name>.apk`, with the app's Android settings (`AppInfo::android`).
 pub fn package_app(
@@ -188,6 +229,7 @@ pub fn package_app(
         providers: vec![],
         icon: info.icon.clone(),
         activities: vec![],
+        window: window_size(&info.project),
     };
     std::fs::create_dir_all(out).map_err(|e| e.to_string())?;
     let apk = out.join(format!("{}.apk", info.name));
@@ -342,6 +384,7 @@ mod tests {
             providers: vec![("dev.perox.test.Files".into(), "dev.perox.test.files".into())],
             icon: None,
             activities: vec![],
+            window: Some((1280, 800)),
         };
         let b = axml::encode(&manifest(&s)).unwrap();
         assert_eq!(&b[..2], &[3, 0]);
@@ -355,5 +398,24 @@ mod tests {
             u32::from_le_bytes(b[4..8].try_into().unwrap()) as usize,
             b.len()
         );
+    }
+
+    #[test]
+    fn window_size_from_the_main_form() {
+        let dir = std::env::temp_dir().join(format!("perox-winsize-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("ui")).unwrap();
+        std::fs::write(
+            dir.join("ui/about_dialog.slint"),
+            "export component AboutDialog inherits Dialog { preferred-width: 300px; preferred-height: 200px; }",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("ui/main_window.slint"),
+            "import { Button } from \"std-widgets.slint\";\nexport component MainWindow inherits Window {\n    preferred-width: 1280px;\n    preferred-height: 800.4px;\n    title: \"x\";\n}\n",
+        )
+        .unwrap();
+        assert_eq!(window_size(&dir), Some((1280, 800)));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(window_size(&dir), None);
     }
 }

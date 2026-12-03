@@ -54,6 +54,8 @@ fn main() {
         } else {
             vec![]
         },
+        // An IDE wants room: its window where apps get windows (DeX, desktop windowing).
+        window: Some((1280, 800)),
     };
     build(&spec, &id, std::path::Path::new(out)).unwrap();
     println!("{out}");
