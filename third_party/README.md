@@ -28,3 +28,11 @@ How the apps PeroxIDE makes run on Android.
   `safe-area-insets`; apps that didn't pad for it had their top 70 px or so hidden. The
   app is now drawn below the caption bar, in a window that much shorter, with touch and
   mouse positions moved to match, as on a desktop system.
+
+## winit 0.30.13
+
+`src/platform_impl/android/mod.rs`: winit stopped redrawing when the activity was paused
+and started again on resume. On a phone paused means hidden, but in desktop windowing
+(Samsung DeX), split screen and under a dialog-like activity such as Android's installer,
+a paused window is still on screen: PeroxIDE froze there (no frames, so its MCP server
+answered "not on screen"). It now keeps drawing until the activity is stopped.

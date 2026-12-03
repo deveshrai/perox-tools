@@ -116,3 +116,5 @@ egui-wgpu = { path = "third_party/egui-wgpu" }
 rfd = { path = "third_party/rfd" }
 # Slint's Android backend with its Java helper prebuilt (the samples run on Android too).
 i-slint-backend-android-activity = { path = "third_party/i-slint-backend-android-activity" }
+# winit: on Android a paused window (DeX, split screen, under the installer) keeps drawing.
+winit = { path = "third_party/winit" }
