@@ -43,6 +43,10 @@ pub struct AndroidWindowAdapter {
     light_system_bars: Cell<Option<bool>>,
     /// The offset at which the Slint view is drawn in the native window (account for status bar)
     pub offset: Cell<PhysicalPosition>,
+    /// PeroxIDE patch: the height of the caption bar of a desktop-style window (Samsung
+    /// DeX, Android's desktop windowing), in pixels. The app is drawn below it (`offset`),
+    /// in a window that much shorter, as on a desktop system; 0 elsewhere.
+    caption: Cell<i32>,
 
     /// Whether the cursor handle should be shown.
     /// They are shown when taping, but hidden whenever keys are pressed
@@ -63,9 +67,11 @@ impl WindowAdapter for AndroidWindowAdapter {
         &self.window
     }
     fn size(&self) -> PhysicalSize {
+        // PeroxIDE patch: below the caption bar of a desktop-style window.
+        let caption = self.caption.get();
         self.app.native_window().map_or_else(Default::default, |w| PhysicalSize {
             width: w.width() as u32,
-            height: w.height() as u32,
+            height: (w.height() - caption).max(1) as u32,
         })
     }
     fn renderer(&self) -> &dyn i_slint_core::platform::Renderer {
@@ -190,7 +196,11 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
         if self.fullscreen.get() {
             Default::default()
         } else {
-            self.java_helper.get_safe_area().unwrap_or_else(|e| print_jni_error(&self.app, e))
+            let mut area =
+                self.java_helper.get_safe_area().unwrap_or_else(|e| print_jni_error(&self.app, e));
+            // PeroxIDE patch: the caption bar is above the app, not over it.
+            area.top = (area.top - self.caption.get()).max(0);
+            area
         }
     }
 }
@@ -222,6 +232,7 @@ impl AndroidWindowAdapter {
             fullscreen: Cell::new(false),
             light_system_bars: Cell::new(None),
             offset: Default::default(),
+            caption: Cell::new(0),
             show_cursor_handles: Cell::new(false),
             long_press: RefCell::default(),
             show_menu_on_release: Cell::new(false),
@@ -616,7 +627,18 @@ impl AndroidWindowAdapter {
 
     fn resize(&self) -> Result<(), PlatformError> {
         let Some(win) = self.app.native_window() else { return Ok(()) };
-        let size = PhysicalSize { width: win.width() as u32, height: win.height() as u32 };
+        // PeroxIDE patch: the caption bar's height, read on each resize (entering or
+        // leaving a desktop-style window resizes).
+        let caption = if self.fullscreen.get() {
+            0
+        } else {
+            self.java_helper.get_caption_height().unwrap_or(0).clamp(0, win.height() / 2)
+        };
+        self.caption.set(caption);
+        let size = PhysicalSize {
+            width: win.width() as u32,
+            height: (win.height() - caption).max(1) as u32,
+        };
 
         let scale_factor = self.window.scale_factor();
         self.window.dispatch_event_with_result(WindowEvent::Resized {
@@ -627,7 +649,7 @@ impl AndroidWindowAdapter {
                 .map(|internal| internal.safe_area_inset().to_logical(scale_factor))
                 .unwrap_or_default(),
         );
-        self.offset.set(Default::default());
+        self.offset.set(PhysicalPosition::new(0, caption));
         Ok(())
     }
 
@@ -658,6 +680,9 @@ impl AndroidWindowAdapter {
         keyboard: PhysicalEdges,
     ) {
         let scale_factor = self.window.scale_factor();
+        // PeroxIDE patch: the caption bar is above the app (see `caption`).
+        let mut safe_area = safe_area;
+        safe_area.top = (safe_area.top - self.caption.get()).max(0);
         WindowInner::from_pub(&self.window)
             .set_window_item_safe_area(safe_area.to_logical(scale_factor));
 

@@ -69,6 +69,10 @@ bind_java_type! {
             name = "get_safe_area",
             sig = () -> AndroidRect,
         },
+        fn get_caption_height {
+            name = "get_caption_height",
+            sig = () -> jint,
+        },
         fn get_view_rect {
             name = "get_view_rect",
             sig = () -> AndroidRect,
@@ -626,6 +630,11 @@ impl JavaHelper {
             let bottom = rect.bottom(env)?;
             Ok(PhysicalEdges::new(top, bottom, left, right))
         })
+    }
+
+    /// PeroxIDE patch: the caption bar's height in a desktop-style window, in pixels.
+    pub fn get_caption_height(&self) -> Result<i32, jni::errors::Error> {
+        self.with_jni_env(|env, helper| helper.get_caption_height(env))
     }
 
     pub fn set_handle_color(&self, color: Color) -> Result<(), jni::errors::Error> {

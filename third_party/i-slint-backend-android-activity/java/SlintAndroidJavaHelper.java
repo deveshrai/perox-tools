@@ -695,6 +695,16 @@ public class SlintAndroidJavaHelper {
         return new Rect(rootView.getLeft(), rootView.getTop(), rootView.getRight(), rootView.getBottom());
     }
 
+    // PeroxIDE patch: the caption bar's height in a desktop-style window (Samsung DeX,
+    // Android's desktop windowing), in pixels; 0 elsewhere. The app is drawn below it.
+    public int get_caption_height() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            return mActivity.getWindowManager().getCurrentWindowMetrics().getWindowInsets()
+                    .getInsets(WindowInsets.Type.captionBar()).top;
+        }
+        return 0;
+    }
+
     // On SDK level < 30, returns the inset for the safe area and the keyboard.
     // On SDK level >= 30, returns the inset for the safe area only.
     public Rect get_safe_area() {

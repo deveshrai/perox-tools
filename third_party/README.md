@@ -12,3 +12,19 @@ the textures egui had released that frame, and those requests were lost: the GPU
 textures were never freed. Each designer preview replaced while the IDE wasn't drawn
 leaked its textures (measured: about 2 MB per form opened, 3,951 live textures after 80).
 The patch submits pending uploads and frees them on that path too.
+
+## i-slint-backend-android-activity 1.19.0
+
+How the apps PeroxIDE makes run on Android.
+
+- `build.rs`: upstream compiles the Java helper with javac and d8, which an Android device
+  doesn't have, so `java/classes.dex` ships prebuilt and is only copied. After changing
+  `java/SlintAndroidJavaHelper.java`, rebuild it on a computer with a JDK and the Android
+  SDK: `javac --release 8 -classpath <android-35 android.jar>`, then
+  `d8 --release --min-api 23 --lib <android.jar>` on the classes.
+- `androidwindowadapter.rs`, `javahelper.rs`, the Java helper's `get_caption_height`: in a
+  desktop-style window (Samsung DeX, Android's desktop windowing) the system draws its
+  caption bar over the top of the app's surface. Upstream leaves that to each app's
+  `safe-area-insets`; apps that didn't pad for it had their top 70 px or so hidden. The
+  app is now drawn below the caption bar, in a window that much shorter, with touch and
+  mouse positions moved to match, as on a desktop system.
