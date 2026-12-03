@@ -435,7 +435,7 @@ struct Metrics {
 type LineInlays = Vec<(usize, usize)>;
 
 fn inlays_on(st: &EditorState, line: usize) -> LineInlays {
-    if st.deco.inlays.is_empty() {
+    if st.deco.inlays.is_empty() || line >= st.core.doc.len_lines() {
         return Vec::new();
     }
     let rope = st.core.doc.rope();
@@ -541,6 +541,8 @@ pub fn show(
         });
         handle_keys(ui, st, recency, &mut out);
     }
+    // Keys and the find bar may have added or removed lines.
+    let n_lines = st.core.doc.len_lines();
 
     let max_cols = longest_line(st) + 8;
     let content = Vec2::new(
@@ -2027,6 +2029,40 @@ pub fn markdown(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Deleting lines with a key mustn't leave that frame drawing lines that are gone
+    /// (it panicked on a tablet: "line index 3, line count 2").
+    #[test]
+    fn a_frame_that_deletes_lines_draws_only_what_is_left() {
+        let ctx = egui::Context::default();
+        let mut st = EditorState::new("one\ntwo\nthree\nfour\n", Lang::Rust);
+        let mut recency = crate::completion::Recency::default();
+        st.focus_requested = true;
+        let mut frame = |st: &mut EditorState, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                show(ui, st, &mut recency, "ed");
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut st, Vec::new());
+        frame(&mut st, Vec::new());
+        st.core.select_range(3..st.core.doc.len_chars());
+        let key = egui::Event::Key {
+            key: Key::Backspace,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut st, vec![key]);
+        assert_eq!(st.core.doc.rope().to_string(), "one");
+        frame(&mut st, Vec::new());
+    }
 
     #[test]
     fn breakpoints_follow_edits() {
