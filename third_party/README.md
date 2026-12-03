@@ -36,3 +36,10 @@ and started again on resume. On a phone paused means hidden, but in desktop wind
 (Samsung DeX), split screen and under a dialog-like activity such as Android's installer,
 a paused window is still on screen: PeroxIDE froze there (no frames, so its MCP server
 answered "not on screen"). It now keeps drawing until the activity is stopped.
+
+Also in `src/platform_impl/android/mod.rs`, for keyboards and mice (Samsung DeX, USB and
+Bluetooth): winit never sent `ModifiersChanged` on Android, so no Ctrl/Alt/Shift shortcut
+worked; it now follows each key's meta state. And a mouse was turned into touches, with
+hovering, the wheel and the other buttons dropped: mouse events now give `CursorMoved`
+(hover too), `CursorEntered`/`CursorLeft`, `MouseWheel` and `MouseInput` for the left,
+right, middle, back and forward buttons. Fingers and pens are touches as before.

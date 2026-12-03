@@ -143,6 +143,10 @@ pub struct EventLoop<T: 'static> {
     cause: StartCause,
     ignore_volume_keys: bool,
     combining_accent: Option<char>,
+    // PeroxIDE patch: Shift, Ctrl, Alt and Meta as last told to the app.
+    modifiers: crate::keyboard::ModifiersState,
+    // PeroxIDE patch: the mouse buttons held, as last told to the app.
+    mouse_buttons: u8,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -192,6 +196,8 @@ impl<T: 'static> EventLoop<T> {
             cause: StartCause::Init,
             ignore_volume_keys: attributes.ignore_volume_keys,
             combining_accent: None,
+            modifiers: Default::default(),
+            mouse_buttons: 0,
         })
     }
 
@@ -381,6 +387,78 @@ impl<T: 'static> EventLoop<T> {
                 let window_id = window::WindowId(WindowId);
                 let device_id = event::DeviceId(DeviceId(motion_event.device_id()));
 
+                // PeroxIDE patch: a mouse is a mouse (DeX, a USB or Bluetooth mouse):
+                // upstream turned it into touches and dropped hovering, the wheel and
+                // every button but the first. Hover moves the cursor (hover highlights,
+                // pointer shapes), the wheel scrolls, right and middle click work.
+                if motion_event.pointer_count() > 0
+                    && motion_event.pointer_at_index(0).tool_type()
+                        == android_activity::input::ToolType::Mouse
+                {
+                    let pointer = motion_event.pointer_at_index(0);
+                    let position = PhysicalPosition { x: pointer.x() as f64, y: pointer.y() as f64 };
+                    let action = motion_event.action();
+                    let send = |callback: &mut F, this: &Self, event| {
+                        callback(event::Event::WindowEvent { window_id, event }, this.window_target())
+                    };
+                    match action {
+                        MotionAction::HoverEnter => {
+                            send(callback, self, event::WindowEvent::CursorEntered { device_id })
+                        },
+                        MotionAction::HoverExit => {
+                            send(callback, self, event::WindowEvent::CursorLeft { device_id })
+                        },
+                        _ => {},
+                    }
+                    if action != MotionAction::HoverExit {
+                        send(callback, self, event::WindowEvent::CursorMoved { device_id, position });
+                    }
+                    if action == MotionAction::Scroll {
+                        use android_activity::input::Axis;
+                        let v = pointer.axis_value(Axis::Vscroll);
+                        let h = pointer.axis_value(Axis::Hscroll);
+                        send(callback, self, event::WindowEvent::MouseWheel {
+                            device_id,
+                            delta: event::MouseScrollDelta::LineDelta(-h, v),
+                            phase: event::TouchPhase::Moved,
+                        });
+                    }
+                    // Buttons: what's held now against what was. A press with no button
+                    // state (some mice, injected taps) is the primary button.
+                    let b = motion_event.button_state();
+                    let mut held = u8::from(b.primary())
+                        | u8::from(b.secondary()) << 1
+                        | u8::from(b.teriary()) << 2
+                        | u8::from(b.back()) << 3
+                        | u8::from(b.forward()) << 4;
+                    match action {
+                        MotionAction::Down if held == 0 => held = 1,
+                        MotionAction::Move if held == 0 => held = self.mouse_buttons,
+                        MotionAction::Up | MotionAction::Cancel => held = 0,
+                        _ => {},
+                    }
+                    let buttons = [
+                        event::MouseButton::Left,
+                        event::MouseButton::Right,
+                        event::MouseButton::Middle,
+                        event::MouseButton::Back,
+                        event::MouseButton::Forward,
+                    ];
+                    for (i, button) in buttons.into_iter().enumerate() {
+                        let (was, now) = (self.mouse_buttons >> i & 1, held >> i & 1);
+                        if was != now {
+                            let state = if now == 1 {
+                                event::ElementState::Pressed
+                            } else {
+                                event::ElementState::Released
+                            };
+                            send(callback, self, event::WindowEvent::MouseInput { device_id, state, button });
+                        }
+                    }
+                    self.mouse_buttons = held;
+                    return input_status;
+                }
+
                 let phase = match motion_event.action() {
                     MotionAction::Down | MotionAction::PointerDown => {
                         Some(event::TouchPhase::Started)
@@ -443,6 +521,26 @@ impl<T: 'static> EventLoop<T> {
                             KeyAction::Up => event::ElementState::Released,
                             _ => event::ElementState::Released,
                         };
+
+                        // PeroxIDE patch: winit never told apps about modifier keys on
+                        // Android, so no Ctrl/Alt/Shift shortcut worked with a keyboard
+                        // (DeX, a Bluetooth keyboard). They come from the key's meta state.
+                        let meta = key.meta_state();
+                        let mut mods = crate::keyboard::ModifiersState::empty();
+                        mods.set(crate::keyboard::ModifiersState::SHIFT, meta.shift_on());
+                        mods.set(crate::keyboard::ModifiersState::CONTROL, meta.ctrl_on());
+                        mods.set(crate::keyboard::ModifiersState::ALT, meta.alt_on());
+                        mods.set(crate::keyboard::ModifiersState::SUPER, meta.meta_on());
+                        if mods != self.modifiers {
+                            self.modifiers = mods;
+                            callback(
+                                event::Event::WindowEvent {
+                                    window_id: window::WindowId(WindowId),
+                                    event: event::WindowEvent::ModifiersChanged(mods.into()),
+                                },
+                                self.window_target(),
+                            );
+                        }
 
                         let key_char = keycodes::character_map_and_combine_key(
                             android_app,
