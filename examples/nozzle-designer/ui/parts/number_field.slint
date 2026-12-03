@@ -1,0 +1,50 @@
+import { VerticalBox, LineEdit, Slider } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component NumberField inherits Rectangle {
+    in property <string> label: "Chamber pressure";
+    in property <string> unit: "bar";
+    in-out property <float> value: 20;
+    in property <float> minimum: 1;
+    in property <float> maximum: 300;
+    in property <float> step: 1;
+    in property <int> decimals: 0;
+    callback changed(value: float);
+
+    col := VerticalLayout {
+        spacing: 2px;
+        head := HorizontalLayout {
+            spacing: 6px;
+            Text {
+                color: #9fb0c8;
+                font-size: 12px;
+                horizontal-stretch: 1;
+                text: root.label;
+                vertical-alignment: center;
+            }
+            edit := LineEdit {
+                font-size: 12px;
+                height: 28px;
+                horizontal-alignment: right;
+                input-type: decimal;
+                text: root.decimals == 0 ? Math.round(root.value) : Math.round(root.value * Math.pow(10, root.decimals)) / Math.pow(10, root.decimals);
+                width: 78px;
+                accepted => { root.value = Math.clamp(self.text.to-float(), root.minimum, root.maximum); root.changed(root.value); }
+            }
+            Text {
+                color: #64748b;
+                font-size: 11px;
+                text: root.unit;
+                vertical-alignment: center;
+                width: 34px;
+            }
+        }
+        slider := Slider {
+            height: 22px;
+            maximum: root.maximum;
+            minimum: root.minimum;
+            value: root.value;
+            changed(value) => { root.value = Math.round(value / root.step) * root.step; edit.text = root.decimals == 0 ? Math.round(root.value) : Math.round(root.value * Math.pow(10, root.decimals)) / Math.pow(10, root.decimals); root.changed(root.value); }
+        }
+    }
+}
