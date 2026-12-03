@@ -47,6 +47,8 @@ pub struct BuildState {
     /// Run of a console program: the build is going, then this binary (and its
     /// arguments) starts in the terminal panel (see [`run_built`]).
     pub run_in_terminal: Option<(String, Vec<String>)>,
+    /// The console program Run started in the terminal (Stop sends it Ctrl+C).
+    pub in_terminal: Option<String>,
     /// Android: Run's build of an app's library is going; then it's packaged as an
     /// APK and handed to Android's installer (android.rs).
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
@@ -618,11 +620,25 @@ pub fn run_built(s: &mut AppState, ok: bool) {
                 t.write(b"\x03".to_vec());
             }
             t.write(format!("{line}\r").into_bytes());
+            s.build.in_terminal = Some(bin.clone());
             s.layout_requests.push(LayoutRequest::ShowTerminal);
             s.status = format!("Running {bin} in the terminal");
         }
         Err(e) => s.status = e.to_string(),
     }
+}
+
+/// Stops what Run or a build started: the cargo command (and its program), else the
+/// console program running in the terminal (Ctrl+C). What was stopped, if anything.
+pub fn stop_run(s: &mut AppState) -> Option<&'static str> {
+    if let Some(job) = &mut s.build.job {
+        job.stop();
+        return Some("build");
+    }
+    s.build.in_terminal.take()?;
+    let t = s.terminal.as_mut().filter(|t| !t.exited)?;
+    t.write(b"\x03".to_vec());
+    Some("program")
 }
 
 /// Build › Package App: a release build, then the packages (see [`package_built`]).
@@ -2599,12 +2615,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "analysis": mode }))
             },
         ),
-        (build("build.stop", "Stop", "Stops the running cargo command and the program it started."), |s, _| {
-            match &mut s.build.job {
-                Some(job) => {
-                    job.stop();
-                    Ok(json!({ "stopped": true }))
-                }
+        (build("build.stop", "Stop", "Stops the running cargo command and the program it started, or the console program Run started in the terminal (with Ctrl+C)."), |s, _| {
+            match stop_run(s) {
+                Some(what) => Ok(json!({ "stopped": true, "what": what })),
                 None => Ok(json!({ "stopped": false, "note": "nothing was running" })),
             }
         }),

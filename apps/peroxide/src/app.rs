@@ -553,7 +553,9 @@ impl PeroxApp {
     fn toolbar(&self, ui: &mut egui::Ui, actions: &mut Vec<&'static str>) {
         ui.horizontal(|ui| {
             let has_project = self.state.project.is_some();
-            let running = self.state.build.running().is_some();
+            let running = self.state.build.running().is_some()
+                || (self.state.build.in_terminal.is_some()
+                    && self.state.terminal.as_ref().is_some_and(|t| !t.exited));
             let ctx = ui.ctx().clone();
             let tip = |id: &str| {
                 let s = keymap::shortcut_for(id)

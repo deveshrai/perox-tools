@@ -293,7 +293,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Stops the running cargo command and the program it started.",
+      "description": "Stops the running cargo command and the program it started, or the console program Run started in the terminal (with Ctrl+C).",
       "id": "build.stop",
       "params": {
         "properties": {},

@@ -596,13 +596,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                         d.flush();
                         Ok(json!({ "stopped": "debugging" }))
                     }
-                    _ => {
-                        if let Some(job) = &mut s.build.job {
-                            job.stop();
-                            return Ok(json!({ "stopped": "build" }));
-                        }
-                        Ok(json!({ "stopped": false, "note": "nothing was running" }))
-                    }
+                    _ => match crate::ide::stop_run(s) {
+                        Some(what) => Ok(json!({ "stopped": what })),
+                        None => Ok(json!({ "stopped": false, "note": "nothing was running" })),
+                    },
                 }
             },
         ),
