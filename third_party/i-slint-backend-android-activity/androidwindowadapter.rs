@@ -679,6 +679,13 @@ impl AndroidWindowAdapter {
         safe_area: PhysicalEdges,
         keyboard: PhysicalEdges,
     ) {
+        // PeroxIDE patch: the caption bar may come or go with the insets (the first
+        // resize can come before the window has them): lay out again when it changes.
+        if !self.fullscreen.get()
+            && self.java_helper.get_caption_height().unwrap_or(0) != self.caption.get()
+        {
+            let _ = self.resize();
+        }
         let scale_factor = self.window.scale_factor();
         // PeroxIDE patch: the caption bar is above the app (see `caption`).
         let mut safe_area = safe_area;

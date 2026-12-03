@@ -697,12 +697,24 @@ public class SlintAndroidJavaHelper {
 
     // PeroxIDE patch: the caption bar's height in a desktop-style window (Samsung DeX,
     // Android's desktop windowing), in pixels; 0 elsewhere. The app is drawn below it.
+    // Asked of the decor view: in DeX the window manager's metrics report no caption bar,
+    // while the view's insets carry it (as an attached inset, sometimes only in the
+    // system-window total, so what the status bar and cutout don't explain is caption).
     public int get_caption_height() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            return mActivity.getWindowManager().getCurrentWindowMetrics().getWindowInsets()
-                    .getInsets(WindowInsets.Type.captionBar()).top;
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
+            return 0;
         }
-        return 0;
+        WindowInsets insets = mActivity.getWindow().getDecorView().getRootWindowInsets();
+        if (insets == null) {
+            return 0;
+        }
+        int caption = insets.getInsets(WindowInsets.Type.captionBar()).top;
+        if (caption > 0) {
+            return caption;
+        }
+        int bars = Math.max(insets.getInsets(WindowInsets.Type.statusBars()).top,
+                insets.getInsets(WindowInsets.Type.displayCutout()).top);
+        return Math.max(0, insets.getSystemWindowInsetTop() - bars);
     }
 
     // On SDK level < 30, returns the inset for the safe area and the keyboard.
