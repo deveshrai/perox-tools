@@ -115,7 +115,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files. Review the result with git.diff.",
+      "description": "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files, in a git repository or not. Review the result with git.diff (or Undo in each file).",
       "id": "build.clippy_fix",
       "params": {
         "properties": {},
@@ -2601,6 +2601,19 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Fetch"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes the project folder a git repository (branch `main`), so Source Control and the git commands work. Nothing is committed. Refused if the project is in a repository already.",
+      "id": "git.init",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Make a Git Repository"
     },
     {
       "access": "read",

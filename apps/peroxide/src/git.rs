@@ -644,6 +644,9 @@ pub fn show(ui: &mut egui::Ui, g: &mut Git, message: &mut String) -> Vec<(&'stat
     let mut out: Vec<(&'static str, Value)> = Vec::new();
     let Some(root) = g.root.clone() else {
         ui.weak(NO_REPO);
+        if ui.button("Make it a git repository").clicked() {
+            out.push(("git.init", json!({})));
+        }
         return out;
     };
     // Branch, sync state and remote buttons (wrapping in a narrow sidebar).
@@ -1073,6 +1076,28 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         "all": { "type": "boolean", "description": "Every changed file" }
     } });
     let commands: Vec<(CommandSpec, Handler)> = vec![
+        (
+            CommandSpec::new("git.init", "Make a Git Repository", Access::Edit)
+                .description("Makes the project folder a git repository (branch `main`), so Source Control and the git commands work. Nothing is committed. Refused if the project is in a repository already."),
+            |s, _| {
+                if s.git.root.is_some() {
+                    return Err(err("The project is in a git repository already."));
+                }
+                let root = s
+                    .project
+                    .as_ref()
+                    .map(|p| p.root.clone())
+                    .ok_or_else(|| err("No project is open."))?;
+                run(&root, &["init", "-q", "-b", "main"]).map_err(err)?;
+                s.git = Git::open(&root);
+                let ctx = s.ctx.clone();
+                s.git.refresh(&ctx);
+                if s.git.root.is_none() {
+                    return Err(err("git made the repository but can't read it back."));
+                }
+                Ok(json!({ "repository": root.display().to_string(), "branch": "main" }))
+            },
+        ),
         (
             CommandSpec::new("git.status", "Git Status", Access::Read)
                 .description("The branch, its upstream, commits ahead/behind, and each changed file's staged and unstaged state (modified, added, deleted, renamed, untracked, conflicted). Also any fetch/pull/push running and the last one's result."),
