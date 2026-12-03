@@ -160,7 +160,7 @@ impl MainWindowHandlers for App {
                 self.fresh = false;
                 return;
             }
-            "⌫" => {
+            "DEL" => {
                 text.pop();
                 self.fresh = false;
             }
