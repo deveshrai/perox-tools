@@ -443,3 +443,34 @@ mod tests {
         let _ = std::fs::remove_dir_all(&base);
     }
 }
+
+/// Target features to build with on this CPU, from `/proc/cpuinfo` (Android): rustc's
+/// baseline for aarch64 Android is plain ARMv8-A, so crates whose inline assembly uses
+/// half-precision NEON (gemm, under candle and other ML crates) don't assemble without
+/// `+fp16`. Only what the CPU reports is turned on, so the programs run here.
+pub fn cpu_rustflags(cpuinfo: &str) -> Option<String> {
+    let features: Vec<&str> = cpuinfo
+        .lines()
+        .find(|l| l.starts_with("Features"))?
+        .split_once(':')?
+        .1
+        .split_whitespace()
+        .collect();
+    let has = |f: &str| features.contains(&f);
+    (has("fphp") && has("asimdhp")).then(|| "-C target-feature=+fp16".to_owned())
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    #[test]
+    fn fp16_only_where_the_cpu_has_it() {
+        let modern = "processor\t: 0\nFeatures\t: fp asimd evtstrm aes fphp asimdhp cpuid\n";
+        assert_eq!(
+            super::cpu_rustflags(modern).as_deref(),
+            Some("-C target-feature=+fp16")
+        );
+        let a53 = "processor\t: 0\nFeatures\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid\n";
+        assert_eq!(super::cpu_rustflags(a53), None);
+        assert_eq!(super::cpu_rustflags(""), None);
+    }
+}

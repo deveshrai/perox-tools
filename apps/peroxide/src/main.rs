@@ -130,6 +130,16 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 "CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER",
                 home.join("toolchain/bin/perox-ld"),
             );
+            // Half-precision NEON where the CPU has it (crates such as gemm need it).
+            if let Some(flags) = std::fs::read_to_string("/proc/cpuinfo")
+                .ok()
+                .and_then(|c| perox_build::setup::cpu_rustflags(&c))
+                .filter(|_| {
+                    std::env::var_os("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS").is_none()
+                })
+            {
+                std::env::set_var("CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS", flags);
+            }
             // Slint draws Android apps with Skia: its prebuilt archive comes in the
             // toolchain, so apps build offline.
             std::env::set_var(
