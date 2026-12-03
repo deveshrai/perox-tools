@@ -1,0 +1,765 @@
+import { Button, HorizontalBox, LineEdit, VerticalBox, ScrollView, ComboBox } from "std-widgets.slint";
+import { Reading, Readout } from "parts/readout.slint";
+import { Segments } from "parts/segments.slint";
+import { NumberField } from "parts/number_field.slint";
+import { Section } from "parts/section.slint";
+
+// The main window. Design it in PeroxIDE (Design tab) or edit it here.
+export component MainWindow inherits Window {
+    in-out property <[string]> samples: ["Scanned vase", "Terrain (LiDAR)", "Torus knot", "Bunny-ish blob"];
+    in-out property <int> sample: 0;
+    in-out property <string> source_name: "Scanned vase";
+    in-out property <string> source_info: "Sample · 60,000 points with colours";
+    in-out property <int> show: 0;
+    in-out property <float> point_scale: 1;
+    in-out property <int> color_mode: 0;
+    in-out property <float> voxel: 0;
+    in-out property <float> outlier_k: 16;
+    in-out property <float> outlier_sd: 2;
+    in-out property <int> method: 0;
+    in-out property <float> resolution: 128;
+    in-out property <float> smoothing: 4;
+    in-out property <bool> busy: false;
+    in-out property <float> progress: 0;
+    in-out property <string> status: "";
+    in-out property <[Reading]> cloud_stats: [];
+    in-out property <[Reading]> mesh_stats: [];
+    in-out property <bool> has_mesh: false;
+    in-out property <string> summary: "60,000 points";
+    in-out property <string> warning: "";
+    in-out property <string> toast: "";
+    in property <image> scene_image;
+    out property <length> scene_width: scene.width;
+    out property <length> scene_height: scene.height;
+    callback open_file();
+    callback sample_picked(index: int);
+    callback display_changed();
+    callback clean();
+    callback reset_cloud();
+    callback build_mesh();
+    callback export(kind: int);
+    callback look(side: int);
+    callback job_done();
+    callback scene_resized();
+    callback scene_view3d(kind: int, x: float, y: float, a: float, b: float);
+    title: "Point Cloud Studio";
+    preferred-width: 1400px;
+    preferred-height: 880px;
+    min-width: 1060px;
+    min-height: 660px;
+    background: #080c12;
+
+
+
+    body := HorizontalLayout {
+        spacing: 0px;
+        left := Rectangle {
+            background: #0b1018;
+            width: 320px;
+            left_scroll := ScrollView {
+                height: parent.height;
+                width: parent.width;
+                inputs := VerticalLayout {
+                    padding: 14px;
+                    padding-bottom: 14px + root.safe-area-insets.bottom;
+                    padding-left: 14px + root.safe-area-insets.left;
+                    padding-top: 14px + root.safe-area-insets.top;
+                    spacing: 10px;
+                    brand := HorizontalLayout {
+                        height: 40px;
+                        spacing: 10px;
+                        logo := Rectangle {
+                            background: @linear-gradient(135deg, #2dd4bf 0%, #6366f1 100%);
+                            border-radius: 9px;
+                            height: 34px;
+                            width: 34px;
+                            y: 3px;
+                            image1 := Image {
+                                colorize: #ffffff;
+                                height: 19px;
+                                source: @image-url("images/scan.svg");
+                                width: 19px;
+                            }
+                        }
+                        brand_text := VerticalLayout {
+                            alignment: center;
+                            Text {
+                                color: #e6edf7;
+                                font-size: 15px;
+                                font-weight: 800;
+                                text: "Point Cloud Studio";
+                            }
+                            Text {
+                                color: #64748b;
+                                font-size: 10px;
+                                text: "scans to meshes";
+                            }
+                        }
+                    }
+                    s_src := Section {
+                        title: "SOURCE";
+                        open_btn := Rectangle {
+                            border-radius: 8px;
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            background: open_btn_ta.has-hover ? #5eead4 : #2dd4bf;
+                            opacity: open_btn_ta.enabled ? 1 : 0.45;
+                            open_btn_row := HorizontalLayout {
+                                alignment: center;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 7px;
+                                image2 := Image {
+                                    colorize: #04211d;
+                                    height: 14px;
+                                    source: @image-url("images/folder-open.svg");
+                                    width: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #04211d;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    text: "Open a point cloud…";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            open_btn_ta := TouchArea {
+                                enabled: !root.busy;
+                                mouse-cursor: pointer;
+                                clicked => { root.open_file(); }
+                            }
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 10px;
+                            text: "PLY, XYZ / CSV / PTS, PCD, LAS, OBJ";
+                        }
+                        Text {
+                            color: #9fb0c8;
+                            font-size: 12px;
+                            text: "Or a sample";
+                        }
+                        sample_box := ComboBox {
+                            current-index <=> root.sample;
+                            enabled: !root.busy;
+                            model: root.samples;
+                            selected => { root.sample_picked(self.current-index); }
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: root.source_info;
+                            wrap: word-wrap;
+                        }
+                    }
+                    s_clean := Section {
+                        title: "CLEAN";
+                        f_voxel := NumberField {
+                            decimals: 1;
+                            label: "Thin: one point per (× spacing)";
+                            maximum: 8;
+                            minimum: 0;
+                            step: 0.5;
+                            unit: "";
+                            value <=> root.voxel;
+                        }
+                        f_k := NumberField {
+                            decimals: 0;
+                            label: "Outliers: neighbours";
+                            maximum: 64;
+                            minimum: 4;
+                            step: 1;
+                            unit: "";
+                            value <=> root.outlier_k;
+                        }
+                        f_sd := NumberField {
+                            decimals: 1;
+                            label: "Outliers: beyond";
+                            maximum: 5;
+                            minimum: 0.5;
+                            step: 0.1;
+                            unit: "σ";
+                            value <=> root.outlier_sd;
+                        }
+                        clean_row := HorizontalLayout {
+                            spacing: 8px;
+                            clean_btn := Rectangle {
+                                border-radius: 8px;
+                                height: 32px;
+                                horizontal-stretch: 1;
+                                background: clean_btn_ta.has-hover ? #1a2740 : #121c2e;
+                                border-width: 1px;
+                                border-color: #1e2a3d;
+                                opacity: clean_btn_ta.enabled ? 1 : 0.45;
+                                clean_btn_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    image3 := Image {
+                                        colorize: #e6edf7;
+                                        height: 14px;
+                                        source: @image-url("images/sparkles.svg");
+                                        width: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #e6edf7;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        text: "Clean";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                clean_btn_ta := TouchArea {
+                                    enabled: !root.busy;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.clean(); }
+                                }
+                            }
+                            reset_btn := Rectangle {
+                                border-radius: 8px;
+                                height: 32px;
+                                horizontal-stretch: 1;
+                                background: reset_btn_ta.has-hover ? #1a2740 : #121c2e;
+                                border-width: 1px;
+                                border-color: #1e2a3d;
+                                opacity: reset_btn_ta.enabled ? 1 : 0.45;
+                                reset_btn_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    image4 := Image {
+                                        colorize: #e6edf7;
+                                        height: 14px;
+                                        source: @image-url("images/rotate-ccw.svg");
+                                        width: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #e6edf7;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        text: "Undo cleaning";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                reset_btn_ta := TouchArea {
+                                    enabled: !root.busy;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.reset_cloud(); }
+                                }
+                            }
+                        }
+                    }
+                    s_mesh := Section {
+                        title: "MESH";
+                        method_seg := Segments {
+                            current <=> root.method;
+                            items: ["Closed surface", "Terrain"];
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 10px;
+                            text: root.method == 0 ? "A watertight skin from the points' normals (signed distance)." : "A sheet over the ground, from the heights on a grid.";
+                            wrap: word-wrap;
+                        }
+                        f_res := NumberField {
+                            decimals: 0;
+                            label: "Detail";
+                            maximum: 320;
+                            minimum: 32;
+                            step: 8;
+                            unit: "cells";
+                            value <=> root.resolution;
+                        }
+                        f_smooth := NumberField {
+                            decimals: 0;
+                            label: "Smoothing";
+                            maximum: 30;
+                            minimum: 0;
+                            step: 1;
+                            unit: "passes";
+                            value <=> root.smoothing;
+                        }
+                        mesh_btn := Rectangle {
+                            border-radius: 8px;
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            background: mesh_btn_ta.has-hover ? #5eead4 : #2dd4bf;
+                            opacity: mesh_btn_ta.enabled ? 1 : 0.45;
+                            mesh_btn_row := HorizontalLayout {
+                                alignment: center;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 7px;
+                                image5 := Image {
+                                    colorize: #04211d;
+                                    height: 14px;
+                                    source: @image-url("images/box.svg");
+                                    width: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #04211d;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    text: "Build the mesh";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            mesh_btn_ta := TouchArea {
+                                enabled: !root.busy;
+                                mouse-cursor: pointer;
+                                clicked => { root.build_mesh(); }
+                            }
+                        }
+                    }
+                    s_exp := Section {
+                        title: "EXPORT";
+                        exp_row1 := HorizontalLayout {
+                            spacing: 8px;
+                            stl_btn := Rectangle {
+                                border-radius: 8px;
+                                height: 32px;
+                                horizontal-stretch: 1;
+                                background: stl_btn_ta.has-hover ? #1a2740 : #121c2e;
+                                border-width: 1px;
+                                border-color: #1e2a3d;
+                                opacity: stl_btn_ta.enabled ? 1 : 0.45;
+                                stl_btn_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    image6 := Image {
+                                        colorize: #e6edf7;
+                                        height: 14px;
+                                        source: @image-url("images/file-box.svg");
+                                        width: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #e6edf7;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        text: "STL";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                stl_btn_ta := TouchArea {
+                                    enabled: !root.busy && root.has_mesh;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.export(0); }
+                                }
+                            }
+                            obj_btn := Rectangle {
+                                border-radius: 8px;
+                                height: 32px;
+                                horizontal-stretch: 1;
+                                background: obj_btn_ta.has-hover ? #1a2740 : #121c2e;
+                                border-width: 1px;
+                                border-color: #1e2a3d;
+                                opacity: obj_btn_ta.enabled ? 1 : 0.45;
+                                obj_btn_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    image7 := Image {
+                                        colorize: #e6edf7;
+                                        height: 14px;
+                                        source: @image-url("images/file-box.svg");
+                                        width: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #e6edf7;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        text: "OBJ";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                obj_btn_ta := TouchArea {
+                                    enabled: !root.busy && root.has_mesh;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.export(1); }
+                                }
+                            }
+                            plym_btn := Rectangle {
+                                border-radius: 8px;
+                                height: 32px;
+                                horizontal-stretch: 1;
+                                background: plym_btn_ta.has-hover ? #1a2740 : #121c2e;
+                                border-width: 1px;
+                                border-color: #1e2a3d;
+                                opacity: plym_btn_ta.enabled ? 1 : 0.45;
+                                plym_btn_row := HorizontalLayout {
+                                    alignment: center;
+                                    padding-left: 8px;
+                                    padding-right: 8px;
+                                    spacing: 7px;
+                                    image8 := Image {
+                                        colorize: #e6edf7;
+                                        height: 14px;
+                                        source: @image-url("images/file-box.svg");
+                                        width: 14px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #e6edf7;
+                                        font-size: 12px;
+                                        font-weight: 700;
+                                        text: "PLY";
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                plym_btn_ta := TouchArea {
+                                    enabled: !root.busy && root.has_mesh;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.export(2); }
+                                }
+                            }
+                        }
+                        plyp_btn := Rectangle {
+                            border-radius: 8px;
+                            height: 32px;
+                            horizontal-stretch: 1;
+                            background: plyp_btn_ta.has-hover ? #1a2740 : #121c2e;
+                            border-width: 1px;
+                            border-color: #1e2a3d;
+                            opacity: plyp_btn_ta.enabled ? 1 : 0.45;
+                            plyp_btn_row := HorizontalLayout {
+                                alignment: center;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 7px;
+                                image9 := Image {
+                                    colorize: #e6edf7;
+                                    height: 14px;
+                                    source: @image-url("images/chart-scatter.svg");
+                                    width: 14px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: #e6edf7;
+                                    font-size: 12px;
+                                    font-weight: 700;
+                                    text: "The cleaned points (PLY)";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            plyp_btn_ta := TouchArea {
+                                enabled: !root.busy;
+                                mouse-cursor: pointer;
+                                clicked => { root.export(3); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        mid := VerticalLayout {
+            horizontal-stretch: 1;
+            padding: 16px;
+            padding-bottom: 14px + root.safe-area-insets.bottom;
+            padding-top: 14px + root.safe-area-insets.top;
+            spacing: 10px;
+            mid_head := HorizontalLayout {
+                height: 44px;
+                spacing: 10px;
+                titles := VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    Text {
+                        color: #e6edf7;
+                        font-size: 22px;
+                        font-weight: 800;
+                        overflow: elide;
+                        text: root.source_name;
+                    }
+                    Text {
+                        color: #9fb0c8;
+                        font-size: 12px;
+                        overflow: elide;
+                        text: root.summary;
+                    }
+                }
+                show_seg := Segments {
+                    current <=> root.show;
+                    items: ["Points", "Mesh", "Both"];
+                    width: 240px;
+                    y: (parent.height - self.height) / 2;
+                    picked => { root.display_changed(); }
+                }
+            }
+            stage := Rectangle {
+                background: #0b111b;
+                border-color: #1e2a3d;
+                border-radius: 14px;
+                border-width: 1px;
+                clip: true;
+                vertical-stretch: 1;
+                scene := Image {
+                    image-fit: fill;
+                    height: parent.height;
+                    width: parent.width;
+                    source: root.scene_image;
+                    changed width => { root.scene_resized(); }
+                    changed height => { root.scene_resized(); }
+                    ScaleRotateGestureHandler {
+                        started => { root.scene_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                        updated => { root.scene_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                        ended => { root.scene_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
+                        cancelled => { root.scene_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
+                        TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.scene_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.scene_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.scene_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.scene_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.scene_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
+                    }
+                }
+                look_row := HorizontalLayout {
+                    height: 28px;
+                    spacing: 6px;
+                    x: parent.width - self.width - 12px;
+                    y: 12px;
+                    width: 284px;
+                    look0 := Rectangle {
+                        border-color: #1e2a3d;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        width: 52px;
+                        background: look0_ta.has-hover ? #1a2740 : #0f1726e6;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            text: "Fit";
+                            vertical-alignment: center;
+                        }
+                        look0_ta := TouchArea { mouse-cursor: pointer; clicked => { root.look(0); } }
+                    }
+                    look1 := Rectangle {
+                        border-color: #1e2a3d;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        width: 52px;
+                        background: look1_ta.has-hover ? #1a2740 : #0f1726e6;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            text: "Top";
+                            vertical-alignment: center;
+                        }
+                        look1_ta := TouchArea { mouse-cursor: pointer; clicked => { root.look(1); } }
+                    }
+                    look2 := Rectangle {
+                        border-color: #1e2a3d;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        width: 52px;
+                        background: look2_ta.has-hover ? #1a2740 : #0f1726e6;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            text: "Front";
+                            vertical-alignment: center;
+                        }
+                        look2_ta := TouchArea { mouse-cursor: pointer; clicked => { root.look(2); } }
+                    }
+                    look3 := Rectangle {
+                        border-color: #1e2a3d;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        width: 52px;
+                        background: look3_ta.has-hover ? #1a2740 : #0f1726e6;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            text: "Side";
+                            vertical-alignment: center;
+                        }
+                        look3_ta := TouchArea { mouse-cursor: pointer; clicked => { root.look(3); } }
+                    }
+                    look4 := Rectangle {
+                        border-color: #1e2a3d;
+                        border-radius: 7px;
+                        border-width: 1px;
+                        width: 52px;
+                        background: look4_ta.has-hover ? #1a2740 : #0f1726e6;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 11px;
+                            font-weight: 600;
+                            horizontal-alignment: center;
+                            text: "3D";
+                            vertical-alignment: center;
+                        }
+                        look4_ta := TouchArea { mouse-cursor: pointer; clicked => { root.look(4); } }
+                    }
+                }
+                if root.busy : busy_box := Rectangle {
+                    background: #0f1726f2;
+                    border-color: #2dd4bf;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    height: 86px;
+                    width: 360px;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                    busy_col := VerticalLayout {
+                        padding: 16px;
+                        spacing: 10px;
+                        Text {
+                            color: #e6edf7;
+                            font-size: 13px;
+                            font-weight: 600;
+                            text: root.status;
+                        }
+                        bar_track := Rectangle {
+                            background: #1e2a3d;
+                            border-radius: 3px;
+                            height: 6px;
+                            bar_fill := Rectangle {
+                                background: #2dd4bf;
+                                border-radius: 3px;
+                                height: parent.height;
+                                width: parent.width * root.progress;
+                                x: 0;
+                            }
+                        }
+                    }
+                }
+            }
+            display_row := HorizontalLayout {
+                height: 56px;
+                spacing: 14px;
+                f_size := NumberField {
+                    decimals: 1;
+                    label: "Point size (× spacing)";
+                    maximum: 4;
+                    minimum: 0.2;
+                    step: 0.1;
+                    unit: "";
+                    value <=> root.point_scale;
+                    width: 300px;
+                    changed(value) => { root.display_changed(); }
+                }
+                color_col := VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text {
+                        color: #9fb0c8;
+                        font-size: 12px;
+                        text: "Colour the points by";
+                    }
+                    color_seg := Segments {
+                        current <=> root.color_mode;
+                        items: ["Their colours", "Height", "Normal", "One colour"];
+                        picked => { root.display_changed(); }
+                    }
+                }
+            }
+        }
+        right := Rectangle {
+            background: #0b1018;
+            width: 300px;
+            right_scroll := ScrollView {
+                height: parent.height;
+                width: parent.width;
+                results := VerticalLayout {
+                    padding: 14px;
+                    padding-bottom: 14px + root.safe-area-insets.bottom;
+                    padding-right: 14px + root.safe-area-insets.right;
+                    padding-top: 14px + root.safe-area-insets.top;
+                    spacing: 10px;
+                    s_cloud := Section {
+                        title: "POINT CLOUD";
+                        for r in root.cloud_stats : s_cloud_row := Readout { r: r; }
+                    }
+                    s_meshst := Section {
+                        title: "MESH";
+                        for r in root.mesh_stats : s_meshst_row := Readout { r: r; }
+                        if !root.has_mesh : Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "No mesh yet: clean the points if they need it, then build one.";
+                            wrap: word-wrap;
+                        }
+                    }
+                    if root.warning != "" : warn_box := Rectangle {
+                        background: #422006;
+                        border-color: #a16207;
+                        border-radius: 10px;
+                        border-width: 1px;
+                        warn_row := HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            image10 := Image {
+                                colorize: #fbbf24;
+                                height: 15px;
+                                source: @image-url("images/triangle-alert.svg");
+                                width: 15px;
+                            }
+                            Text {
+                                color: #fde68a;
+                                font-size: 12px;
+                                horizontal-stretch: 1;
+                                text: root.warning;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    s_help := Section {
+                        title: "GETTING ABOUT";
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "Drag to turn it";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "Right-drag or Shift-drag to slide";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "Scroll or pinch to zoom";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: "Double-click to see it all";
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #0f1726f2;
+        border-color: #2dd4bf;
+        border-radius: 10px;
+        border-width: 1px;
+        height: 38px;
+        width: min(560px, parent.width - 48px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - 24px - root.safe-area-insets.bottom;
+        Text {
+            color: #e6edf7;
+            font-size: 12px;
+            horizontal-alignment: center;
+            text: root.toast;
+            vertical-alignment: center;
+        }
+    }
+}

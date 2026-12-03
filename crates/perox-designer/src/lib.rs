@@ -986,7 +986,7 @@ impl Designer {
         let result = (|| {
             for p in &paths {
                 let s = work.clone();
-                free::step(&mut work, edit::remove_element(&s, &comp, p))?;
+                work = canvas::remove(&s, &comp, p)?;
             }
             Ok(work)
         })();

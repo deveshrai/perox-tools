@@ -6732,6 +6732,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "point-cloud"
+version = "0.1.0"
+dependencies = [
+ "perox-slint",
+ "perox-ui",
+ "slint",
+]
+
+[[package]]
 name = "poll-promise"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

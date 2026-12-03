@@ -1,0 +1,36 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Reading { label: string, value: string, unit: string, warn: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Readout inherits Rectangle {
+    in property <Reading> r: { label: "Thrust (sea level)", value: "24.6", unit: "kN", warn: false };
+    height: 24px;
+
+    row := HorizontalLayout {
+        spacing: 6px;
+        Text {
+            color: #9fb0c8;
+            font-size: 12px;
+            horizontal-stretch: 1;
+            overflow: elide;
+            text: root.r.label;
+            vertical-alignment: center;
+        }
+        Text {
+            color: root.r.warn ? #fbbf24 : #e6edf7;
+            font-family: "Menlo";
+            font-size: 13px;
+            font-weight: 700;
+            text: root.r.value;
+            vertical-alignment: center;
+        }
+        Text {
+            color: #64748b;
+            font-size: 11px;
+            text: root.r.unit;
+            vertical-alignment: center;
+            width: 40px;
+        }
+    }
+}

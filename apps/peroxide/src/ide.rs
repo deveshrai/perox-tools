@@ -1589,8 +1589,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let doc = perox_slint::parse(&text);
                 let comp = component_name(&doc, inv)?;
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
-                let edits = perox_slint::edit::remove_element(&text, &comp, &path).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits)?;
+                // A Canvas or 3D View takes its wiring with it.
+                let work = perox_designer::canvas::remove(&text, &comp, &path).map_err(|e| err(e.to_string()))?;
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "removed": path_key(&path) }))
             },
         ),

@@ -212,9 +212,63 @@ pub fn wire_view3d(src: &str, comp: &str, id: &str) -> Result<String, edit::Edit
     Ok(work)
 }
 
+/// Removes the element at `path` (and its children), and the window's wiring for any
+/// Canvas or 3D View among them (`<id>_image`, `_width`, `_height`, `_resized`,
+/// `_view3d`), which would otherwise point at nothing.
+pub fn remove(src: &str, comp: &str, path: &[usize]) -> Result<String, edit::EditError> {
+    let doc = perox_slint::parse(src);
+    let c = doc.component(comp).ok_or(edit::EditError::NoSuchElement)?;
+    let mut ids = Vec::new();
+    if let Some(el) = c.at(path) {
+        el.walk(&mut Vec::new(), &mut |e, _| ids.extend(e.id.clone()));
+    }
+    let mut work = edit::apply(src, &edit::remove_element(src, comp, path)?);
+    for id in ids {
+        let wired = |w: &str| {
+            perox_slint::parse(w).component(comp).is_some_and(|c| {
+                c.properties
+                    .iter()
+                    .any(|p| p.name == format!("{id}_image") || p.name == format!("{id}-image"))
+            })
+        };
+        if !wired(&work) {
+            continue;
+        }
+        for p in ["image", "width", "height"] {
+            let e = edit::remove_property_decl(&work, comp, &format!("{id}_{p}"))?;
+            work = edit::apply(&work, &e);
+        }
+        for cb in ["resized", "view3d"] {
+            let name = format!("{id}_{cb}");
+            let has = perox_slint::parse(&work)
+                .component(comp)
+                .is_some_and(|c| c.callback(&name).is_some());
+            if has {
+                let e = edit::remove_callback(&work, comp, &name)?;
+                work = edit::apply(&work, &e);
+            }
+        }
+    }
+    Ok(work)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn removing_a_3d_view_takes_its_wiring() {
+        let src = "export component Main inherits Window {\n    VerticalBox {\n        box := Rectangle {\n            viewport := Image { }\n        }\n        Text { text: \"hi\"; }\n    }\n}\n";
+        let wired = wire_view3d(src, "Main", "viewport").unwrap();
+        let path = perox_slint::parse(&wired)
+            .component("Main")
+            .unwrap()
+            .find("box")
+            .unwrap();
+        let out = remove(&wired, "Main", &path).unwrap();
+        assert!(!out.contains("viewport"), "{out}");
+        assert!(perox_slint::parse(&out).errors.is_empty(), "{out}");
+    }
 
     #[test]
     fn a_3d_view_is_wired() {
