@@ -872,7 +872,8 @@ impl PeroxApp {
                     ui.separator();
                     page_actions = self.mcp_page.ui(ui, &self.state);
                 });
-            self.state.show_settings = open;
+            // Escape closes it, as it does the other dialogs.
+            self.state.show_settings = open && !ctx.input(|i| i.key_pressed(egui::Key::Escape));
             if self.state.mcp.is_on() {
                 ctx.request_repaint_after(Duration::from_secs(1));
             }
@@ -1332,6 +1333,20 @@ impl PeroxApp {
 }
 
 impl eframe::App for PeroxApp {
+    /// Android: the strips the system bars and a desktop window's caption bar cover
+    /// are egui's safe area, so windows (Settings, dialogs) open and stay below them;
+    /// the panels leave them empty themselves (`android::reserve_system_bars`).
+    #[cfg(target_os = "android")]
+    fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        let (top, bottom) = crate::android::insets(ctx);
+        raw_input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+            left: 0.0,
+            right: 0.0,
+            top,
+            bottom,
+        }));
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         crate::mcp_host::FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let start = std::time::Instant::now();

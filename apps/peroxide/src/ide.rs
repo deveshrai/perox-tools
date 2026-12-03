@@ -2720,7 +2720,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "end_column": { "type": "integer", "minimum": 1, "description": "The column after the last (default: the end of the line)" }
                 } })),
             |s, inv| {
-                let screen = s.ctx.content_rect();
+                // Fractions of the whole window (safe areas included, as screenshots are).
+                let screen = s.ctx.viewport_rect();
                 let rect = if let Some(what) = inv.args["what"].as_str() {
                     crate::locate::get(&s.ctx, what)
                         .ok_or_else(|| err(format!("`{what}` isn't on screen. On screen now: {}", crate::locate::keys(&s.ctx).join(", "))))?
