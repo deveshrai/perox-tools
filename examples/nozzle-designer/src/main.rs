@@ -22,10 +22,9 @@ use nozzle::{Design, Inputs};
 struct App {
     d: Design,
     /// The 3D view's mesh (coarser than the exports'), and the camera.
-    preview: mesh::Mesh,
-    yaw: f64,
-    pitch: f64,
-    base: (f64, f64),
+    /// The 3D page: a 3D View (it turns, slides and zooms by itself).
+    view: perox_ui::view3d::View3D,
+    shown: Option<perox_ui::view3d::ItemId>,
 }
 
 fn model<T: Clone + 'static>(v: Vec<T>) -> ModelRc<T> {
@@ -292,29 +291,25 @@ impl App {
         ui.set_p_line(plot(1, 1.0).into());
         ui.set_t_line(plot(2, 1.0).into());
         self.d = d;
-        self.preview = self.cluster_mesh(40, 70, ui);
-        self.draw_3d(ui);
+        self.show_3d(ui);
         self.draw_flow(ui);
     }
 
-    fn draw_3d(&self, ui: &MainWindow) {
-        if ui.get_view() != 1 {
-            return;
+    /// The nozzle (or the cluster) in the 3D View, in its material's colour.
+    fn show_3d(&mut self, ui: &MainWindow) {
+        let m = self.cluster_mesh(64, 120, ui);
+        let positions =
+            m.v.iter()
+                .map(|p| [p[0] as f32, p[1] as f32, p[2] as f32])
+                .collect();
+        let indices = m.t.iter().flatten().copied().collect();
+        let [r, g, b] = self.d.material.rgb.map(|c| (c * 255.0) as u8);
+        let solid = perox_ui::view3d::Mesh::new(positions, indices)
+            .color(slint::Color::from_rgb_u8(r, g, b));
+        match self.shown {
+            Some(id) => self.view.set(id, solid),
+            None => self.shown = Some(self.view.add(solid)),
         }
-        let scale = ui.window().scale_factor();
-        let (w, h) = (
-            (ui.get_model3d_width() * scale) as u32,
-            (ui.get_model3d_height() * scale) as u32,
-        );
-        let img = render::solid(
-            &self.preview,
-            w.max(8),
-            h.max(8),
-            self.yaw,
-            self.pitch,
-            self.d.material.rgb,
-        );
-        ui.set_model3d_image(image(&img));
     }
 
     fn draw_flow(&self, ui: &MainWindow) {
@@ -383,27 +378,12 @@ impl MainWindowHandlers for App {
     }
 
     fn view_changed(&mut self, ui: &MainWindow, _view: i32) {
-        self.draw_3d(ui);
         self.draw_flow(ui);
     }
 
-    fn orbit_start(&mut self, _ui: &MainWindow) {
-        self.base = (self.yaw, self.pitch);
-    }
-
-    fn orbit(&mut self, ui: &MainWindow, dx: f32, dy: f32) {
-        self.yaw = self.base.0 + f64::from(dx) * 0.01;
-        self.pitch = (self.base.1 + f64::from(dy) * 0.01).clamp(-1.4, 1.4);
-        self.draw_3d(ui);
-    }
-
-    fn reset_view(&mut self, ui: &MainWindow) {
-        (self.yaw, self.pitch) = (0.9, 0.35);
-        self.draw_3d(ui);
-    }
-
-    fn model3d_resized(&mut self, ui: &MainWindow) {
-        self.draw_3d(ui);
+    fn reset_view(&mut self, _ui: &MainWindow) {
+        self.view.look_from(-55.0, 24.0);
+        self.view.fit();
     }
 
     fn flowmap_resized(&mut self, ui: &MainWindow) {
@@ -473,12 +453,15 @@ fn main() -> Result<(), slint::PlatformError> {
     {
         ui.set_altitude(km);
     }
+    // The 3D page's background, to match the panels.
+    ui.model_view().set_background(
+        slint::Color::from_rgb_u8(16, 27, 46),
+        slint::Color::from_rgb_u8(8, 13, 24),
+    );
     let mut app = App {
         d: nozzle::design(&inputs(&ui)),
-        preview: mesh::Mesh::default(),
-        yaw: 0.9,
-        pitch: 0.35,
-        base: (0.9, 0.35),
+        view: ui.model_view(),
+        shown: None,
     };
     app.update(&ui);
     // `--export DIR` writes the STL, STEP and contour CSV there and quits (for scripts and tests).

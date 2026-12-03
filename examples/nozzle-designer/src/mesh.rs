@@ -26,19 +26,6 @@ impl Mesh {
         self.t
             .extend(o.t.iter().map(|t| [t[0] + base, t[1] + base, t[2] + base]));
     }
-
-    /// The bounding box: (min, max).
-    pub fn bounds(&self) -> (V3, V3) {
-        let mut lo = [f64::MAX; 3];
-        let mut hi = [f64::MIN; 3];
-        for p in &self.v {
-            for k in 0..3 {
-                lo[k] = lo[k].min(p[k]);
-                hi[k] = hi[k].max(p[k]);
-            }
-        }
-        (lo, hi)
-    }
 }
 
 /// Turns `contour` (x along the axis, r; metres) into a closed solid `wall` thick, with
@@ -299,7 +286,10 @@ mod tests {
         let d = ((ring[0].0 - ring[1].0).powi(2) + (ring[0].1 - ring[1].1).powi(2)).sqrt();
         assert!((d - 100.0).abs() < 1e-6);
         assert_eq!(cluster(9, 100.0).len(), 9);
-        let (lo, hi) = m.bounds();
-        assert!((hi[0] - lo[0] - 300.0).abs() < 1e-6);
+        let xs = m.v.iter().map(|p| p[0]);
+        assert!(
+            (xs.clone().fold(f64::MIN, f64::max) - xs.fold(f64::MAX, f64::min) - 300.0).abs()
+                < 1e-6
+        );
     }
 }

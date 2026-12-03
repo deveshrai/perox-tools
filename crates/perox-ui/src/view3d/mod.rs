@@ -17,7 +17,6 @@
 //! Coordinates are the scene's own units, z up. The first things added are framed; once
 //! someone turns the view it stays where they put it (`fit()` frames everything again).
 
-
 // Clippy on Android asks for `const` thread-locals whose values aren't const there.
 #![cfg_attr(target_os = "android", allow(clippy::missing_const_for_thread_local))]
 mod frame;

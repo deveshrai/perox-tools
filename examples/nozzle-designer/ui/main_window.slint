@@ -40,22 +40,21 @@ export component MainWindow inherits Window {
     in-out property <string> p_line: "";
     in-out property <string> t_line: "";
     in-out property <string> toast: "";
-    in property <image> model3d_image;
-    in-out property <length> model3d_width;
-    in-out property <length> model3d_height;
     in property <image> flowmap_image;
     in-out property <length> flowmap_width;
     in-out property <length> flowmap_height;
+    in property <image> model_image;
+    in-out property <length> model_width;
+    in-out property <length> model_height;
     callback input_changed();
     callback view_changed(view: int);
-    callback orbit_start();
-    callback orbit(dx: float, dy: float);
     callback reset_view();
     callback export_stl();
     callback export_step();
     callback export_csv();
-    callback model3d_resized();
     callback flowmap_resized();
+    callback model_resized();
+    callback model_view3d(kind: int, x: float, y: float, a: float, b: float);
     title: "Nozzle Designer";
     preferred-width: 1400px;
     preferred-height: 880px;
@@ -454,20 +453,26 @@ export component MainWindow inherits Window {
                 if root.view == 1 : view3d_box := Rectangle {
                     height: parent.height;
                     width: parent.width;
-                    model3d := Image {
+                    model := Image {
                         image-fit: fill;
                         height: parent.height;
                         width: parent.width;
-                        source: root.model3d_image;
-                        changed width => { root.model3d_width = self.width; root.model3d_height = self.height; root.model3d_resized(); }
-                        changed height => { root.model3d_width = self.width; root.model3d_height = self.height; root.model3d_resized(); }
+                        source: root.model_image;
+                        changed width => { root.model_width = self.width; root.model_height = self.height; root.model_resized(); }
+                        changed height => { root.model_width = self.width; root.model_height = self.height; root.model_resized(); }
+                        ScaleRotateGestureHandler {
+                            started => { root.model_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                            updated => { root.model_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                            ended => { root.model_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
+                            cancelled => { root.model_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
+                            TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.model_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.model_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.model_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.model_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.model_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
+                        }
                     }
-                    orbit_ta := TouchArea { mouse-cursor: move; pointer-event(event) => { if (event.kind == PointerEventKind.down) { root.orbit_start(); } } moved => { root.orbit((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px); } }
                     Text {
                         color: #64748b;
                         font-size: 11px;
-                        text: "Drag to turn it";
-                        x: 14px;
+                        text: "Drag to turn · right-drag to slide · scroll or pinch to zoom · double-click to frame";
+                        x: parent.width - self.width - 14px;
                         y: parent.height - 24px;
                     }
                 }

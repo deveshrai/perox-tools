@@ -24,9 +24,9 @@ a 3D printer.
   factor, and the nozzle's mass.
 - **Clusters**: up to nine engines, in a ring or a ring around a centre one, with the
   gap between them; the cluster's thrust, flow and size.
-- **Views**: the profile to scale; a 3D model drawn by the app's own rasteriser, which
-  you turn by dragging; the flow, coloured by Mach number, with Mach, p/pc and T/Tc along
-  the nozzle.
+- **Views**: the profile to scale; the nozzle (or cluster) in a 3D View, drawn by the
+  GPU (drag to turn, right-drag to slide, scroll or pinch to zoom, double-click to frame);
+  the flow, coloured by Mach number, with Mach, p/pc and T/Tc along the nozzle.
 - **Export**: STL (binary, watertight), STEP (AP214 faceted B-rep, in millimetres) and the
   contour with its flow as CSV. Clusters export as one model.
 
@@ -55,5 +55,4 @@ Or open the folder in PeroxIDE and press Run. On Android, open the same folder i
 PeroxIDE there and build it, or package it as an APK.
 
 The code: `src/nozzle.rs` (the flow and the contour), `src/mesh.rs` (the solid, STL and
-STEP), `src/render.rs` (the 3D view and the flow map), `src/main.rs` (the window's
-handlers). [BUILDING.md](BUILDING.md) tells how it was made.
+STEP), `src/render.rs` (the flow map), `src/main.rs` (the window's handlers). [BUILDING.md](BUILDING.md) tells how it was made.

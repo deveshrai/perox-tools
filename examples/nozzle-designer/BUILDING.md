@@ -36,15 +36,24 @@ The stage holds three pages, each `if root.view == N`:
 - **Profile**: a grid of 1px Rectangles and four `Path`s (the filled bore, the axis,
   the upper and lower wall) whose `commands` the code writes, in a 1000 × 400 viewbox;
   a line and a label mark the throat at `root.throat_x`.
-- **3D**: a Canvas (an Image the code draws into) with a TouchArea over it, which reports
-  drags: `orbit_start()` on press, `orbit(dx, dy)` as the pointer moves.
+- **3D**: a **3D View** from the palette, named `model`. The generated `model_view()` is
+  the view; the code hands it the nozzle's mesh and it draws (with the GPU) and navigates
+  by itself. (At first this page was a Canvas with a hand-written rasteriser and orbit
+  code; the 3D View was added to PeroxIDE to replace them, see below.)
 - **Flow**: a Canvas for the Mach map and a panel of three `Path`s for the curves.
 
 ```
 designer.add_widget { parent: "stage", kind: "Rectangle", id: "view3d_box", header: "if root.view == 1", … }
-designer.add_widget { parent: "view3d_box", kind: "Canvas", id: "model3d", … }
-designer.set_handler { widget: "orbit_ta", event: "moved",
-                       code: "root.orbit((self.mouse-x - self.pressed-x) / 1px, (self.mouse-y - self.pressed-y) / 1px);" }
+designer.add_widget { parent: "view3d_box", kind: "View3D", id: "model",
+                      props: { width: "parent.width", height: "parent.height" } }
+```
+
+```rust
+let solid = perox_ui::view3d::Mesh::new(positions, indices).color(material);
+match self.shown {
+    Some(id) => self.view.set(id, solid),
+    None => self.shown = Some(self.view.add(solid)),
+}
 ```
 
 ## 3. The code
@@ -53,8 +62,7 @@ designer.set_handler { widget: "orbit_ta", event: "moved",
 supersonic), CF, c*, the exit state, the best expansion for the standard atmosphere's
 pressure, and the contour, chamber to exit. `src/mesh.rs` turns the contour about the
 axis into a closed solid with the wall's thickness, places a cluster, and writes STL and
-STEP. `src/render.rs` is a small rasteriser (perspective, a depth buffer, per-face
-light) and the Mach colour map. Each `callback` the window declares is a method of
+STEP. `src/render.rs` draws the Mach colour map. Each `callback` the window declares is a method of
 `MainWindowHandlers` in `src/main.rs`.
 
 Tests check the gas dynamics against values worked by hand, the sea-level optimum, the
@@ -64,6 +72,11 @@ three-engine cluster's files: the STL watertight (107,136 triangles), the STEP's
 entities with no dangling references.
 
 ## 4. What PeroxIDE gained, and what was fixed
+
+- **The 3D View** (`perox_ui::view3d` and the palette item): meshes, primitives, points,
+  lines and files (STL, OBJ, PLY, XYZ, STEP), drawn with the window's OpenGL or, without
+  it, on the CPU, with turning, sliding and zooming built in. The 3D page used it in place
+  of its own rasteriser.
 
 - **A Canvas on a page.** A Canvas inside a `for` or `if` couldn't be added: its wiring
   aliased the window's size properties to the canvas's, which the window can't reach
