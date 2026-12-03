@@ -1341,6 +1341,8 @@ impl eframe::App for PeroxApp {
         self.state.perf.tick(ui.ctx());
         self.state.perf.show(ui.ctx());
         self.state.recorder.frame(ui.ctx());
+        #[cfg(target_os = "android")]
+        crate::android::pointer(ui.ctx());
     }
 }
 

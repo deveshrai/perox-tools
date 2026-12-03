@@ -522,3 +522,86 @@ pub fn export_file(file: &std::path::Path) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())
 }
+
+/// Gives the mouse pointer the shape egui asked for this frame (winit leaves it an arrow
+/// on Android). Only a change is sent; Java sets it on the UI thread.
+pub fn pointer(ctx: &egui::Context) {
+    use std::sync::atomic::{AtomicI32, Ordering};
+    static LAST: AtomicI32 = AtomicI32::new(1000);
+    let ty = pointer_type(ctx.output(|o| o.cursor_icon));
+    if LAST.swap(ty, Ordering::Relaxed) != ty
+        && let Err(e) = set_pointer(ty)
+    {
+        log::warn!("pointer shape {ty}: {e}");
+    }
+}
+
+/// egui's cursor as an `android.view.PointerIcon` type.
+fn pointer_type(icon: egui::CursorIcon) -> i32 {
+    use egui::CursorIcon as C;
+    match icon {
+        C::None => 0,
+        C::ContextMenu => 1001,
+        C::PointingHand => 1002,
+        C::Help => 1003,
+        C::Wait | C::Progress => 1004,
+        C::Cell => 1006,
+        C::Crosshair => 1007,
+        C::Text => 1008,
+        C::VerticalText => 1009,
+        C::Alias => 1010,
+        C::Copy => 1011,
+        C::NoDrop | C::NotAllowed => 1012,
+        C::Move | C::AllScroll => 1013,
+        C::ResizeHorizontal | C::ResizeColumn | C::ResizeEast | C::ResizeWest => 1014,
+        C::ResizeVertical | C::ResizeRow | C::ResizeNorth | C::ResizeSouth => 1015,
+        C::ResizeNwSe | C::ResizeNorthWest | C::ResizeSouthEast => 1016,
+        C::ResizeNeSw | C::ResizeNorthEast | C::ResizeSouthWest => 1017,
+        C::ZoomIn => 1018,
+        C::ZoomOut => 1019,
+        C::Grab => 1020,
+        C::Grabbing => 1021,
+        _ => 1000,
+    }
+}
+
+/// `dev.perox.peroxide.Pointer.set(activity, type)`, loaded through the activity's class
+/// loader (a native thread's FindClass only sees the system's classes).
+#[allow(unsafe_code)]
+fn set_pointer(ty: i32) -> Result<(), String> {
+    use jni::objects::{JClass, JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let loader = env
+            .call_method(
+                &activity,
+                jni_str!("getClassLoader"),
+                jni_sig!("()Ljava/lang/ClassLoader;"),
+                &[],
+            )?
+            .l()?;
+        let name = env.new_string("dev.perox.peroxide.Pointer")?;
+        let class = env
+            .call_method(
+                &loader,
+                jni_str!("loadClass"),
+                jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+                &[JValue::Object(&name)],
+            )?
+            .l()?;
+        let class = env.cast_local::<JClass>(class)?;
+        env.call_static_method(
+            &class,
+            jni_str!("set"),
+            jni_sig!("(Landroid/app/Activity;I)V"),
+            &[JValue::Object(&activity), JValue::Int(ty)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
