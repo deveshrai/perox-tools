@@ -478,7 +478,7 @@ impl PaneUi<'_> {
         let ctx = ui.ctx().clone();
         let shortcut = |id| {
             keymap::shortcut_for(id)
-                .map(|s| ctx.format_shortcut(&s))
+                .map(|s| crate::keymap::label(&ctx, &s))
                 .unwrap_or_default()
         };
         ui.vertical_centered(|ui| {

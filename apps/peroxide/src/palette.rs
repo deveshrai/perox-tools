@@ -166,7 +166,7 @@ impl Palette {
                             let resp = match row {
                                 Row::Command(spec) => {
                                     let shortcut = keymap::shortcut_for(spec.id)
-                                        .map(|s| ctx.format_shortcut(&s))
+                                        .map(|s| crate::keymap::label(ctx, &s))
                                         .unwrap_or_default();
                                     let icon = crate::icons::for_command(spec.id).image(ui);
                                     ui.add(

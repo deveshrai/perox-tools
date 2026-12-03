@@ -50,9 +50,24 @@ pub fn pressed(ctx: &egui::Context) -> Vec<&'static str> {
     })
 }
 
+/// A shortcut as menus and the palette show it, punctuation as itself ("Ctrl+,", not
+/// egui's "Ctrl+Comma").
+pub fn label(ctx: &egui::Context, shortcut: &KeyboardShortcut) -> String {
+    let text = ctx.format_shortcut(shortcut);
+    let key = shortcut.logical_key;
+    let (name, symbol) = (key.name(), key.symbol_or_name());
+    if symbol != name
+        && symbol.chars().all(|c| c.is_ascii_punctuation())
+        && let Some(head) = text.strip_suffix(name)
+    {
+        return format!("{head}{symbol}");
+    }
+    text
+}
+
 #[cfg(test)]
 mod tests {
-    use eframe::egui::{self, Event, Key, Modifiers, RawInput};
+    use eframe::egui::{self, Event, Key, KeyboardShortcut, Modifiers, RawInput};
 
     fn press(key: Key, modifiers: Modifiers) -> Vec<&'static str> {
         let ctx = egui::Context::default();
@@ -125,5 +140,19 @@ mod tests {
         let n = keys.len();
         keys.dedup();
         assert_eq!(keys.len(), n);
+    }
+
+    #[test]
+    fn punctuation_shows_as_itself() {
+        let ctx = egui::Context::default();
+        // Fonts come with the first frame.
+        ctx.run_ui(RawInput::default(), |_| {})
+            .textures_delta
+            .clear();
+        let comma = KeyboardShortcut::new(Modifiers::COMMAND, Key::Comma);
+        let l = super::label(&ctx, &comma);
+        assert!(l.ends_with(',') && !l.contains("Comma"), "{l}");
+        let s = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
+        assert_eq!(super::label(&ctx, &s), ctx.format_shortcut(&s));
     }
 }

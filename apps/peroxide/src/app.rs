@@ -365,17 +365,17 @@ impl PeroxApp {
         let item = |ui: &mut egui::Ui, actions: &mut Vec<&'static str>, id: &'static str| {
             let title = self.bus.spec(id).map_or(id, |s| s.title);
             let shortcut = keymap::shortcut_for(id)
-                .map(|s| ui.ctx().format_shortcut(&s))
+                .map(|s| keymap::label(ui.ctx(), &s))
                 .unwrap_or_default();
-            if ui
-                .add(perox_icons::button(
-                    ui,
-                    icons::for_command(id),
-                    title,
-                    &shortcut,
-                ))
-                .clicked()
-            {
+            let resp = ui.add(perox_icons::button(
+                ui,
+                icons::for_command(id),
+                title,
+                &shortcut,
+            ));
+            // view.locate finds open menus' items: `menu.item.<command>`.
+            crate::locate::note(ui.ctx(), format!("menu.item.{id}"), resp.rect);
+            if resp.clicked() {
                 actions.push(id);
                 ui.close();
             }
@@ -557,7 +557,7 @@ impl PeroxApp {
             let ctx = ui.ctx().clone();
             let tip = |id: &str| {
                 let s = keymap::shortcut_for(id)
-                    .map(|s| ctx.format_shortcut(&s))
+                    .map(|s| crate::keymap::label(&ctx, &s))
                     .unwrap_or_default();
                 format!("{} {s}", self.bus.spec(id).map_or(id, |c| c.title))
             };
