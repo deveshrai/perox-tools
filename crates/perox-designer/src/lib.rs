@@ -2148,9 +2148,12 @@ impl Designer {
         let Some(drag) = DragAndDrop::payload::<Drag>(ui.ctx()) else {
             return;
         };
+        // Where the drag is: with a finger, the frame it lifts the pointer is "gone"
+        // (no hover position), so it's the interaction position that says where it
+        // was dropped.
         let Some(pointer) = ui
             .ctx()
-            .pointer_hover_pos()
+            .pointer_interact_pos()
             .filter(|p| content.contains(*p))
         else {
             return;
