@@ -592,14 +592,7 @@ pub fn show(
             origin,
             content.max(ui.available_size() + viewport.min.to_vec2()),
         );
-        // A finger's swipe scrolls (as in any touch editor); taps still place the
-        // cursor and double taps select a word. A mouse drag selects.
-        let sense = if ui.input(|i| i.any_touches()) {
-            Sense::click()
-        } else {
-            Sense::click_and_drag()
-        };
-        let resp = ui.interact(rect, id, sense);
+        let resp = ui.interact(rect, id, Sense::click_and_drag());
         if resp.hovered() {
             ui.ctx().set_cursor_icon(CursorIcon::Text);
         }
@@ -1664,6 +1657,13 @@ fn handle_mouse(
     to_char: &dyn Fn(&EditorState, Pos2) -> usize,
     out: &mut Output,
 ) {
+    // A finger's swipe scrolls, as in any touch editor (taps still place the cursor,
+    // double taps select a word); a mouse drag selects.
+    if ui.input(|i| i.any_touches()) && (resp.dragged() || resp.drag_started()) {
+        ui.scroll_with_delta(resp.drag_delta());
+        st.drag_anchor = None;
+        return;
+    }
     let modifiers = ui.input(|i| i.modifiers);
     if resp.clicked() || resp.drag_started() || resp.double_clicked() || resp.triple_clicked() {
         resp.request_focus();

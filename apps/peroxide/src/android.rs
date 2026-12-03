@@ -605,3 +605,28 @@ fn set_pointer(ty: i32) -> Result<(), String> {
     })
     .map_err(|e| e.to_string())
 }
+
+/// With `.perox-input-log` in PeroxIDE's folder: touch, pointer and key events go to
+/// the log (`adb logcat -s PeroxIDE`), for finding out what a device sends.
+pub fn log_input(raw: &egui::RawInput) {
+    use std::sync::OnceLock;
+    static ON: OnceLock<bool> = OnceLock::new();
+    let on = *ON.get_or_init(|| {
+        std::env::var_os("HOME")
+            .is_some_and(|h| std::path::Path::new(&h).join(".perox-input-log").exists())
+    });
+    if !on {
+        return;
+    }
+    for e in &raw.events {
+        match e {
+            egui::Event::Touch { .. }
+            | egui::Event::PointerMoved(_)
+            | egui::Event::PointerButton { .. }
+            | egui::Event::PointerGone
+            | egui::Event::MouseWheel { .. }
+            | egui::Event::Key { .. } => log::info!("input {e:?}"),
+            _ => {}
+        }
+    }
+}

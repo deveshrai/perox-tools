@@ -1340,6 +1340,7 @@ impl eframe::App for PeroxApp {
     /// the panels leave them empty themselves (`android::reserve_system_bars`).
     #[cfg(target_os = "android")]
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
+        crate::android::log_input(raw_input);
         let (top, bottom) = crate::android::insets(ctx);
         raw_input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
             left: 0.0,
