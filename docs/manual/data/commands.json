@@ -2605,6 +2605,32 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Sets the name and email git puts on commits, for every project on this device (git config --global user.name and user.email). Commits fail without them.",
+      "id": "git.identity",
+      "params": {
+        "properties": {
+          "email": {
+            "description": "Your email",
+            "type": "string"
+          },
+          "name": {
+            "description": "Your name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Name and Email for Commits"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Makes the project folder a git repository (branch `main`), so Source Control and the git commands work. Nothing is committed. Refused if the project is in a repository already.",
       "id": "git.init",
       "params": {

@@ -111,6 +111,10 @@ struct Snapshot {
 pub struct Git {
     /// The repository's top folder, if the project is in one.
     pub root: Option<PathBuf>,
+    /// git has no name or email for commits (a new device, Android): Source Control
+    /// asks for them (`identity_form`: what's typed so far).
+    pub needs_identity: bool,
+    pub identity_form: (String, String),
     pub status: Status,
     pub branches: Vec<Branch>,
     /// Recent commits on the current branch, newest first.
@@ -168,7 +172,9 @@ impl Git {
     pub fn open(project: &Path) -> Self {
         let root = git(project, &["rev-parse", "--show-toplevel"]).map(|s| PathBuf::from(s.trim()));
         let root = root.map(|r| canonical(&r));
+        let set = |key: &str| git(project, &["config", key]).is_some_and(|v| !v.trim().is_empty());
         Self {
+            needs_identity: root.is_some() && !(set("user.name") && set("user.email")),
             root,
             ..Default::default()
         }
@@ -743,6 +749,24 @@ pub fn show(ui: &mut egui::Ui, g: &mut Git, message: &mut String) -> Vec<(&'stat
         .iter()
         .filter(|e| e.unstaged.is_some())
         .collect();
+    if g.needs_identity {
+        egui::Frame::group(ui.style()).show(ui, |ui| {
+            ui.label("Commits carry your name and email. git has none on this device yet:");
+            let (name, email) = &mut g.identity_form;
+            ui.add(egui::TextEdit::singleline(name).hint_text("Your name"));
+            ui.add(egui::TextEdit::singleline(email).hint_text("Email"));
+            let ready = !name.trim().is_empty() && email.contains('@');
+            if ui
+                .add_enabled(ready, egui::Button::new("Save for all projects"))
+                .clicked()
+            {
+                out.push((
+                    "git.identity",
+                    json!({ "name": name.trim(), "email": email.trim() }),
+                ));
+            }
+        });
+    }
     ui.horizontal(|ui| {
         let has_message = !message.trim().is_empty();
         let (label, all) = if staged.is_empty() {
@@ -1099,6 +1123,28 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("git.identity", "Set Name and Email for Commits", Access::Edit)
+                .description("Sets the name and email git puts on commits, for every project on this device (git config --global user.name and user.email). Commits fail without them.")
+                .params(json!({ "type": "object", "required": ["name", "email"], "properties": { "name": { "description": "Your name", "type": "string" }, "email": { "description": "Your email", "type": "string" } } })),
+            |s, inv| {
+                let name = inv.str_arg("name")?.trim().to_owned();
+                let email = inv.str_arg("email")?.trim().to_owned();
+                if name.is_empty() || !email.contains('@') {
+                    return Err(err("A name and an email address are needed."));
+                }
+                let dir = s
+                    .project
+                    .as_ref()
+                    .map(|p| p.root.clone())
+                    .unwrap_or_else(std::env::temp_dir);
+                run(&dir, &["config", "--global", "user.name", &name]).map_err(err)?;
+                run(&dir, &["config", "--global", "user.email", &email]).map_err(err)?;
+                s.git.needs_identity = false;
+                s.git.identity_form = Default::default();
+                Ok(json!({ "name": name, "email": email }))
+            },
+        ),
+        (
             CommandSpec::new("git.status", "Git Status", Access::Read)
                 .description("The branch, its upstream, commits ahead/behind, and each changed file's staged and unstaged state (modified, added, deleted, renamed, untracked, conflicted). Also any fetch/pull/push running and the last one's result."),
             |s, _| {
@@ -1189,7 +1235,14 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 save_all(s)?;
                 let nothing_staged = s.git.status.entries.iter().all(|e| e.staged.is_none());
                 let all = inv.bool_arg("all")?.unwrap_or(nothing_staged);
-                let summary = s.git.commit(&message, all).map_err(err)?;
+                let summary = s.git.commit(&message, all).map_err(|e| {
+                    if e.contains("Author identity unknown") || e.contains("user.email") {
+                        s.git.needs_identity = true;
+                        err("git needs your name and email for commits first: fill them in in Source Control, or use git.identity.")
+                    } else {
+                        err(e)
+                    }
+                })?;
                 s.commit_message.clear();
                 s.git.refresh(&s.ctx);
                 s.status = summary.clone();

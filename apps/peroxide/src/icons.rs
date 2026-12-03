@@ -51,7 +51,7 @@ pub fn for_command(id: &str) -> Icon {
         "mcp.toggle" => Icon::Plug,
         "lsp.restart" => Icon::RotateCcw,
         "terminal.show" | "terminal.run" | "terminal.read" => Icon::Terminal,
-        "view.source_control" | "git.status" | "git.init" => Icon::GitBranch,
+        "view.source_control" | "git.status" | "git.init" | "git.identity" => Icon::GitBranch,
         "git.diff" | "git.show" => Icon::FileDiff,
         "git.stage" => Icon::Plus,
         "git.unstage" => Icon::Minus,
