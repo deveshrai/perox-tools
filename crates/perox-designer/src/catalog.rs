@@ -489,6 +489,14 @@ pub const KINDS: &[Kind] = &[
         events: &[],
     },
     Kind {
+        name: "View3D",
+        icon: Icon::Cube,
+        group: Group::Widget,
+        std: false,
+        props: &[],
+        events: &[],
+    },
+    Kind {
         name: "TouchArea",
         icon: Icon::SquareMousePointer,
         group: Group::Container,
@@ -845,7 +853,7 @@ pub fn defaults(kind: &str) -> Vec<(String, String)> {
         "Menu" => vec![s("title", "Menu")],
         "MenuItem" => vec![s("title", "Item")],
         "Timer" => vec![n("interval", "1s")],
-        "Canvas" => vec![n("image-fit", "fill")],
+        "Canvas" | "View3D" => vec![n("image-fit", "fill")],
         "ToolBar" => vec![
             n("alignment", "start"),
             n("padding", "4px"),
@@ -864,6 +872,7 @@ pub fn free_default_size(kind: &str) -> Option<(f64, f64)> {
         "StandardListView" | "TextEdit" => Some((160.0, 120.0)),
         "StandardTableView" => Some((260.0, 140.0)),
         "Path" => Some((160.0, 100.0)),
+        "View3D" => Some((320.0, 240.0)),
         _ => None,
     }
 }
@@ -875,6 +884,8 @@ pub fn template(kind: &str) -> Option<(&'static str, &'static str)> {
         "ToolBar" => Some(("HorizontalBox", "toolbar")),
         // An Image the code draws into (see `canvas`).
         "Canvas" => Some(("Image", "canvas")),
+        // An Image a 3D view draws into, with its pointer wired (see `canvas::wire_view3d`).
+        "View3D" => Some(("Image", "viewport")),
         _ => None,
     }
 }

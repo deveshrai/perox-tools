@@ -88,9 +88,135 @@ pub fn wire(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> 
     Ok(work)
 }
 
+/// Wires an `Image` named `id` as a 3D View (`perox_ui::view3d`): a Canvas, plus a pinch
+/// handler and a TouchArea inside it that pass the pointer to `root.<id>_view3d(kind, x,
+/// y, a, b)`. The generated `<id>_view()` hands those to the view, which turns, slides
+/// and zooms by itself.
+pub fn wire_view3d(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> {
+    let mut work = wire(src, comp, id)?;
+    let cb = format!("{id}_view3d");
+    let e = edit::add_callback(
+        &work,
+        comp,
+        &cb,
+        &[
+            (Some("kind"), "int"),
+            (Some("x"), "float"),
+            (Some("y"), "float"),
+            (Some("a"), "float"),
+            (Some("b"), "float"),
+        ],
+    )?;
+    work = edit::apply(&work, &e);
+    let path = |w: &str| {
+        perox_slint::parse(w)
+            .component(comp)
+            .and_then(|c| c.find(id))
+            .ok_or(edit::EditError::NoSuchElement)
+    };
+    let image = path(&work)?;
+    let e = edit::add_element(
+        &work,
+        comp,
+        &image,
+        0,
+        "ScaleRotateGestureHandler",
+        None,
+        &[],
+    )?;
+    work = edit::apply(&work, &e);
+    let mut gesture = image.clone();
+    gesture.push(0);
+    let e = edit::add_element(&work, comp, &gesture, 0, "TouchArea", None, &[])?;
+    work = edit::apply(&work, &e);
+    let mut touch = gesture.clone();
+    touch.push(0);
+    let call = |kind: &str, x: &str, y: &str, a: &str, b: &str| {
+        format!("root.{cb}({kind}, {x}, {y}, {a}, {b});")
+    };
+    let (mx, my) = ("self.mouse-x / 1px", "self.mouse-y / 1px");
+    let (cx, cy) = ("self.center.x / 1px", "self.center.y / 1px");
+    let handlers: Vec<(&[usize], &str, Vec<&str>, String)> = vec![
+        (
+            &gesture,
+            "started",
+            vec![],
+            call("5", cx, cy, "self.scale", "self.rotation / 1deg"),
+        ),
+        (
+            &gesture,
+            "updated",
+            vec![],
+            call("6", cx, cy, "self.scale", "self.rotation / 1deg"),
+        ),
+        (
+            &gesture,
+            "ended",
+            vec![],
+            call("7", cx, cy, "self.scale", "0"),
+        ),
+        (&gesture, "cancelled", vec![], call("7", cx, cy, "1", "0")),
+        (
+            &touch,
+            "pointer-event",
+            vec!["event"],
+            format!(
+                "if event.kind == PointerEventKind.down {{ {} }} else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel {{ {} }}",
+                call(
+                    "0",
+                    mx,
+                    my,
+                    "event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2)",
+                    "(event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)"
+                ),
+                call("2", mx, my, "0", "0")
+            ),
+        ),
+        (&touch, "moved", vec![], call("1", mx, my, "0", "0")),
+        (
+            &touch,
+            "double-clicked",
+            vec![],
+            call("4", mx, my, "0", "0"),
+        ),
+        (
+            &touch,
+            "scroll-event",
+            vec!["event"],
+            format!(
+                "{} return accept;",
+                call("3", mx, my, "event.delta-x / 1px", "event.delta-y / 1px")
+            ),
+        ),
+    ];
+    for (at, event, params, body) in handlers {
+        let e = edit::set_handler(&work, comp, at, event, &params, &body)?;
+        work = edit::apply(&work, &e);
+    }
+    Ok(work)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_3d_view_is_wired() {
+        let src = "export component Main inherits Window {\n    VerticalBox {\n        viewport := Image { image-fit: fill; }\n    }\n}\n";
+        let out = wire_view3d(src, "Main", "viewport").unwrap();
+        let doc = perox_slint::parse(&out);
+        assert!(doc.errors.is_empty(), "{out}\n{:?}", doc.errors);
+        assert!(
+            out.contains(
+                "callback viewport_view3d(kind: int, x: float, y: float, a: float, b: float);"
+            ),
+            "{out}"
+        );
+        assert!(out.contains("ScaleRotateGestureHandler"), "{out}");
+        assert!(out.contains("root.viewport_view3d(3,"), "{out}");
+        let c = doc.component("Main").unwrap();
+        assert!(perox_slint::codegen::view3d_names(c) == vec!["viewport".to_owned()]);
+    }
 
     #[test]
     fn a_canvas_on_a_page_reports_its_size() {

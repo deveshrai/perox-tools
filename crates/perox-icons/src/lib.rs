@@ -146,6 +146,7 @@ icons! {
     ArrowUpFromDot => "arrow-up-from-dot",
     ArrowUpFromLine => "arrow-up-from-line",
     Bug => "bug",
+    Cube => "box",
     BugPlay => "bug-play",
     Circle => "circle",
     CircleDashed => "circle-dashed",

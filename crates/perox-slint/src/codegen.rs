@@ -133,15 +133,61 @@ pub fn component_handlers(c: &Component) -> Option<String> {
     }
 }
 
+/// The 3D Views in a component (the designer's palette item): each is an element `x` with
+/// `x_image`, `x_width`, `x_height`, `x_resized()` and `x_view3d(…)` on the root.
+pub fn view3d_names(c: &Component) -> Vec<String> {
+    c.callbacks
+        .iter()
+        .filter_map(|cb| {
+            cb.name
+                .strip_suffix("_view3d")
+                .or_else(|| cb.name.strip_suffix("-view3d"))
+        })
+        .filter(|id| {
+            let has = |p: &str| {
+                c.properties
+                    .iter()
+                    .any(|d| normalize(&d.name) == normalize(&format!("{id}_{p}")))
+            };
+            has("image") && has("width") && has("height")
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// `<x>_view()` for each 3D View: the view, with its navigation wired the first time.
+fn view3d_accessors(c: &Component, views: &[String]) -> String {
+    let name = &c.name;
+    let mut out = String::new();
+    for v in views {
+        let r = normalize(v);
+        out.push_str(&format!(
+            "    /// The 3D View `{v}`: add meshes, points, lines or files to it (see\n    /// `perox_ui::view3d`). It draws and navigates by itself.\n    #[allow(non_snake_case, dead_code)]\n    pub fn {r}_view(&self) -> perox_ui::view3d::View3D {{\n        let (view, new) = perox_ui::view3d::View3D::attach(\n            self,\n            \"{v}\",\n            |ui: &{name}, img| ui.set_{r}_image(img),\n            |ui: &{name}| ui.get_{r}_width(),\n            |ui: &{name}| ui.get_{r}_height(),\n        );\n        if new {{\n            let v = view.clone();\n            self.on_{r}_view3d(move |kind, x, y, a, b| v.input(kind, x, y, a, b));\n            let v = view.clone();\n            self.on_{r}_resized(move || v.resized());\n        }}\n        view\n    }}\n"
+        ));
+    }
+    out
+}
+
 fn callback_handlers(c: &Component) -> Option<String> {
     let dialog = (c.root.kind == "Dialog").then(|| dialog_exec(c));
     if c.callbacks.is_empty() {
         return dialog;
     }
     let name = &c.name;
+    let views = view3d_names(c);
+    // A 3D View's own callbacks go to the view, not to the handlers.
+    let owned = |cb: &str| {
+        let n = normalize(cb);
+        views.iter().any(|v| {
+            n == normalize(&format!("{v}_view3d")) || n == normalize(&format!("{v}_resized"))
+        })
+    };
     let mut trait_body = String::new();
     let mut wiring = String::new();
-    for cb in &c.callbacks {
+    for v in &views {
+        wiring.push_str(&format!("        let _ = self.{}_view();\n", normalize(v)));
+    }
+    for cb in c.callbacks.iter().filter(|cb| !owned(&cb.name)) {
         let sig = match signature(cb) {
             Ok(s) => s,
             Err(ty) => {
@@ -176,8 +222,9 @@ fn callback_handlers(c: &Component) -> Option<String> {
             closure = names.join(", "),
         ));
     }
+    let accessors = view3d_accessors(c, &views);
     Some(format!(
-        "/// Handlers for `{name}`'s callbacks. Every method has an empty default; implement the\n/// ones you need and pass your type to [`{name}::connect`].\n#[allow(unused_variables)]\npub trait {name}Handlers: 'static {{\n{trait_body}}}\n\nimpl {name} {{\n    /// Routes every callback of this window to `handlers`, and returns them, shared.\n    #[allow(clippy::let_unit_value, clippy::unused_unit)]\n    pub fn connect<H: {name}Handlers>(&self, handlers: H) -> std::rc::Rc<std::cell::RefCell<H>> {{\n        let shared = std::rc::Rc::new(std::cell::RefCell::new(handlers));\n        perox_ui::snapshot::arm(self);\n        perox_ui::demo::arm(self);\n{wiring}        shared\n    }}\n}}\n{}",
+        "/// Handlers for `{name}`'s callbacks. Every method has an empty default; implement the\n/// ones you need and pass your type to [`{name}::connect`].\n#[allow(unused_variables)]\npub trait {name}Handlers: 'static {{\n{trait_body}}}\n\nimpl {name} {{\n{accessors}    /// Routes every callback of this window to `handlers`, and returns them, shared.\n    #[allow(clippy::let_unit_value, clippy::unused_unit)]\n    pub fn connect<H: {name}Handlers>(&self, handlers: H) -> std::rc::Rc<std::cell::RefCell<H>> {{\n        let shared = std::rc::Rc::new(std::cell::RefCell::new(handlers));\n        perox_ui::snapshot::arm(self);\n        perox_ui::demo::arm(self);\n{wiring}        shared\n    }}\n}}\n{}",
         dialog.map(|d| format!("\n{d}")).unwrap_or_default()
     ))
 }
@@ -448,5 +495,20 @@ mod tests {
         assert!(code.contains("pub trait AboutDialogHandlers"), "{code}");
         assert!(code.contains("impl AboutDialog {"), "{code}");
         assert!(!code.contains("Hidden"), "{code}");
+    }
+
+    #[test]
+    fn a_3d_view_wires_itself() {
+        let src = "export component MainWindow inherits Window {\n    in property <image> scene_image;\n    in-out property <length> scene_width;\n    in-out property <length> scene_height;\n    callback scene_resized();\n    callback scene_view3d(int, float, float, float, float);\n    callback go();\n    scene := Image { source: root.scene_image; }\n}\n";
+        let doc = crate::parse(src);
+        let code = handlers(&doc, &["MainWindow"]);
+        assert!(
+            code.contains("pub fn scene_view(&self) -> perox_ui::view3d::View3D"),
+            "{code}"
+        );
+        assert!(code.contains("let _ = self.scene_view();"), "{code}");
+        assert!(code.contains("fn go(&mut self"), "{code}");
+        assert!(!code.contains("fn scene_view3d(&mut self"), "{code}");
+        assert!(!code.contains("fn scene_resized(&mut self"), "{code}");
     }
 }

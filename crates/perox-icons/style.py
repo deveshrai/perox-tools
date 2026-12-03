@@ -97,6 +97,7 @@ ICONS = {
     "hammer": (GR, {}, None),
     "hash": (GR, {}, None),
     "history": (B, {}, "line"),
+    "box": (P, {1: "ink", 2: "ink"}, None),
     "image": (G, {1: Y}, None),
     "info": (B, {}, None),
     "layers": (P, {}, None),

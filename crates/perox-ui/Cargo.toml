@@ -17,6 +17,8 @@ sqlite = ["dep:sqlx", "dep:tokio"]
 rfd.workspace = true
 image.workspace = true
 tiny-skia = "=0.12.0"
+# The 3D view draws with the window's own OpenGL (the same glow Slint's renderers use).
+glow = "=0.18.0"
 slint = { workspace = true, features = ["raw-window-handle-06"] }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }

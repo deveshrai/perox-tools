@@ -780,6 +780,7 @@ impl Designer {
             .and_then(|(_, l)| l.iter().find(|o| o.name == kind))
             .and_then(|o| o.from.clone());
         let canvas = template_kind == "Canvas";
+        let view3d = template_kind == "View3D";
         let mut work = source.to_owned();
         let result = free::step(
             &mut work,
@@ -791,8 +792,9 @@ impl Designer {
                 let e = edit::ensure_import(&work, kind, from);
                 work = edit::apply(&work, &e);
             }
-            match (&id, canvas) {
-                (Some(id), true) => canvas::wire(&work, &comp, id),
+            match (&id, canvas, view3d) {
+                (Some(id), true, _) => canvas::wire(&work, &comp, id),
+                (Some(id), _, true) => canvas::wire_view3d(&work, &comp, id),
                 _ => Ok(work),
             }
         });

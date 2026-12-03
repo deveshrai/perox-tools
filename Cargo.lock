@@ -6477,6 +6477,7 @@ dependencies = [
 name = "perox-ui"
 version = "0.8.1"
 dependencies = [
+ "glow 0.18.0",
  "image",
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",

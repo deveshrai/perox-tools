@@ -38,6 +38,7 @@ pub mod dialog;
 pub mod files;
 pub mod msgbox;
 pub mod snapshot;
+pub mod view3d;
 
 pub use dialog::DialogResult;
 pub use slint;

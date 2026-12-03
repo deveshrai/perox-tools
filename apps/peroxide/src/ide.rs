@@ -901,6 +901,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     }
                 }
                 let canvas = kind == "Canvas";
+                let view3d = kind == "View3D";
                 let kind = template.map_or(kind, |(real, _)| real);
                 // Like the designer: widgets code talks to get an id.
                 let auto = match template {
@@ -932,9 +933,6 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let e = perox_slint::edit::ensure_import(&work, "Palette", perox_designer::catalog::STD_WIDGETS);
                     work = perox_slint::edit::apply(&work, &e);
                 }
-                if canvas && let Some(w) = wid {
-                    work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
-                }
                 let count = doc.component(&comp).and_then(|c| c.at(&parent)).map_or(0, |p| p.children.len());
                 let mut path = parent;
                 path.push(index.min(count));
@@ -942,6 +940,14 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if let Some(h) = inv.args["header"].as_str().filter(|h| !h.trim().is_empty()) {
                     let e = perox_slint::edit::set_header(&work, &comp, &path, Some(h)).map_err(|e| err(e.to_string()))?;
                     work = perox_slint::edit::apply(&work, &e);
+                }
+                // Wired after any `for`/`if`, which changes how (the window can't reach in).
+                if let Some(w) = wid {
+                    if canvas {
+                        work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
+                    } else if view3d {
+                        work = perox_designer::canvas::wire_view3d(&work, &comp, w).map_err(|e| err(e.to_string()))?;
+                    }
                 }
                 apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "added": path_key(&path), "id": wid }))
