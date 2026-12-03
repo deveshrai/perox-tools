@@ -85,6 +85,22 @@ pub fn wire(src: &str, comp: &str, id: &str) -> Result<String, edit::EditError> 
             )
         })?;
     }
+    // Made already at its size (as when its page is shown), it never changes size:
+    // report the size when it's made, too.
+    if hidden {
+        step(&mut work, |w| {
+            edit::set_handler(
+                w,
+                comp,
+                &path,
+                "init",
+                &[],
+                &format!(
+                    "root.{id}_width = self.width; root.{id}_height = self.height; root.{id}_resized();"
+                ),
+            )
+        })?;
+    }
     Ok(work)
 }
 
@@ -225,6 +241,7 @@ mod tests {
         assert!(!out.contains("plot.width"), "{out}");
         assert!(out.contains("in-out property <length> plot_width"), "{out}");
         assert!(out.contains("root.plot_width = self.width;"), "{out}");
+        assert!(out.contains("init => {"), "{out}");
         assert!(perox_slint::parse(&out).errors.is_empty());
     }
 

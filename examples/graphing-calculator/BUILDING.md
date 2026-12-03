@@ -171,3 +171,27 @@ passes clippy with the workspace's stricter lints.
 | Nowhere for code to draw | **Canvas** in the palette; `perox_ui::canvas` |
 | No `changed` handlers | `changed <property>` events |
 | No way to see the running app | **Run and Screenshot** (`build.snapshot`), works with the screen locked |
+
+## Later: the surface in a 3D View
+
+The 3D surface first drew itself on the Canvas (quads sorted back to front, turned by the
+code). When PeroxIDE gained the **3D View** (`perox_ui::view3d`, a palette item), the
+surface moved to one, over the 2D canvas while the 3D mode is on:
+
+```
+designer.add_widget { parent: "plot_area", kind: "Rectangle", id: "surface_box", header: "if root.mode == 1", … }
+designer.add_widget { parent: "surface_box", kind: "View3D", id: "surface",
+                      props: { width: "parent.width", height: "parent.height" } }
+```
+
+```rust
+let s = plot3d::build(&e, 6.0);              // a Mesh coloured by height, and the box's edges
+let view = ui.surface_view();
+view.set(mesh_id, s.mesh);
+```
+
+Now it's drawn by the GPU, twice as finely, and turned, slid and zoomed (pinch too) by the
+view. Found doing it: a Canvas or 3D View inside an `if` that's made already at its size
+never reported that size (Slint runs `changed width` only on a change); the designer now
+also reports it in `init`.
+

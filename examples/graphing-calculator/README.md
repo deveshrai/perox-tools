@@ -1,7 +1,7 @@
 # Graphing Calculator
 
 A PeroxIDE sample: a scientific calculator, a 2D graph of up to three functions, and a 3D
-surface you turn with the mouse.
+surface you turn with the mouse or a finger.
 
 ![The 3D surface, with a few calculations](docs/app-3d.png)
 
@@ -12,7 +12,8 @@ surface you turn with the mouse.
   scroll to zoom, double-click to reset. Gaps where a function isn't defined (no line
   across `tan`'s asymptotes).
 - **3D surface**: `z = f(x, y)`, coloured by height and lit, over x and y from −6 to 6.
-  Drag to turn and tilt, scroll to zoom.
+  It's in a 3D View, drawn by the GPU: drag to turn, right-drag to slide, scroll or pinch to
+  zoom, double-click to frame it.
 - **Plot** sends what's in the calculator to the graph: to the surface if it has a `y`.
 
 It was built inside PeroxIDE by an AI agent (Claude Code) driving the IDE over MCP: the
@@ -44,7 +45,7 @@ Or open this folder in PeroxIDE and press Run. Tests: `cargo test -p graphing-ca
 | `ui/main_window.slint` | The window. The keypad is a `Key` per item of `keys`, a list of rows written in the file (`for row in root.keys` → `for k in row`), so changing the keypad is an edit to that list. The plot is a **Canvas** (`plot`), the axis labels a `Text` per item of `plot_labels` over it, and a `TouchArea` for the mouse. |
 | `src/expr.rs` | Expressions: a tokenizer and a recursive-descent parser into a tree, evaluated as often as a plot needs; result formatting. |
 | `src/plot2d.rs` | The 2D graph with tiny-skia: grid (1, 2, 5 × 10ⁿ steps), axes, curves with a glow, labels; panning and zooming about the mouse. |
-| `src/plot3d.rs` | The surface: a 48 × 48 grid of quads, perspective, lit by a fixed light, coloured by height, drawn back to front. |
+| `src/plot3d.rs` | The surface: a 96 × 96 grid, coloured by height, in a box, handed to the 3D View (`ui.surface_view()`). |
 | `src/main.rs` | `MainWindowHandlers`: keys, evaluation, history, the plots and the mouse. |
 
 | Designed in PeroxIDE | The 2D graph |

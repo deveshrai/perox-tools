@@ -460,6 +460,7 @@ export component MainWindow inherits Window {
                         source: root.model_image;
                         changed width => { root.model_width = self.width; root.model_height = self.height; root.model_resized(); }
                         changed height => { root.model_width = self.width; root.model_height = self.height; root.model_resized(); }
+                        init => { root.model_width = self.width; root.model_height = self.height; root.model_resized(); }
                         ScaleRotateGestureHandler {
                             started => { root.model_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
                             updated => { root.model_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
@@ -488,6 +489,7 @@ export component MainWindow inherits Window {
                         min-height: 120px;
                         changed width => { root.flowmap_width = self.width; root.flowmap_height = self.height; root.flowmap_resized(); }
                         changed height => { root.flowmap_width = self.width; root.flowmap_height = self.height; root.flowmap_resized(); }
+                        init => { root.flowmap_width = self.width; root.flowmap_height = self.height; root.flowmap_resized(); }
                     }
                     lines := Rectangle {
                         background: #070d18;

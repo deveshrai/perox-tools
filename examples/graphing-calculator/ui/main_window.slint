@@ -29,6 +29,8 @@ export component MainWindow inherits Window {
     callback plot_dragged(x: float, y: float);
     callback plot_scrolled(delta: float);
     callback plot_resized();
+    callback surface_resized();
+    callback surface_view3d(kind: int, x: float, y: float, a: float, b: float);
     in property <[[KeyData]]> keys: [[{ label: "sin", role: "fn" }, { label: "cos", role: "fn" }, { label: "tan", role: "fn" }, { label: "π", role: "fn" }, { label: "e", role: "fn" }], [{ label: "asin", role: "fn" }, { label: "acos", role: "fn" }, { label: "atan", role: "fn" }, { label: "ln", role: "fn" }, { label: "log", role: "fn" }], [{ label: "x²", role: "fn" }, { label: "√", role: "fn" }, { label: "^", role: "fn" }, { label: "(", role: "fn" }, { label: ")", role: "fn" }], [{ label: "x", role: "fn" }, { label: "y", role: "fn" }, { label: "n!", role: "fn" }, { label: "%", role: "fn" }, { label: "Plot", role: "op" }], [{ label: "7", role: "digit" }, { label: "8", role: "digit" }, { label: "9", role: "digit" }, { label: "÷", role: "op" }, { label: "AC", role: "clear" }], [{ label: "4", role: "digit" }, { label: "5", role: "digit" }, { label: "6", role: "digit" }, { label: "×", role: "op" }, { label: "⌫", role: "clear" }], [{ label: "1", role: "digit" }, { label: "2", role: "digit" }, { label: "3", role: "digit" }, { label: "−", role: "op" }, { label: "Ans", role: "op" }], [{ label: "0", role: "digit" }, { label: ".", role: "digit" }, { label: "EXP", role: "fn" }, { label: "+", role: "op" }, { label: "=", role: "accent" }]];
     in property <string> result: "0";
     in property <bool> result_error: false;
@@ -46,6 +48,10 @@ export component MainWindow inherits Window {
     in property <image> plot_image;
     out property <length> plot_width: plot.width;
     out property <length> plot_height: plot.height;
+    in property <string> surface_info: "";
+    in property <image> surface_image;
+    in-out property <length> surface_width;
+    in-out property <length> surface_height;
     background: #0b0e13;
     forward-focus: expr;
 
@@ -193,6 +199,33 @@ export component MainWindow inherits Window {
                     y: l.y;
                 }
                 plot_touch := TouchArea { mouse-cursor: move; pointer-event(event) => { if event.kind == PointerEventKind.down { root.plot_pressed(self.mouse-x / 1px, self.mouse-y / 1px); } } moved => { root.plot_dragged(self.mouse-x / 1px, self.mouse-y / 1px); } scroll-event(event) => { root.plot_scrolled(event.delta-y / 1px); return accept; } double-clicked => { root.reset_view(); } }
+                if root.mode == 1 : surface_box := Rectangle {
+                    height: parent.height;
+                    width: parent.width;
+                    surface := Image {
+                        image-fit: fill;
+                        height: parent.height;
+                        width: parent.width;
+                        source: root.surface_image;
+                        changed width => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                        changed height => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                        init => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                        ScaleRotateGestureHandler {
+                            started => { root.surface_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                            updated => { root.surface_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                            ended => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
+                            cancelled => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
+                            TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.surface_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.surface_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.surface_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.surface_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.surface_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
+                        }
+                    }
+                    Text {
+                        color: #7f8aa0;
+                        font-size: 11px;
+                        text: root.surface_info;
+                        x: 14px;
+                        y: 12px;
+                    }
+                }
             }
         }
     }

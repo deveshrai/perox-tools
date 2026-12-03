@@ -11,10 +11,11 @@ perox_ui::include_ui!();
 use std::rc::Rc;
 
 use perox_ui::canvas::Canvas;
-use slint::{ComponentHandle, ModelRc, SharedString, StandardListViewItem, VecModel};
+use slint::{Color, ComponentHandle, ModelRc, SharedString, StandardListViewItem, VecModel};
 
 const HINT_2D: &str = "Drag to pan · scroll to zoom · double-click to reset";
-const HINT_3D: &str = "Drag to turn · scroll to zoom · double-click to reset";
+const HINT_3D: &str =
+    "Drag to turn · right-drag to slide · scroll or pinch to zoom · double-click to frame";
 
 struct App {
     /// The last result, for `ans`.
@@ -26,7 +27,8 @@ struct App {
     history: Vec<(String, String)>,
     mode: i32,
     view2d: plot2d::View,
-    view3d: plot3d::View,
+    /// The surface's items in the 3D View, once shown.
+    shown: Option<(perox_ui::view3d::ItemId, perox_ui::view3d::ItemId)>,
     /// Where the mouse was at the last press or move, in points.
     last: (f32, f32),
 }
@@ -40,7 +42,7 @@ impl Default for App {
             history: Vec::new(),
             mode: 0,
             view2d: plot2d::View::default(),
-            view3d: plot3d::View::default(),
+            shown: None,
             last: (0.0, 0.0),
         }
     }
@@ -66,13 +68,17 @@ fn continues(text: &str) -> bool {
 
 impl App {
     fn redraw(&mut self, ui: &MainWindow) {
+        if self.mode == 1 {
+            self.show_surface(ui);
+            return;
+        }
         let (w, h) = (ui.get_plot_width(), ui.get_plot_height());
         if w < 2.0 || h < 2.0 {
             return;
         }
         let mut canvas = Canvas::new(ui.window(), w, h);
         let mut errors = [false; 4];
-        let labels = if self.mode == 0 {
+        let labels = {
             let texts = [ui.get_fn1(), ui.get_fn2(), ui.get_fn3()];
             let funcs: Vec<_> = texts
                 .iter()
@@ -90,14 +96,6 @@ impl App {
                 })
                 .collect();
             plot2d::draw(&mut canvas.pixmap, canvas.scale, &self.view2d, &funcs)
-        } else {
-            match expr::parse(&ui.get_fn_z()) {
-                Ok(e) => plot3d::draw(&mut canvas.pixmap, canvas.scale, &self.view3d, &e),
-                Err(_) => {
-                    errors[3] = true;
-                    Vec::new()
-                }
-            }
         };
         ui.set_plot_image(canvas.image());
         let labels: Vec<PlotLabel> = labels
@@ -110,6 +108,28 @@ impl App {
             .collect();
         ui.set_plot_labels(ModelRc::new(VecModel::from(labels)));
         ui.set_fn_errors(ModelRc::new(VecModel::from(errors.to_vec())));
+    }
+
+    /// The surface z = f(x, y), in the 3D View.
+    fn show_surface(&mut self, ui: &MainWindow) {
+        let parsed = expr::parse(&ui.get_fn_z());
+        ui.set_fn_errors(ModelRc::new(VecModel::from(vec![
+            false,
+            false,
+            false,
+            parsed.is_err(),
+        ])));
+        let Ok(e) = parsed else { return };
+        let s = plot3d::build(&e, 6.0);
+        ui.set_surface_info(s.info.into());
+        let view = ui.surface_view();
+        match self.shown {
+            Some((mesh, frame)) => {
+                view.set(mesh, s.mesh);
+                view.set(frame, s.frame);
+            }
+            None => self.shown = Some((view.add(s.mesh), view.add(s.frame))),
+        }
     }
 
     fn show_history(&self, ui: &MainWindow) {
@@ -219,8 +239,13 @@ impl MainWindowHandlers for App {
     }
 
     fn reset_view(&mut self, ui: &MainWindow) {
+        if self.mode == 1 {
+            let view = ui.surface_view();
+            view.look_from(-55.0, 24.0);
+            view.fit();
+            return;
+        }
         self.view2d = plot2d::View::default();
-        self.view3d = plot3d::View::default();
         self.redraw(ui);
     }
 
@@ -231,11 +256,10 @@ impl MainWindowHandlers for App {
     fn plot_dragged(&mut self, ui: &MainWindow, x: f32, y: f32) {
         let (dx, dy) = ((x - self.last.0) as f64, (y - self.last.1) as f64);
         self.last = (x, y);
+        // (The 3D surface is turned by its 3D View.)
         if self.mode == 0 {
             self.view2d.cx -= dx / self.view2d.scale;
             self.view2d.cy += dy / self.view2d.scale;
-        } else {
-            self.view3d.drag(dx, dy);
         }
         self.redraw(ui);
     }
@@ -246,8 +270,6 @@ impl MainWindowHandlers for App {
             let (w, h) = (ui.get_plot_width(), ui.get_plot_height());
             let (mx, my) = self.last;
             self.view2d.zoom_at(w, h, mx, my, factor);
-        } else {
-            self.view3d.zoom = (self.view3d.zoom * factor).clamp(0.4, 3.0);
         }
         self.redraw(ui);
     }
@@ -311,6 +333,11 @@ fn apply_args(app: &mut App, ui: &MainWindow, args: &[String]) {
 
 fn main() -> Result<(), slint::PlatformError> {
     let ui = MainWindow::new()?;
+    // The surface's background: the plot area's.
+    ui.surface_view().set_background(
+        Color::from_rgb_u8(16, 20, 28),
+        Color::from_rgb_u8(10, 13, 18),
+    );
     ui.set_history(ModelRc::new(VecModel::<StandardListViewItem>::default()));
     let app = ui.connect(App::default());
     // The first picture, once the window has its size.
