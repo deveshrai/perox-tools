@@ -2540,9 +2540,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
-            build("build.clippy_fix", "Apply Clippy Fixes", "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files. Review the result with git.diff."),
+            build("build.clippy_fix", "Apply Clippy Fixes", "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files, in a git repository or not. Review the result with git.diff (or Undo in each file)."),
             |s, _| {
-                let args: Vec<String> = ["--fix", "--allow-dirty", "--allow-staged"].map(String::from).to_vec();
+                let args: Vec<String> = ["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"].map(String::from).to_vec();
                 start_build_with(s, Kind::Clippy, &args)
             },
         ),
