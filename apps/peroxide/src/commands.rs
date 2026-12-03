@@ -198,6 +198,11 @@ impl AppState {
                 doc.on_disk = crate::docs::content_hash(disk.as_bytes());
                 continue;
             }
+            if crate::docs::content_hash(disk.as_bytes()) == doc.on_disk {
+                // The same as when it was read or saved here (another program only
+                // looked at it, or touched it): not a change.
+                continue;
+            }
             let name = path
                 .file_name()
                 .map_or_else(String::new, |n| n.to_string_lossy().into_owned());

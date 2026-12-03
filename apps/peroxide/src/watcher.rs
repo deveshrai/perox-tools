@@ -81,6 +81,10 @@ impl Watcher {
     /// Collects events; returns them once things have been quiet for a moment.
     pub fn poll(&mut self, root: &Path) -> Option<Changes> {
         for ev in self.rx.try_iter().flatten() {
+            // Reading a file is no change (Linux and Android report it).
+            if matches!(ev.kind, EventKind::Access(_)) {
+                continue;
+            }
             self.quiet_since = Some(Instant::now());
             match ev.kind {
                 EventKind::Create(_) | EventKind::Remove(_) => self.structure_changed = true,
