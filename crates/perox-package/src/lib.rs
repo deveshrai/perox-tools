@@ -146,7 +146,7 @@ pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), S
         return Ok(());
     };
     log(&format!("Running {}", info.before_package.join(" ")));
-    let out = std::process::Command::new(program)
+    let out = perox_platform::command(program)
         .args(args)
         .current_dir(&info.project)
         .output()

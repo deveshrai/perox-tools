@@ -6,7 +6,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::AppInfo;
 
@@ -325,7 +324,7 @@ pub fn appimage(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result
         info.display_name.replace(' ', "_"),
         info.version
     ));
-    let o = Command::new(&tool)
+    let o = perox_platform::command(&tool)
         .arg(&dir)
         .arg(&file)
         .env("ARCH", arch)

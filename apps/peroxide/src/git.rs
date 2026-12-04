@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::mpsc::{self, Receiver};
 
 use eframe::egui::{self, RichText};
@@ -135,7 +134,7 @@ pub struct Git {
 }
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
-    let out = Command::new("git")
+    let out = perox_platform::command("git")
         .args(args)
         .current_dir(root)
         .output()
@@ -146,7 +145,7 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
 }
 
 fn run(root: &Path, args: &[&str]) -> Result<String, String> {
-    let out = Command::new("git")
+    let out = perox_platform::command("git")
         .args(args)
         .current_dir(root)
         // Never wait for a password prompt nobody can see.
@@ -1398,7 +1397,10 @@ mod tests {
     }
 
     fn repo(name: &str) -> Option<PathBuf> {
-        Command::new("git").arg("--version").output().ok()?;
+        std::process::Command::new("git")
+            .arg("--version")
+            .output()
+            .ok()?;
         let dir = std::env::temp_dir().join(format!("perox-git-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();

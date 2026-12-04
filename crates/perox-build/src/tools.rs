@@ -2,7 +2,6 @@
 //! installed with the IDE (see [`bundled`]), rustup's pinned toolchain, then `PATH`.
 
 use std::path::PathBuf;
-use std::process::Command;
 use std::sync::OnceLock;
 
 /// The Rust version of the Toolchain Set (toolchain-set/set.toml).
@@ -59,7 +58,7 @@ fn find_toolchain() -> Option<PathBuf> {
             // macOS may refuse to run a flagged program the IDE starts (cargo, rustc).
             // The person has already chosen to open the app; its own tools follow.
             if cfg!(target_os = "macos") {
-                let _ = Command::new("xattr")
+                let _ = perox_platform::command("xattr")
                     .args(["-dr", "com.apple.quarantine"])
                     .arg(&d)
                     .output();
@@ -75,7 +74,7 @@ fn locate(name: &str) -> Option<PathBuf> {
             return Some(p);
         }
     }
-    if let Ok(out) = Command::new("rustup")
+    if let Ok(out) = perox_platform::command("rustup")
         .args(["which", "--toolchain", RUST_VERSION, name])
         .output()
         && out.status.success()

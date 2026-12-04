@@ -233,6 +233,8 @@ pub fn main() -> eframe::Result {
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 400.0])
             .with_icon(std::sync::Arc::new(app_icon())),
+        // Not the system's default spot (top left on Windows): the window isn't restored.
+        centered: true,
         // winit's default macOS menu quits the app directly on ⌘Q, skipping the
         // "save changes?" prompt. Without it, ⌘Q reaches PeroxIDE like any shortcut.
         #[cfg(target_os = "macos")]

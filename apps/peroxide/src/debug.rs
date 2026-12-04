@@ -98,7 +98,7 @@ fn sysroot_commands() -> Vec<String> {
     };
     let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
     let run = |args: &[&str]| {
-        std::process::Command::new(&rustc)
+        perox_platform::command(&rustc)
             .args(args)
             .envs(perox_build::tools::env())
             .output()

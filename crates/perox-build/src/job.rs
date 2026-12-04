@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::sync::Arc;
 use std::sync::mpsc::{self, Receiver};
 use std::thread;
@@ -128,7 +128,7 @@ impl Job {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<Self> {
         let (reader, writer) = std::io::pipe()?;
-        let mut cmd = Command::new(cargo);
+        let mut cmd = perox_platform::command(cargo);
         cmd.arg(kind.verb());
         if kind != Kind::Fmt {
             // cargo fmt has no JSON output; it prints diffs and file names.
@@ -212,13 +212,13 @@ impl Job {
         let pid = self.child.id();
         #[cfg(unix)]
         {
-            let _ = Command::new("kill")
+            let _ = perox_platform::command("kill")
                 .args(["-TERM", &format!("-{pid}")])
                 .status();
         }
         #[cfg(windows)]
         {
-            let _ = Command::new("taskkill")
+            let _ = perox_platform::command("taskkill")
                 .args(["/T", "/F", "/PID", &pid.to_string()])
                 .status();
         }

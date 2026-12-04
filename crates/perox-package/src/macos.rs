@@ -111,7 +111,7 @@ pub fn sign(app: &Path, log: &mut dyn FnMut(&str)) -> Result<(), String> {
     if !nested.is_empty() {
         let id = identity.clone().unwrap_or_else(|| "-".into());
         for chunk in nested.chunks(200) {
-            let mut cmd = Command::new("codesign");
+            let mut cmd = perox_platform::command("codesign");
             cmd.args(["--force", "--sign", &id]);
             if identity.is_some() {
                 cmd.args(["--options", "runtime", "--timestamp"]);
@@ -126,7 +126,7 @@ pub fn sign(app: &Path, log: &mut dyn FnMut(&str)) -> Result<(), String> {
     match identity {
         Some(id) => {
             run(
-                Command::new("codesign")
+                perox_platform::command("codesign")
                     .args([
                         "--force",
                         "--deep",
@@ -143,7 +143,7 @@ pub fn sign(app: &Path, log: &mut dyn FnMut(&str)) -> Result<(), String> {
         }
         None => {
             run(
-                Command::new("codesign")
+                perox_platform::command("codesign")
                     .args(["--force", "--deep", "--sign", "-"])
                     .arg(app),
                 "codesign",
@@ -202,7 +202,10 @@ pub fn dmg(
     std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
     let name = app.file_name().ok_or("no app name")?;
     run(
-        Command::new("cp").arg("-R").arg(app).arg(stage.join(name)),
+        perox_platform::command("cp")
+            .arg("-R")
+            .arg(app)
+            .arg(stage.join(name)),
         "cp",
     )?;
     #[cfg(unix)]
@@ -211,7 +214,7 @@ pub fn dmg(
     let file = out.join(format!("{}.dmg", info.file_stem()));
     let _ = std::fs::remove_file(&file);
     run(
-        Command::new("hdiutil")
+        perox_platform::command("hdiutil")
             .args(["create", "-quiet", "-volname"])
             .arg(&info.display_name)
             .arg("-srcfolder")
@@ -227,14 +230,16 @@ pub fn dmg(
     {
         log("Notarizing (this takes a few minutes)…");
         run(
-            Command::new("xcrun")
+            perox_platform::command("xcrun")
                 .args(["notarytool", "submit", "--wait", "--keychain-profile"])
                 .arg(&profile)
                 .arg(&file),
             "notarytool",
         )?;
         run(
-            Command::new("xcrun").args(["stapler", "staple"]).arg(&file),
+            perox_platform::command("xcrun")
+                .args(["stapler", "staple"])
+                .arg(&file),
             "stapler",
         )?;
         log("Notarized and stapled");

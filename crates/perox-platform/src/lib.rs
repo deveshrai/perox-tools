@@ -184,6 +184,22 @@ pub fn facts() -> Vec<(&'static str, String)> {
     ]
 }
 
+/// A [`std::process::Command`] for a program the IDE runs in the background (cargo,
+/// rustc, git, rust-analyzer, the debugger): its output is piped, so it gets no window.
+/// On Windows the installed IDE is a windowed (GUI) program with no console, and each
+/// console program it starts would otherwise open a console window of its own.
+pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[allow(unused_mut)]
+    let mut cmd = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW.
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

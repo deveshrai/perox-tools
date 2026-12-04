@@ -69,7 +69,7 @@ pub fn spinner(ui: &mut egui::Ui) -> egui::Response {
 
 /// The process's resident memory, in megabytes.
 pub fn resident_mb() -> Option<f64> {
-    let out = std::process::Command::new("ps")
+    let out = perox_platform::command("ps")
         .args(["-o", "rss=", "-p", &std::process::id().to_string()])
         .output()
         .ok()?;
@@ -81,7 +81,7 @@ pub fn resident_mb() -> Option<f64> {
 /// macro servers, cargo, the app being run), in megabytes, by program name. They count
 /// toward what the IDE costs: rust-analyzer usually far more than the window.
 pub fn helpers_mb() -> Vec<(String, f64)> {
-    let Ok(out) = std::process::Command::new("ps")
+    let Ok(out) = perox_platform::command("ps")
         .args(["-axo", "pid=,ppid=,rss=,comm="])
         .output()
     else {

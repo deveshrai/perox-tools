@@ -16,7 +16,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::{Value, json};
 
@@ -132,7 +131,7 @@ fn run(
     dir: &Path,
     env: &[(String, String)],
 ) -> Result<String, String> {
-    let out = Command::new(program)
+    let out = perox_platform::command(program)
         .args(args)
         .current_dir(dir)
         .envs(env.iter().map(|(k, v)| (k, v)))
@@ -639,7 +638,7 @@ pub fn run_with_absolute_paths(args: &[std::ffi::OsString]) -> i32 {
         return 2;
     };
     let root = std::path::PathBuf::from(root);
-    let mut child = match std::process::Command::new(program)
+    let mut child = match perox_platform::command(program)
         .args(&args[3..])
         .stdout(std::process::Stdio::piped())
         .spawn()

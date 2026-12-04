@@ -6,7 +6,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::AppInfo;
 
@@ -19,7 +18,7 @@ fn esc(s: &str) -> String {
 
 /// Whether `wix` runs.
 pub fn wix_available() -> bool {
-    Command::new("wix")
+    perox_platform::command("wix")
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
@@ -232,7 +231,36 @@ pub fn stamp_exe(info: &AppInfo, exe: Vec<u8>) -> Result<Vec<u8>, String> {
     image
         .write_writer(&mut out)
         .map_err(|e| format!("couldn't write the .exe: {e}"))?;
+    if !info.console {
+        set_gui_subsystem(&mut out);
+    }
     Ok(out)
+}
+
+/// Marks a console-subsystem .exe as a windowed (GUI) one, so starting it from the Start
+/// menu or Explorer opens no console window beside the app. Done on the packaged copy
+/// only: `cargo run` keeps its console, where the app's prints show while developing.
+fn set_gui_subsystem(exe: &mut [u8]) {
+    const CONSOLE: u16 = 3;
+    const GUI: u16 = 2;
+    let u32_at = |b: &[u8], i: usize| {
+        b.get(i..i + 4)
+            .map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+    };
+    let Some(pe) = u32_at(exe, 0x3C).map(|p| p as usize) else {
+        return;
+    };
+    if exe.get(pe..pe + 4) != Some(b"PE\0\0") {
+        return;
+    }
+    // The optional header follows the 4-byte signature and the 20-byte file header;
+    // Subsystem is at offset 68 in it, for 32- and 64-bit images alike.
+    let at = pe + 24 + 68;
+    if let Some(v) = exe.get_mut(at..at + 2)
+        && u16::from_le_bytes([v[0], v[1]]) == CONSOLE
+    {
+        v.copy_from_slice(&GUI.to_le_bytes());
+    }
 }
 
 /// Makes `out/<name>-<version>.msi` with `wix build`.
@@ -275,7 +303,7 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
         "x86" => "x86",
         _ => "x64",
     };
-    let o = Command::new("wix")
+    let o = perox_platform::command("wix")
         .args(["build", "-arch", arch, "-o"])
         .arg(&file)
         .arg(&source)
@@ -349,6 +377,25 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_console_exe_becomes_a_windowed_one() {
+        // A minimal header: e_lfanew at 0x3C, "PE\0\0", then Subsystem at +24+68.
+        let mut exe = vec![0u8; 0x200];
+        exe[..2].copy_from_slice(b"MZ");
+        exe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        exe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let at = 0x80 + 24 + 68;
+        exe[at..at + 2].copy_from_slice(&3u16.to_le_bytes());
+        set_gui_subsystem(&mut exe);
+        assert_eq!(u16::from_le_bytes([exe[at], exe[at + 1]]), 2);
+        // Anything else is left alone, and a short or odd file doesn't panic.
+        exe[at..at + 2].copy_from_slice(&10u16.to_le_bytes());
+        set_gui_subsystem(&mut exe);
+        assert_eq!(u16::from_le_bytes([exe[at], exe[at + 1]]), 10);
+        set_gui_subsystem(&mut exe[..0x90]);
+        set_gui_subsystem(&mut [0u8; 8]);
+    }
 
     /// Needs a Windows executable: `PEROX_TEST_EXE=path/to/any.exe cargo test`.
     #[test]

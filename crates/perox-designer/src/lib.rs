@@ -2032,10 +2032,12 @@ impl Designer {
             if el.kind != "Text" {
                 continue;
             }
-            let hint = match el.prop("text") {
+            // A binding may already show a value (a property's default): its name goes
+            // at the right end then, clear of that text.
+            let (hint, bound) = match el.prop("text") {
                 Some(Value::Str(t)) if !t.is_empty() => continue,
-                Some(Value::Str(_)) | None => "(empty text)".to_owned(),
-                Some(v) => v.to_source(),
+                Some(Value::Str(_)) | None => ("(empty text)".to_owned(), false),
+                Some(v) => (v.to_source(), true),
             };
             let box_ = if r.height() < 4.0 {
                 Rect::from_min_size(r.min, vec2(r.width().max(60.0), 16.0))
@@ -2056,13 +2058,18 @@ impl Designer {
                 3.0,
                 3.0,
             ));
-            painter.text(
-                box_.left_center() + vec2(4.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                hint,
-                egui::FontId::proportional(11.0),
-                faint,
-            );
+            let (at, align) = if bound {
+                (
+                    box_.right_center() - vec2(4.0, 0.0),
+                    egui::Align2::RIGHT_CENTER,
+                )
+            } else {
+                (
+                    box_.left_center() + vec2(4.0, 0.0),
+                    egui::Align2::LEFT_CENTER,
+                )
+            };
+            painter.text(at, align, hint, egui::FontId::proportional(11.0), faint);
         }
         if let Some(hover) = ui
             .ctx()
@@ -4304,22 +4311,55 @@ fn window_chrome(ui: &egui::Ui, window: Rect, title: &str, is_window: bool, sele
             },
             v.faint_bg_color,
         );
-        for i in 0..3 {
-            painter.circle_filled(
-                bar.left_center() + vec2(14.0 + i as f32 * 16.0, 0.0),
-                5.0,
-                v.widgets.inactive.bg_fill,
-            );
-        }
-        // Centred, but never over the three window buttons.
+        // The title bar of the system the IDE (and so the app) runs on.
+        let mac = cfg!(target_os = "macos");
+        let windows = cfg!(target_os = "windows");
+        let ink = v.widgets.inactive.fg_stroke.color;
+        let (title_min, title_max) = if mac {
+            for i in 0..3 {
+                painter.circle_filled(
+                    bar.left_center() + vec2(14.0 + i as f32 * 16.0, 0.0),
+                    5.0,
+                    v.widgets.inactive.bg_fill,
+                );
+            }
+            (bar.left() + 64.0, bar.right() - 12.0)
+        } else {
+            // Minimize, maximize, close on the right (Windows); close alone on Linux.
+            let line = Stroke::new(1.0, ink);
+            let close = bar.right_center() - vec2(18.0, 0.0);
+            let r = 4.5;
+            painter.line_segment([close + vec2(-r, -r), close + vec2(r, r)], line);
+            painter.line_segment([close + vec2(-r, r), close + vec2(r, -r)], line);
+            if windows {
+                let max = close - vec2(40.0, 0.0);
+                painter.rect_stroke(
+                    Rect::from_center_size(max, vec2(2.0 * r, 2.0 * r)),
+                    0.0,
+                    line,
+                    egui::StrokeKind::Middle,
+                );
+                let min = max - vec2(40.0, 0.0);
+                painter.line_segment([min - vec2(r, 0.0), min + vec2(r, 0.0)], line);
+                (bar.left() + 12.0, min.x - 20.0)
+            } else {
+                (bar.left() + 12.0, close.x - 20.0)
+            }
+        };
+        // Centred (left-aligned on Windows), never over the window buttons.
         let galley = painter.layout_no_wrap(
             title.to_owned(),
             egui::TextStyle::Body.resolve(ui.style()),
             v.text_color(),
         );
-        let min_x = bar.left() + 64.0;
-        let x = (bar.center().x - galley.size().x / 2.0).max(min_x);
-        painter.with_clip_rect(bar).galley(
+        let x = if windows {
+            title_min
+        } else {
+            (bar.center().x - galley.size().x / 2.0).max(title_min)
+        };
+        let title_bar =
+            Rect::from_x_y_ranges(bar.left()..=title_max.max(bar.left()), bar.y_range());
+        painter.with_clip_rect(title_bar).galley(
             Pos2::new(x, bar.center().y - galley.size().y / 2.0),
             galley,
             v.text_color(),

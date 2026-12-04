@@ -1,7 +1,6 @@
 //! Finding a debug adapter (lldb-dap) and the toolchain's Rust support for LLDB.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn exe(name: &str) -> String {
     perox_platform::exe(name)
@@ -19,7 +18,9 @@ pub fn find(configured: Option<&Path>) -> Option<PathBuf> {
         return Some(p);
     }
     if cfg!(target_os = "macos")
-        && let Ok(out) = Command::new("xcrun").args(["-f", "lldb-dap"]).output()
+        && let Ok(out) = perox_platform::command("xcrun")
+            .args(["-f", "lldb-dap"])
+            .output()
         && out.status.success()
     {
         let p = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());

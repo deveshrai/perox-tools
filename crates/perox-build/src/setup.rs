@@ -8,7 +8,6 @@
 
 use perox_platform::Os;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::tools;
 
@@ -50,7 +49,7 @@ impl Fix {
 }
 
 fn runs(program: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(program).args(args).output().ok()?;
+    let o = perox_platform::command(program).args(args).output().ok()?;
     o.status
         .success()
         .then(|| String::from_utf8_lossy(&o.stdout).trim().to_owned())
@@ -187,7 +186,7 @@ pub fn checks() -> Vec<Check> {
     // Rust.
     let cargo = tools::cargo();
     let version = cargo.as_ref().and_then(|c| {
-        let mut cmd = Command::new(c);
+        let mut cmd = perox_platform::command(c);
         cmd.arg("--version").envs(tools::env());
         let o = cmd.output().ok()?;
         o.status

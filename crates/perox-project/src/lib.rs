@@ -2,7 +2,6 @@
 //! (from `cargo metadata`), and the file tree shown in the Explorer.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde_json::Value;
 
@@ -56,7 +55,7 @@ impl Project {
     pub fn open(path: &Path, cargo: &Path) -> Result<Self, String> {
         let manifest = find_manifest(path)
             .ok_or_else(|| format!("No Cargo.toml in {} or above it.", path.display()))?;
-        let out = Command::new(cargo)
+        let out = perox_platform::command(cargo)
             .args([
                 "metadata",
                 "--no-deps",

@@ -4,7 +4,7 @@
 
 use std::io::{BufRead, BufReader, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
@@ -92,7 +92,7 @@ impl Client {
         cwd: &Path,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> std::io::Result<(Self, Receiver<Message>)> {
-        let mut child = Command::new(program)
+        let mut child = perox_platform::command(program)
             .args(args)
             .current_dir(cwd)
             .stdin(Stdio::piped())
