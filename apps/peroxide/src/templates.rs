@@ -1,4 +1,4 @@
-//! New projects, from templates: six GUI apps (a Slint window and an About dialog,
+//! New projects, from templates: an empty window, six GUI apps (a Slint window and an About dialog,
 //! their code-behind, and a `build.rs` that compiles them; ADR 0011) and a console
 //! program. The templates' own files are in `apps/peroxide/templates/`.
 
@@ -50,6 +50,8 @@ fn toml_path(p: &Path) -> String {
 pub struct Template {
     pub id: &'static str,
     pub title: &'static str,
+    /// Its picture in File › New App.
+    pub icon: perox_icons::Icon,
     pub summary: &'static str,
     /// A console program (no window): no Slint, no forms.
     pub console: bool,
@@ -65,11 +67,24 @@ macro_rules! file {
     };
 }
 
-/// Every template, the plain window first. Each builds as it is (a test checks).
+/// Every template, the empty window first. Each builds as it is (a test checks).
 pub const TEMPLATES: &[Template] = &[
+    Template {
+        id: "empty",
+        title: "Empty Form",
+        icon: perox_icons::Icon::SquareDashed,
+        summary: "An empty window to design from scratch, and its code-behind ready for the events you add.",
+        console: false,
+        files: &[
+            ("ui/main_window.slint", file!("empty", "main_window.slint")),
+            ("src/main.rs", file!("empty", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
     Template {
         id: "starter",
         title: "Starter",
+        icon: perox_icons::Icon::AppWindow,
         summary: "A window with a text field and a button, and an About dialog: the smallest app to build on.",
         console: false,
         files: &[
@@ -84,6 +99,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "document",
         title: "Document Editor",
+        icon: perox_icons::Icon::FileText,
         summary: "A menu bar, a text area and a status line: New, Open, Save and Save As, with a question before unsaved changes are lost.",
         console: false,
         files: &[
@@ -98,6 +114,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "records",
         title: "List and Details",
+        icon: perox_icons::Icon::List,
         summary: "A searchable list on the left and the picked record's fields on the right, with Add and Delete.",
         console: false,
         files: &[
@@ -112,6 +129,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "dashboard",
         title: "Dashboard",
+        icon: perox_icons::Icon::LayoutDashboard,
         summary: "Figures on cards (a reusable part) and a chart drawn in Rust, with a range picker and Refresh.",
         console: false,
         files: &[
@@ -130,6 +148,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "drawing",
         title: "Drawing",
+        icon: perox_icons::Icon::Paintbrush,
         summary: "A canvas you draw on with the mouse: colours, brush size, Undo, Clear and Save PNG.",
         console: false,
         files: &[
@@ -144,6 +163,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "folder-report",
         title: "Folder Report",
+        icon: perox_icons::Icon::Folder,
         summary: "Slow work done on another thread with progress: counts a folder's files by kind into a table.",
         console: false,
         files: &[
@@ -158,6 +178,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "console",
         title: "Console Program",
+        icon: perox_icons::Icon::Terminal,
         summary: "A command-line program with no window: Run starts it in the terminal panel, where you can type to it.",
         console: true,
         files: &[("src/main.rs", file!("console", "main.rs"))],

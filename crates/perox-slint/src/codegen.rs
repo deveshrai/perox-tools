@@ -170,7 +170,10 @@ fn view3d_accessors(c: &Component, views: &[String]) -> String {
 
 fn callback_handlers(c: &Component) -> Option<String> {
     let dialog = (c.root.kind == "Dialog").then(|| dialog_exec(c));
-    if c.callbacks.is_empty() {
+    // A window gets its trait and `connect` even with no callbacks yet: the code-behind
+    // is written against them from the start (an Empty Form), and `connect` also arms
+    // Run and Screenshot.
+    if c.callbacks.is_empty() && c.root.kind != "Window" {
         return dialog;
     }
     let name = &c.name;

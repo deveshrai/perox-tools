@@ -1114,28 +1114,41 @@ impl PeroxApp {
             .show(ctx, |ui| {
                 ui.label("Start from:");
                 ui.add_space(4.0);
-                for (i, t) in templates.iter().enumerate() {
-                    let selected = picked == i;
-                    let r = egui::Frame::group(ui.style())
-                        .fill(if selected {
-                            ui.visuals().selection.bg_fill.gamma_multiply(0.35)
-                        } else {
-                            egui::Color32::TRANSPARENT
-                        })
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.strong(t.title);
-                            ui.label(t.summary);
-                        })
-                        .response
-                        .interact(egui::Sense::click());
-                    if r.clicked() {
-                        picked = i;
-                    }
-                    if r.double_clicked() {
-                        create = true;
-                    }
-                }
+                // Taller than the room (a small screen): the list scrolls, the button stays.
+                let room = (ctx.content_rect().height() - 160.0).max(200.0);
+                egui::ScrollArea::vertical()
+                    .max_height(room)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        for (i, t) in templates.iter().enumerate() {
+                            let selected = picked == i;
+                            let r = egui::Frame::group(ui.style())
+                                .fill(if selected {
+                                    ui.visuals().selection.bg_fill.gamma_multiply(0.35)
+                                } else {
+                                    egui::Color32::TRANSPARENT
+                                })
+                                .show(ui, |ui| {
+                                    ui.set_width(ui.available_width());
+                                    ui.horizontal(|ui| {
+                                        ui.add(t.icon.sized(ui, 28.0));
+                                        ui.add_space(6.0);
+                                        ui.vertical(|ui| {
+                                            ui.strong(t.title);
+                                            ui.label(t.summary);
+                                        });
+                                    });
+                                })
+                                .response
+                                .interact(egui::Sense::click());
+                            if r.clicked() {
+                                picked = i;
+                            }
+                            if r.double_clicked() {
+                                create = true;
+                            }
+                        }
+                    });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     if ui.button("Choose Folder and Create…").clicked() {

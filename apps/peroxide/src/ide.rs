@@ -1888,7 +1888,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 .description("Creates an app from a template in a new folder and opens it: a GUI app shows its main window in the designer, a console program its main.rs. `path` is the new folder (absolute); its name becomes the package name. `template` is one of project.templates (default: starter).")
                 .params(json!({ "type": "object", "required": ["path"], "properties": {
                     "path": { "type": "string", "description": "Absolute path of a folder that doesn't exist yet (or is empty)" },
-                    "template": { "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`", "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
+                    "template": { "description": "The template: `empty` (an empty window), `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`", "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
                 } })),
             |s, inv| {
                 let dir = PathBuf::from(inv.str_arg("path")?);

@@ -6,6 +6,7 @@
 
 | Template | What it is | Shows you how to |
 |---|---|---|
+| **Empty Form** | An empty window, and its code-behind ready for the events you add | Design a window from scratch in the [designer](../ide/designer.md) |
 | **Starter** | A window with a text field and a button, and an About dialog: the smallest app to build on | Handle a click, read and set properties, open a dialog |
 | **Document Editor** | A menu bar, a text area and a status line: New, Open, Save and Save As, with a question before unsaved changes are lost | Use [menus](../guide/menus.md), [file dialogs](../guide/files.md), [message boxes](../guide/dialogs.md), the window's close button |
 | **List and Details** | A searchable list on the left and the picked record's fields on the right, with Add and Delete | Fill a list from Rust with a model, keep a selection, edit records |
@@ -20,7 +21,7 @@
 $ peroxide --new-app ~/Projects/notes --template document
 ```
 
-Templates are `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` and `console`. See [Command line](../automation/cli.md).
+Templates are `empty`, `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` and `console`. See [Command line](../automation/cli.md).
 
 ## Shared builds
 

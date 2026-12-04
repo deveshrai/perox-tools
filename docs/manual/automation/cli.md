@@ -6,7 +6,7 @@
 | `peroxide <folder or file>` | Opens PeroxIDE with that project (a Cargo package or workspace), or the project a file is in |
 | `peroxide --new-app <folder> [--template <id>]` | Makes an app from a template and exits, without a window. Prints the path of the file to open first |
 
-Templates are `starter` (the default), `document`, `records`, `dashboard`, `drawing`, `folder-report` and `console`.
+Templates are `empty`, `starter` (the default), `document`, `records`, `dashboard`, `drawing`, `folder-report` and `console`.
 
 ```console
 $ peroxide --new-app ~/Projects/notes --template document

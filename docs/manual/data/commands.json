@@ -3289,8 +3289,9 @@
           },
           "template": {
             "default": "starter",
-            "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`",
+            "description": "The template: `empty` (an empty window), `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`",
             "enum": [
+              "empty",
               "starter",
               "document",
               "records",

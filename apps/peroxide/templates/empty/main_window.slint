@@ -1,0 +1,17 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// An empty window. Design it in PeroxIDE (Design tab): drag widgets in from the palette.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 640px;
+    preferred-height: 400px;
+
+    VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
+        alignment: start;
+    }
+}
