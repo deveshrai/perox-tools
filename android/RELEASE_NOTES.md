@@ -1,4 +1,4 @@
-A preview of PeroxIDE for Android tablets, from the `android-port` branch. It is not
+A preview of PeroxIDE for Android phones and tablets, from the `android-port` branch. It is not
 a release: expect rough edges. The aim is parity: Windows, macOS, Linux and Android
 reach 1.0 together, and iPad comes later.
 
@@ -16,43 +16,43 @@ One APK holds the whole kit; nothing is downloaded:
 - **git 2.56.** HTTPS works for cargo and git, using Android's own certificates.
 - **The SDK and the samples,** plus the crates they build with, for offline use.
 
-## New since 0.8.1a
+## New in this preview
 
-- **Samples on every platform (File › Open Sample…).** The eight samples from the
-  repo, each the same source on desktop and Android: Barista, Graphing Calculator, JS
-  Pad, Manual Samples, Pop Stencil, Stock Dashboard, Stock Viewer, Word Counter. They
-  build on the tablet, including the ones that compile C, and run there.
-- **App Details (Build › App Details…):** an app's name, version, description,
-  identifier, publisher and icon, plus its Android package id, version code and
-  permissions. They're written into Cargo.toml, keeping its comments.
-- **Package App makes APKs,** with the app's icon and details.
-- **Export Package (Build › Export Package…):** saves a package where you choose:
-  Downloads, a cloud drive or a USB stick, through Android's own picker.
-- **Open and Save:** PeroxIDE's own file window replaces Android's pickers, which don't
-  give real paths. That covers projects, forms, icons, and images and fonts in the
-  designer.
-- **Debugging:** breakpoints, stepping and variables, for programs you run from the
-  IDE.
-- **Problems:** a dependency whose build script fails now shows as a Problem, with the
-  reason.
-- **Clear of the system bars:** new apps and the samples keep clear of the status and
-  navigation bars.
+- **Targets Android 17 (API 37),** with no "built for an older version of Android"
+  warning. Cargo still runs the build scripts it compiles.
+- **Collapsible sidebars,** on every platform: the Explorer, the designer's widgets
+  library and its Objects and properties each collapse to a thin strip and open again
+  from it. The interface starts at 100 %; Settings › Appearance › Size has 75 % to 125 %.
+- **Mouse clicks work** in the IDE (menus and buttons took taps only), and in the apps
+  it builds: one click opens a menu or a dropdown, right click and the wheel work, and
+  the wheel no longer crashes an app.
+- **Apps don't bring up the keyboard when they open;** tapping a field still does.
+- **Stock Dashboard, Stock Viewer and Pop Stencil** ask for internet access, so their
+  quotes and the subject finder's download work on Android.
+- **Run on another device:** pair PeroxIDE with a phone or tablet over Wireless
+  debugging (Tools › Android Devices…) and Run installs and starts the app there,
+  without the package installer.
+
+## The same build for desktop
+
+This pre-release also carries PeroxIDE for macOS (Apple silicon, `.dmg`) and Windows
+(x64, `.msi` installer or `.zip`) from the same commit.
 
 ## Not yet
 
 - **Debugging GUI apps.** Each app is installed as its own Android app, which
   PeroxIDE can't attach to yet.
 - **JS Pad's menu bar** still sits under the status bar.
-- **Speed.** The first build of a Slint app takes a while (about 13 minutes on an
-  emulator); later builds reuse it.
+- **Phone layouts for the samples.** Samples made for a desktop window are cut off on
+  the right on a phone held upright.
+- **Speed.** The first build of a Slint app takes a while (about 7 minutes on a Galaxy
+  Fold); later builds reuse it.
 
 ## Installing
 
 1. Download `PeroxIDE-<version>.apk` on the tablet, open it and allow installing from
    this source.
-2. Android may warn that the app was built for an older version of Android. It targets
-   API 28 so that cargo may run the build scripts it compiles.
-3. Leave about 6 GB free: the toolchain, plus a first build's dependencies.
+2. Leave about 6 GB free: the toolchain, plus a first build's dependencies.
 
-0.8.1b installs over 0.8.1a; your projects stay. You need Android 11 or newer on a
-64-bit ARM tablet.
+Each preview installs over the one before; your projects stay. You need Android 11 or
+newer on a 64-bit ARM phone or tablet.
