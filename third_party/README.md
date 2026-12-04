@@ -51,6 +51,9 @@ worked; it now follows each key's meta state. And a mouse was turned into touche
 hovering, the wheel and the other buttons dropped: mouse events now give `CursorMoved`
 (hover too), `CursorEntered`/`CursorLeft`, `MouseWheel` and `MouseInput` for the left,
 right, middle, back and forward buttons. Fingers and pens are touches as before.
+A click arrives as HOVER_EXIT (with the button already down), DOWN, BUTTON_PRESS,
+BUTTON_RELEASE, UP, HOVER_ENTER: that exit isn't the pointer leaving (egui drops a press
+after a leave, which lost every click), and hovering never presses or releases.
 
 Also there: no window event before the window exists. Android can deliver focus, a
 configuration change or (in DeX, with the pointer where the window opens) mouse input

@@ -432,16 +432,27 @@ impl<T: 'static> EventLoop<T> {
                     let send = |callback: &mut F, this: &Self, event| {
                         callback(event::Event::WindowEvent { window_id, event }, this.window_target())
                     };
+                    let b = motion_event.button_state();
+                    let mut held = u8::from(b.primary())
+                        | u8::from(b.secondary()) << 1
+                        | u8::from(b.teriary()) << 2
+                        | u8::from(b.back()) << 3
+                        | u8::from(b.forward()) << 4;
+                    // A click starts with a HOVER_EXIT that already has the button down
+                    // (then DOWN, BUTTON_PRESS, BUTTON_RELEASE, UP, HOVER_ENTER). That
+                    // exit isn't the pointer leaving: egui drops a press after a leave,
+                    // and the click was lost.
+                    let leaving = action == MotionAction::HoverExit && held == 0;
                     match action {
                         MotionAction::HoverEnter => {
                             send(callback, self, event::WindowEvent::CursorEntered { device_id })
                         },
-                        MotionAction::HoverExit => {
+                        _ if leaving => {
                             send(callback, self, event::WindowEvent::CursorLeft { device_id })
                         },
                         _ => {},
                     }
-                    if action != MotionAction::HoverExit {
+                    if !leaving {
                         send(callback, self, event::WindowEvent::CursorMoved { device_id, position });
                     }
                     if action == MotionAction::Scroll {
@@ -455,17 +466,17 @@ impl<T: 'static> EventLoop<T> {
                         });
                     }
                     // Buttons: what's held now against what was. A press with no button
-                    // state (some mice, injected taps) is the primary button.
-                    let b = motion_event.button_state();
-                    let mut held = u8::from(b.primary())
-                        | u8::from(b.secondary()) << 1
-                        | u8::from(b.teriary()) << 2
-                        | u8::from(b.back()) << 3
-                        | u8::from(b.forward()) << 4;
+                    // state (some mice, injected taps) is the primary button. Hovering
+                    // and the wheel never press or release: DOWN, UP and
+                    // BUTTON_PRESS/RELEASE do.
                     match action {
                         MotionAction::Down if held == 0 => held = 1,
                         MotionAction::Move if held == 0 => held = self.mouse_buttons,
                         MotionAction::Up | MotionAction::Cancel => held = 0,
+                        MotionAction::HoverEnter
+                        | MotionAction::HoverExit
+                        | MotionAction::HoverMove
+                        | MotionAction::Scroll => held = self.mouse_buttons,
                         _ => {},
                     }
                     let buttons = [
