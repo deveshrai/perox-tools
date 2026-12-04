@@ -36,6 +36,13 @@ How the apps PeroxIDE makes run on Android.
 - `androidwindowadapter.rs` (`touched`): a field focused at start brought up the soft
   keyboard as soon as the app opened, covering half a phone's screen. It now waits for
   the first touch; tapping the field brings it up as before.
+- `androidwindowadapter.rs` (`is_mouse`, the mouse arm in `process_input`): a mouse went
+  in as touches too, so one click was two presses (a menu or a dropdown opened and closed
+  again), long press and the selection handles started, and the wheel reached a
+  `todo!()`. A mouse is now a mouse, as on a desktop: hover and drag move the pointer,
+  BUTTON_PRESS/RELEASE click (left, right, middle), a bare DOWN/UP (injected taps, some
+  mice) is a left click, the click's own HOVER_EXIT isn't a leave, and the wheel scrolls
+  (60 px a notch, as Slint's winit backend).
 
 ## winit 0.30.13
 

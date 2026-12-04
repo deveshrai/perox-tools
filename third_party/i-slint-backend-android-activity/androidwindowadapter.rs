@@ -6,7 +6,8 @@
 use super::*;
 use crate::javahelper::{JavaHelper, print_jni_error};
 use android_activity::input::{
-    ButtonState, InputEvent, KeyAction, KeyMapChar, Keycode, MotionAction, MotionEvent,
+    Axis, ButtonState, InputEvent, KeyAction, KeyMapChar, Keycode, MotionAction, MotionEvent,
+    ToolType,
 };
 use android_activity::{InputStatus, MainEvent, PollEvent};
 use i_slint_core::SharedString;
@@ -51,6 +52,9 @@ pub struct AndroidWindowAdapter {
     /// start (`forward-focus`, `init`) doesn't bring up the soft keyboard over an app
     /// that was only opened; tapping the field does (Slint asks again on a tap).
     touched: Cell<bool>,
+    /// PeroxIDE patch: a mouse DOWN that came without a button (injected taps, some
+    /// mice) pressed the left button; its UP releases it.
+    mouse_bare_down: Cell<bool>,
     /// PeroxIDE patch: the app's smallest layout (its window's minimum size), from the
     /// window properties. A desktop-style window can be made smaller than that, which a
     /// desktop system doesn't allow; the app is then drawn smaller (`fit_scale`) rather
@@ -249,6 +253,7 @@ impl AndroidWindowAdapter {
             offset: Default::default(),
             caption: Cell::new(0),
             touched: Cell::new(false),
+            mouse_bare_down: Cell::new(false),
             min_size: Cell::new(None),
             show_cursor_handles: Cell::new(false),
             long_press: RefCell::default(),
@@ -368,6 +373,72 @@ impl AndroidWindowAdapter {
                     },
                     None => InputStatus::Unhandled,
                 },
+                // PeroxIDE patch: a mouse (DeX, a USB or Bluetooth mouse) is a mouse, as on
+                // a desktop. Upstream also sent its DOWN and UP as a touch, so a click was
+                // two presses (a menu opened and closed again), and the wheel hit a
+                // `todo!()`. Here hovering and dragging move the pointer, BUTTON_PRESS and
+                // BUTTON_RELEASE click (left, right, middle), the wheel scrolls, and none
+                // of the touch extras (long press, selection handles) start.
+                InputEvent::MotionEvent(motion_event) if is_mouse(motion_event) => {
+                    let position = position_for_event(
+                        motion_event,
+                        self.offset.get(),
+                        self.window.scale_factor(),
+                    );
+                    let dispatch = |e| self.window.dispatch_event_with_result(e).map(|_| ());
+                    let buttons = motion_event.button_state().0;
+                    result = match motion_event.action() {
+                        MotionAction::ButtonPress => dispatch(WindowEvent::PointerPressed {
+                            position,
+                            button: button_for_event(motion_event, &self.last_pressed_state),
+                        }),
+                        MotionAction::ButtonRelease => dispatch(WindowEvent::PointerReleased {
+                            position,
+                            button: button_for_event(motion_event, &self.last_pressed_state),
+                        }),
+                        MotionAction::Down => {
+                            self.touched.set(true);
+                            self.java_helper
+                                .hide_action_menu()
+                                .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                            let moved = dispatch(WindowEvent::PointerMoved { position });
+                            if buttons == 0 {
+                                self.mouse_bare_down.set(true);
+                                moved.and_then(|_| {
+                                    dispatch(WindowEvent::PointerPressed {
+                                        position,
+                                        button: PointerEventButton::Left,
+                                    })
+                                })
+                            } else {
+                                moved
+                            }
+                        }
+                        MotionAction::Up | MotionAction::Cancel
+                            if self.mouse_bare_down.take() =>
+                        {
+                            dispatch(WindowEvent::PointerReleased {
+                                position,
+                                button: PointerEventButton::Left,
+                            })
+                        }
+                        // A click starts with a HOVER_EXIT that has the button down: that
+                        // one isn't the pointer leaving.
+                        MotionAction::HoverExit if buttons == 0 => {
+                            dispatch(WindowEvent::PointerExited)
+                        }
+                        MotionAction::Scroll => {
+                            let p = motion_event.pointer_at_index(0);
+                            dispatch(WindowEvent::PointerScrolled {
+                                position,
+                                delta_x: -p.axis_value(Axis::Hscroll) * 60.0,
+                                delta_y: p.axis_value(Axis::Vscroll) * 60.0,
+                            })
+                        }
+                        _ => dispatch(WindowEvent::PointerMoved { position }),
+                    };
+                    InputStatus::Handled
+                }
                 InputEvent::MotionEvent(motion_event) => {
                     let offset = self.offset.get();
                     let scale = self.window.scale_factor();
@@ -816,6 +887,13 @@ fn pointer_logical_position(
     scale_factor: f32,
 ) -> LogicalPosition {
     PhysicalPosition::new(x as i32 - offset.x, y as i32 - offset.y).to_logical(scale_factor)
+}
+
+/// PeroxIDE patch: whether a motion event comes from a mouse (see the mouse arm in
+/// `process_input`).
+fn is_mouse(motion_event: &MotionEvent) -> bool {
+    motion_event.pointer_count() > 0
+        && motion_event.pointer_at_index(0).tool_type() == ToolType::Mouse
 }
 
 fn position_for_event(
