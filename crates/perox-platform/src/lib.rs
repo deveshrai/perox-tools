@@ -188,7 +188,19 @@ pub fn facts() -> Vec<(&'static str, String)> {
 /// rustc, git, rust-analyzer, the debugger): its output is piped, so it gets no window.
 /// On Windows the installed IDE is a windowed (GUI) program with no console, and each
 /// console program it starts would otherwise open a console window of its own.
+///
+/// On Android an app can't start a program from its own data folder, where the
+/// toolchain and everything a build makes live; `LD_PRELOAD`'s libperox_exec.so starts
+/// those through the system linker (android/exec/perox_exec.c). The IDE's own process
+/// doesn't have it loaded, so a program that isn't the system's starts through the
+/// system shell, whose `exec` has it.
 pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    #[cfg(target_os = "android")]
+    if !is_system_program(program.as_ref()) {
+        let mut cmd = std::process::Command::new("/system/bin/sh");
+        cmd.arg("-c").arg("exec \"$0\" \"$@\"").arg(program);
+        return cmd;
+    }
     #[allow(unused_mut)]
     let mut cmd = std::process::Command::new(program);
     #[cfg(windows)]
@@ -198,6 +210,34 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
         cmd.creation_flags(0x0800_0000);
     }
     cmd
+}
+
+/// Android's own programs (`/system/bin/sh`, `am`, `pm`): these the IDE may start itself.
+/// A bare name counts as the system's only if no folder before the system's on the PATH
+/// has it (PeroxIDE's toolchain comes first).
+#[cfg_attr(not(target_os = "android"), allow(dead_code))]
+fn is_system_program(program: &std::ffi::OsStr) -> bool {
+    let system = |p: &std::path::Path| {
+        [
+            "/system/",
+            "/apex/",
+            "/vendor/",
+            "/product/",
+            "/odm/",
+            "/system_ext/",
+        ]
+        .iter()
+        .any(|root| p.starts_with(root))
+    };
+    let p = std::path::Path::new(program);
+    if p.components().count() > 1 {
+        return system(p);
+    }
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&path)
+        .map(|dir| dir.join(p))
+        .find(|f| f.is_file())
+        .is_some_and(|f| system(&f))
 }
 
 /// Whether `WAYLAND_DISPLAY` names a socket that isn't there while X11 (`DISPLAY`) is
@@ -244,6 +284,20 @@ fn wayland_socket_missing(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_androids_own_programs_start_directly() {
+        use std::ffi::OsStr;
+        assert!(is_system_program(OsStr::new("/system/bin/sh")));
+        assert!(is_system_program(OsStr::new(
+            "/apex/com.android.runtime/bin/linker64"
+        )));
+        assert!(!is_system_program(OsStr::new(
+            "/data/user/0/dev.perox.peroxide/files/toolchain/bin/cargo"
+        )));
+        assert!(!is_system_program(OsStr::new("./target/debug/app")));
+        assert!(!is_system_program(OsStr::new("no-such-program-anywhere")));
+    }
 
     #[test]
     fn a_missing_wayland_socket_falls_back_to_x11() {

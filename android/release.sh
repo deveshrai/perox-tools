@@ -38,9 +38,14 @@ PEROX_ANDROID=1 PEROX_ANDROID_DIST="$(ls -d "$T"/rustc-*-src/build/dist)" \
   PEROX_ANDROID_EXTRA="$T" \
   PEROX_ANDROID_STRIP="$(dirname "$CC_aarch64_linux_android")/llvm-strip" \
   cargo run --release -p perox-bundle -- "$T/bundle"
+# The exec hook (see android/exec/perox_exec.c): the APK targets a current Android,
+# where an app can't start programs from its data folder on its own.
+hook=target-android/libperox_exec.so
+"$CC_aarch64_linux_android" -O2 -Wall -Wextra -Werror -shared -fPIC \
+  -Wl,-z,max-page-size=16384 -o "$hook" android/exec/perox_exec.c
 BUNDLE="$T/bundle" DEX=android/java/classes.dex ICON=assets/brand/icon-1024.png VERSION_NAME="$version" VERSION_CODE="$code" \
   cargo run --release -p perox-package --example make_apk -- \
-  target-android/aarch64-linux-android/release/libperoxide.so "$out" "$PEROX_ANDROID_KEY"
+  target-android/aarch64-linux-android/release/libperoxide.so "$out" "$PEROX_ANDROID_KEY" "$hook"
 echo "built $out ($version, code $code)"
 
 if [ "$publish" = "--publish" ]; then

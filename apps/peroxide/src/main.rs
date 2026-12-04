@@ -171,6 +171,18 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 _ => lib.display().to_string(),
             };
             std::env::set_var("LD_LIBRARY_PATH", ld);
+            // Programs in the data folder (the toolchain, what builds make) can't be
+            // started directly by an app that targets a current Android: this library,
+            // loaded into everything PeroxIDE starts, starts them through the system
+            // linker (android/exec/perox_exec.c).
+            if let Some(hook) = android::native_lib_dir()
+                .map(|d| d.join("libperox_exec.so"))
+                .filter(|f| f.is_file())
+            {
+                std::env::set_var("LD_PRELOAD", hook);
+            } else {
+                log::warn!("libperox_exec.so isn't in the APK: the toolchain can't start");
+            }
             // HTTPS for cargo and git: Android's CA certificates as one bundle file.
             if let Some(ca) = android::ca_bundle(&home) {
                 std::env::set_var("SSL_CERT_FILE", &ca);

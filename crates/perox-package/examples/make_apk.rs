@@ -19,10 +19,13 @@ fn main() {
         version_code: env_or("VERSION_CODE", "1").parse().unwrap_or(1),
         version_name: env_or("VERSION_NAME", "0.8.1"),
         min_sdk: 30,
+        // Android 17. It used to be 28 (Android 9), the last that let an app start
+        // programs from its data folder; Play Protect now blocks installing an app that
+        // old. libperox_exec.so (android/exec) starts the toolchain instead.
         target_sdk: std::env::var("TARGET_SDK")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(28),
+            .unwrap_or(37),
         lib_name: env_or("LIB_NAME", "peroxide"),
         libs,
         files: vec![],

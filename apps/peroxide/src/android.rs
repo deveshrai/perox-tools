@@ -131,6 +131,20 @@ pub fn reserve_system_bars(ui: &mut egui::Ui) {
 
 /// The shell's startup file (`$ENV`, read by Android's mksh when interactive): a prompt
 /// showing the folder, and a greeting naming what's on the PATH. Rewritten at each start,
+/// The folder Android unpacked the APK's native libraries into (the one place an app may
+/// start programs from): where libperoxide.so was loaded from.
+pub fn native_lib_dir() -> Option<std::path::PathBuf> {
+    let maps = std::fs::read_to_string("/proc/self/maps").ok()?;
+    maps.lines()
+        .filter_map(|l| l.split_whitespace().nth(5))
+        .find(|p| p.ends_with("/libperoxide.so"))
+        .and_then(|p| {
+            std::path::Path::new(p)
+                .parent()
+                .map(std::path::Path::to_path_buf)
+        })
+}
+
 /// so a new PeroxIDE brings a new one.
 pub fn write_shell_startup(home: &std::path::Path) {
     let rc = r#"# PeroxIDE's terminal (rewritten when PeroxIDE starts).
