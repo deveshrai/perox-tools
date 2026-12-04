@@ -355,6 +355,7 @@ impl AndroidWindowAdapter {
     fn process_inputs(&self) -> Result<(), PlatformError> {
         let mut iter =
             self.app.input_events_iter().map_err(|e| PlatformError::Other(e.to_string()))?;
+        let mut motions = Vec::new();
         loop {
             let mut result = Ok(());
             let read_input = iter.next(|event| match event {
@@ -373,298 +374,13 @@ impl AndroidWindowAdapter {
                     },
                     None => InputStatus::Unhandled,
                 },
-                // PeroxIDE patch: a mouse (DeX, a USB or Bluetooth mouse) is a mouse, as on
-                // a desktop. Upstream also sent its DOWN and UP as a touch, so a click was
-                // two presses (a menu opened and closed again), and the wheel hit a
-                // `todo!()`. Here hovering and dragging move the pointer, BUTTON_PRESS and
-                // BUTTON_RELEASE click (left, right, middle), the wheel scrolls, and none
-                // of the touch extras (long press, selection handles) start.
-                InputEvent::MotionEvent(motion_event) if is_mouse(motion_event) => {
-                    let position = position_for_event(
-                        motion_event,
-                        self.offset.get(),
-                        self.window.scale_factor(),
-                    );
-                    let dispatch = |e| self.window.dispatch_event_with_result(e).map(|_| ());
-                    let buttons = motion_event.button_state().0;
-                    result = match motion_event.action() {
-                        MotionAction::ButtonPress => dispatch(WindowEvent::PointerPressed {
-                            position,
-                            button: button_for_event(motion_event, &self.last_pressed_state),
-                        }),
-                        MotionAction::ButtonRelease => dispatch(WindowEvent::PointerReleased {
-                            position,
-                            button: button_for_event(motion_event, &self.last_pressed_state),
-                        }),
-                        MotionAction::Down => {
-                            self.touched.set(true);
-                            self.java_helper
-                                .hide_action_menu()
-                                .unwrap_or_else(|e| print_jni_error(&self.app, e));
-                            let moved = dispatch(WindowEvent::PointerMoved { position });
-                            if buttons == 0 {
-                                self.mouse_bare_down.set(true);
-                                moved.and_then(|_| {
-                                    dispatch(WindowEvent::PointerPressed {
-                                        position,
-                                        button: PointerEventButton::Left,
-                                    })
-                                })
-                            } else {
-                                moved
-                            }
-                        }
-                        MotionAction::Up | MotionAction::Cancel
-                            if self.mouse_bare_down.take() =>
-                        {
-                            dispatch(WindowEvent::PointerReleased {
-                                position,
-                                button: PointerEventButton::Left,
-                            })
-                        }
-                        // A click starts with a HOVER_EXIT that has the button down: that
-                        // one isn't the pointer leaving.
-                        MotionAction::HoverExit if buttons == 0 => {
-                            dispatch(WindowEvent::PointerExited)
-                        }
-                        MotionAction::Scroll => {
-                            let p = motion_event.pointer_at_index(0);
-                            dispatch(WindowEvent::PointerScrolled {
-                                position,
-                                delta_x: -p.axis_value(Axis::Hscroll) * 60.0,
-                                delta_y: p.axis_value(Axis::Vscroll) * 60.0,
-                            })
-                        }
-                        _ => dispatch(WindowEvent::PointerMoved { position }),
-                    };
-                    InputStatus::Handled
-                }
+                // PeroxIDE patch: a touch or a mouse event is copied and handed back to
+                // Android as handled now, and dispatched after (see `process_motion`).
                 InputEvent::MotionEvent(motion_event) => {
-                    let offset = self.offset.get();
-                    let scale = self.window.scale_factor();
-                    let touch_pos = |x: f32, y: f32| {
-                        i_slint_core::lengths::logical_point_from_api(pointer_logical_position(
-                            x, y, offset, scale,
-                        ))
-                    };
-                    let touch_pos_pointer =
-                        |p: &android_activity::input::Pointer<'_>| touch_pos(p.x(), p.y());
-                    // android-activity 0.5's native-activity backend has no API for coalesced
-                    // touch samples, so there's nothing to map for `aa-05`.
-                    #[cfg(feature = "aa-06")]
-                    let touch_pos_hist_pointer =
-                        |p: &android_activity::input::HistoricalPointer<'_>| {
-                            touch_pos(p.x(), p.y())
-                        };
-
-                    match motion_event.action() {
-                        MotionAction::ButtonPress => {
-                            result = self
-                                .window
-                                .dispatch_event_with_result(WindowEvent::PointerPressed {
-                                    position: position_for_event(motion_event, offset, scale),
-                                    button: button_for_event(
-                                        motion_event,
-                                        &self.last_pressed_state,
-                                    ),
-                                })
-                                .map(|_| ());
-                            InputStatus::Handled
-                        }
-                        MotionAction::ButtonRelease => {
-                            result = self
-                                .window
-                                .dispatch_event_with_result(WindowEvent::PointerReleased {
-                                    position: position_for_event(motion_event, offset, scale),
-                                    button: button_for_event(
-                                        motion_event,
-                                        &self.last_pressed_state,
-                                    ),
-                                })
-                                .map(|_| ());
-                            InputStatus::Handled
-                        }
-                        MotionAction::Down => {
-                            self.touched.set(true);
-                            let position = position_for_event(motion_event, offset, scale);
-
-                            // A tap dismisses the text selection menu, like in native text fields.
-                            // The menu and the handles are separate windows, so touches on them
-                            // don't get here.
-                            self.java_helper
-                                .hide_action_menu()
-                                .unwrap_or_else(|e| print_jni_error(&self.app, e));
-                            self.cancel_menu_on_release();
-                            self.show_cursor_handles.set(true);
-                            let _timer = Timer::default();
-                            _timer.start(
-                                TimerMode::SingleShot,
-                                self.java_helper
-                                    .long_press_timeout()
-                                    .unwrap_or_else(|e| print_jni_error(&self.app, e)),
-                                long_press_timeout,
-                            );
-                            self.long_press.replace(Some(LongPressDetection { position, _timer }));
-                            if let Some(p) = motion_event.pointers().next() {
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id: p.pointer_id(),
-                                        position: touch_pos_pointer(&p),
-                                        phase: TouchPhase::Started,
-                                        event_time: Some(self.java_helper.input_timestamp(
-                                            motion_event.event_time(),
-                                            &self.window,
-                                        )),
-                                        history: Default::default(),
-                                    },
-                                ));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::Up => {
-                            self.long_press.take();
-                            if let Some(p) = motion_event.pointers().next() {
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id: p.pointer_id(),
-                                        position: touch_pos_pointer(&p),
-                                        phase: TouchPhase::Ended,
-                                        event_time: Some(self.java_helper.input_timestamp(
-                                            motion_event.event_time(),
-                                            &self.window,
-                                        )),
-                                        history: Default::default(),
-                                    },
-                                ));
-                            }
-                            if self.show_menu_on_release.get() {
-                                self.cancel_menu_on_release();
-                                self.java_helper
-                                    .show_action_menu()
-                                    .unwrap_or_else(|e| print_jni_error(&self.app, e));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::Move => {
-                            let position = position_for_event(motion_event, offset, scale);
-
-                            let mut lp = self.long_press.borrow_mut();
-                            let sq = |x| x * x;
-                            if lp.as_ref().map_or(false, |lp| {
-                                sq(lp.position.x - position.x) + sq(lp.position.y - position.y)
-                                    > 100.
-                            }) {
-                                *lp = None;
-                            }
-                            drop(lp);
-
-                            // Get high frequency move samples
-                            let now_event_time = motion_event.event_time();
-                            for p in motion_event.pointers() {
-                                let id = p.pointer_id();
-                                let event_pos = touch_pos_pointer(&p);
-                                let event_time =
-                                    self.java_helper.input_timestamp(now_event_time, &self.window);
-                                #[cfg(feature = "aa-06")]
-                                let history = TouchHistory {
-                                    history: p
-                                        .history()
-                                        .map(|sample| {
-                                            (
-                                                touch_pos_hist_pointer(&sample),
-                                                self.java_helper.input_timestamp(
-                                                    sample.event_time(),
-                                                    &self.window,
-                                                ),
-                                            )
-                                        })
-                                        .collect(),
-                                };
-                                #[cfg(not(feature = "aa-06"))]
-                                let history = TouchHistory::default();
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id,
-                                        position: event_pos,
-                                        phase: TouchPhase::Moved,
-                                        event_time: Some(event_time),
-                                        history,
-                                    },
-                                ));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::PointerDown => {
-                            // A second finger means no long-press.
-                            self.long_press.take();
-                            self.cancel_menu_on_release();
-                            let idx = motion_event.pointer_index();
-                            if let Some(p) = motion_event.pointers().nth(idx) {
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id: p.pointer_id(),
-                                        position: touch_pos_pointer(&p),
-                                        phase: TouchPhase::Started,
-                                        event_time: Some(self.java_helper.input_timestamp(
-                                            motion_event.event_time(),
-                                            &self.window,
-                                        )),
-                                        history: Default::default(),
-                                    },
-                                ));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::PointerUp => {
-                            let idx = motion_event.pointer_index();
-                            if let Some(p) = motion_event.pointers().nth(idx) {
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id: p.pointer_id(),
-                                        position: touch_pos_pointer(&p),
-                                        phase: TouchPhase::Ended,
-                                        event_time: Some(self.java_helper.input_timestamp(
-                                            motion_event.event_time(),
-                                            &self.window,
-                                        )),
-                                        history: Default::default(),
-                                    },
-                                ));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::HoverMove => {
-                            let position = position_for_event(motion_event, offset, scale);
-                            let window_event = WindowEvent::PointerMoved { position };
-                            result =
-                                self.window.dispatch_event_with_result(window_event).map(|_| ());
-                            InputStatus::Handled
-                        }
-                        MotionAction::Cancel | MotionAction::Outside => {
-                            self.long_press.take();
-                            self.cancel_menu_on_release();
-                            for p in motion_event.pointers() {
-                                self.window.dispatch_event(WindowEvent::internal(
-                                    InternalEvent::Touch {
-                                        id: p.pointer_id(),
-                                        position: touch_pos_pointer(&p),
-                                        phase: TouchPhase::Cancelled,
-                                        event_time: Some(self.java_helper.input_timestamp(
-                                            motion_event.event_time(),
-                                            &self.window,
-                                        )),
-                                        history: Default::default(),
-                                    },
-                                ));
-                            }
-                            InputStatus::Handled
-                        }
-                        MotionAction::Scroll => todo!(),
-                        MotionAction::HoverEnter | MotionAction::HoverExit => {
-                            InputStatus::Unhandled
-                        }
-                        _ => InputStatus::Unhandled,
-                    }
+                    let m = Motion::new(motion_event);
+                    let status = m.status();
+                    motions.push(m);
+                    status
                 }
                 InputEvent::TextEvent(state) => {
                     self.show_cursor_handles.set(false);
@@ -708,11 +424,280 @@ impl AndroidWindowAdapter {
             });
 
             result?;
+            for m in motions.drain(..) {
+                self.process_motion(&m)?;
+            }
 
             if !read_input {
                 return Ok(());
             }
         }
+    }
+
+    /// PeroxIDE patch: one touch or mouse event, dispatched to the window. Upstream did
+    /// this inside `input_events_iter`, while Android still waited for the event: an
+    /// app that waits in a tap's handler (a message box asking a question) then held it
+    /// unanswered, and after five seconds Android said the app wasn't responding.
+    fn process_motion(&self, motion_event: &Motion) -> Result<(), PlatformError> {
+        let mut result = Ok(());
+        // PeroxIDE patch: a mouse (DeX, a USB or Bluetooth mouse) is a mouse, as on
+        // a desktop. Upstream also sent its DOWN and UP as a touch, so a click was
+        // two presses (a menu opened and closed again), and the wheel hit a
+        // `todo!()`. Here hovering and dragging move the pointer, BUTTON_PRESS and
+        // BUTTON_RELEASE click (left, right, middle), the wheel scrolls, and none
+        // of the touch extras (long press, selection handles) start.
+        let _status = if is_mouse(motion_event) {
+            let position =
+                position_for_event(motion_event, self.offset.get(), self.window.scale_factor());
+            let dispatch = |e| self.window.dispatch_event_with_result(e).map(|_| ());
+            let buttons = motion_event.button_state().0;
+            result = match motion_event.action() {
+                MotionAction::ButtonPress => dispatch(WindowEvent::PointerPressed {
+                    position,
+                    button: button_for_event(motion_event, &self.last_pressed_state),
+                }),
+                MotionAction::ButtonRelease => dispatch(WindowEvent::PointerReleased {
+                    position,
+                    button: button_for_event(motion_event, &self.last_pressed_state),
+                }),
+                MotionAction::Down => {
+                    self.touched.set(true);
+                    self.java_helper
+                        .hide_action_menu()
+                        .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                    let moved = dispatch(WindowEvent::PointerMoved { position });
+                    if buttons == 0 {
+                        self.mouse_bare_down.set(true);
+                        moved.and_then(|_| {
+                            dispatch(WindowEvent::PointerPressed {
+                                position,
+                                button: PointerEventButton::Left,
+                            })
+                        })
+                    } else {
+                        moved
+                    }
+                }
+                MotionAction::Up | MotionAction::Cancel if self.mouse_bare_down.take() => {
+                    dispatch(WindowEvent::PointerReleased {
+                        position,
+                        button: PointerEventButton::Left,
+                    })
+                }
+                // A click starts with a HOVER_EXIT that has the button down: that
+                // one isn't the pointer leaving.
+                MotionAction::HoverExit if buttons == 0 => dispatch(WindowEvent::PointerExited),
+                MotionAction::Scroll => {
+                    let p = motion_event.pointer_at_index(0);
+                    dispatch(WindowEvent::PointerScrolled {
+                        position,
+                        delta_x: -p.axis_value(Axis::Hscroll) * 60.0,
+                        delta_y: p.axis_value(Axis::Vscroll) * 60.0,
+                    })
+                }
+                _ => dispatch(WindowEvent::PointerMoved { position }),
+            };
+            InputStatus::Handled
+        } else {
+            let offset = self.offset.get();
+            let scale = self.window.scale_factor();
+            let touch_pos = |x: f32, y: f32| {
+                i_slint_core::lengths::logical_point_from_api(pointer_logical_position(
+                    x, y, offset, scale,
+                ))
+            };
+            let touch_pos_pointer = |p: &TouchPoint| touch_pos(p.x(), p.y());
+            // android-activity 0.5's native-activity backend has no API for coalesced
+            // touch samples, so there's nothing to map for `aa-05`.
+            #[cfg(feature = "aa-06")]
+            let touch_pos_hist_pointer = |p: &TouchSample| touch_pos(p.x(), p.y());
+
+            match motion_event.action() {
+                MotionAction::ButtonPress => {
+                    result = self
+                        .window
+                        .dispatch_event_with_result(WindowEvent::PointerPressed {
+                            position: position_for_event(motion_event, offset, scale),
+                            button: button_for_event(motion_event, &self.last_pressed_state),
+                        })
+                        .map(|_| ());
+                    InputStatus::Handled
+                }
+                MotionAction::ButtonRelease => {
+                    result = self
+                        .window
+                        .dispatch_event_with_result(WindowEvent::PointerReleased {
+                            position: position_for_event(motion_event, offset, scale),
+                            button: button_for_event(motion_event, &self.last_pressed_state),
+                        })
+                        .map(|_| ());
+                    InputStatus::Handled
+                }
+                MotionAction::Down => {
+                    self.touched.set(true);
+                    let position = position_for_event(motion_event, offset, scale);
+
+                    // A tap dismisses the text selection menu, like in native text fields.
+                    // The menu and the handles are separate windows, so touches on them
+                    // don't get here.
+                    self.java_helper
+                        .hide_action_menu()
+                        .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                    self.cancel_menu_on_release();
+                    self.show_cursor_handles.set(true);
+                    let _timer = Timer::default();
+                    _timer.start(
+                        TimerMode::SingleShot,
+                        self.java_helper
+                            .long_press_timeout()
+                            .unwrap_or_else(|e| print_jni_error(&self.app, e)),
+                        long_press_timeout,
+                    );
+                    self.long_press.replace(Some(LongPressDetection { position, _timer }));
+                    if let Some(p) = motion_event.pointers().next() {
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id: p.pointer_id(),
+                            position: touch_pos_pointer(&p),
+                            phase: TouchPhase::Started,
+                            event_time: Some(
+                                self.java_helper
+                                    .input_timestamp(motion_event.event_time(), &self.window),
+                            ),
+                            history: Default::default(),
+                        }));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::Up => {
+                    self.long_press.take();
+                    if let Some(p) = motion_event.pointers().next() {
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id: p.pointer_id(),
+                            position: touch_pos_pointer(&p),
+                            phase: TouchPhase::Ended,
+                            event_time: Some(
+                                self.java_helper
+                                    .input_timestamp(motion_event.event_time(), &self.window),
+                            ),
+                            history: Default::default(),
+                        }));
+                    }
+                    if self.show_menu_on_release.get() {
+                        self.cancel_menu_on_release();
+                        self.java_helper
+                            .show_action_menu()
+                            .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::Move => {
+                    let position = position_for_event(motion_event, offset, scale);
+
+                    let mut lp = self.long_press.borrow_mut();
+                    let sq = |x| x * x;
+                    if lp.as_ref().map_or(false, |lp| {
+                        sq(lp.position.x - position.x) + sq(lp.position.y - position.y) > 100.
+                    }) {
+                        *lp = None;
+                    }
+                    drop(lp);
+
+                    // Get high frequency move samples
+                    let now_event_time = motion_event.event_time();
+                    for p in motion_event.pointers() {
+                        let id = p.pointer_id();
+                        let event_pos = touch_pos_pointer(&p);
+                        let event_time =
+                            self.java_helper.input_timestamp(now_event_time, &self.window);
+                        #[cfg(feature = "aa-06")]
+                        let history = TouchHistory {
+                            history: p
+                                .history()
+                                .map(|sample| {
+                                    (
+                                        touch_pos_hist_pointer(&sample),
+                                        self.java_helper
+                                            .input_timestamp(sample.event_time(), &self.window),
+                                    )
+                                })
+                                .collect(),
+                        };
+                        #[cfg(not(feature = "aa-06"))]
+                        let history = TouchHistory::default();
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id,
+                            position: event_pos,
+                            phase: TouchPhase::Moved,
+                            event_time: Some(event_time),
+                            history,
+                        }));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::PointerDown => {
+                    // A second finger means no long-press.
+                    self.long_press.take();
+                    self.cancel_menu_on_release();
+                    let idx = motion_event.pointer_index();
+                    if let Some(p) = motion_event.pointers().nth(idx) {
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id: p.pointer_id(),
+                            position: touch_pos_pointer(&p),
+                            phase: TouchPhase::Started,
+                            event_time: Some(
+                                self.java_helper
+                                    .input_timestamp(motion_event.event_time(), &self.window),
+                            ),
+                            history: Default::default(),
+                        }));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::PointerUp => {
+                    let idx = motion_event.pointer_index();
+                    if let Some(p) = motion_event.pointers().nth(idx) {
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id: p.pointer_id(),
+                            position: touch_pos_pointer(&p),
+                            phase: TouchPhase::Ended,
+                            event_time: Some(
+                                self.java_helper
+                                    .input_timestamp(motion_event.event_time(), &self.window),
+                            ),
+                            history: Default::default(),
+                        }));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::HoverMove => {
+                    let position = position_for_event(motion_event, offset, scale);
+                    let window_event = WindowEvent::PointerMoved { position };
+                    result = self.window.dispatch_event_with_result(window_event).map(|_| ());
+                    InputStatus::Handled
+                }
+                MotionAction::Cancel | MotionAction::Outside => {
+                    self.long_press.take();
+                    self.cancel_menu_on_release();
+                    for p in motion_event.pointers() {
+                        self.window.dispatch_event(WindowEvent::internal(InternalEvent::Touch {
+                            id: p.pointer_id(),
+                            position: touch_pos_pointer(&p),
+                            phase: TouchPhase::Cancelled,
+                            event_time: Some(
+                                self.java_helper
+                                    .input_timestamp(motion_event.event_time(), &self.window),
+                            ),
+                            history: Default::default(),
+                        }));
+                    }
+                    InputStatus::Handled
+                }
+                MotionAction::Scroll => InputStatus::Unhandled,
+                MotionAction::HoverEnter | MotionAction::HoverExit => InputStatus::Unhandled,
+                _ => InputStatus::Unhandled,
+            }
+        };
+        result
     }
 
     fn resize(&self) -> Result<(), PlatformError> {
@@ -891,13 +876,13 @@ fn pointer_logical_position(
 
 /// PeroxIDE patch: whether a motion event comes from a mouse (see the mouse arm in
 /// `process_input`).
-fn is_mouse(motion_event: &MotionEvent) -> bool {
+fn is_mouse(motion_event: &Motion) -> bool {
     motion_event.pointer_count() > 0
         && motion_event.pointer_at_index(0).tool_type() == ToolType::Mouse
 }
 
 fn position_for_event(
-    motion_event: &MotionEvent,
+    motion_event: &Motion,
     offset: PhysicalPosition,
     scale: f32,
 ) -> LogicalPosition {
@@ -908,7 +893,7 @@ fn position_for_event(
 }
 
 fn button_for_event(
-    motion_event: &MotionEvent,
+    motion_event: &Motion,
     last_pressed_cell: &Cell<ButtonState>,
 ) -> PointerEventButton {
     //
@@ -1344,5 +1329,145 @@ impl raw_window_handle::HasDisplayHandle for DummyDisplayHandle {
         &self,
     ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
         Ok(raw_window_handle::DisplayHandle::android())
+    }
+}
+
+/// PeroxIDE patch: a copy of a motion event's data, kept after Android has its answer
+/// (see `process_motion`). Its methods are `MotionEvent`'s that the backend uses.
+struct Motion {
+    action: MotionAction,
+    pointer_index: usize,
+    event_time: i64,
+    button_state: ButtonState,
+    pointers: Vec<TouchPoint>,
+}
+
+#[derive(Clone)]
+struct TouchPoint {
+    id: i32,
+    x: f32,
+    y: f32,
+    tool: ToolType,
+    hscroll: f32,
+    vscroll: f32,
+    #[cfg_attr(not(feature = "aa-06"), allow(dead_code))]
+    history: Vec<TouchSample>,
+}
+
+#[derive(Clone)]
+#[cfg_attr(not(feature = "aa-06"), allow(dead_code))]
+struct TouchSample {
+    x: f32,
+    y: f32,
+    event_time: i64,
+}
+
+impl Motion {
+    fn new(e: &MotionEvent) -> Self {
+        Self {
+            action: e.action(),
+            pointer_index: e.pointer_index(),
+            event_time: e.event_time(),
+            button_state: e.button_state(),
+            pointers: e
+                .pointers()
+                .map(|p| TouchPoint {
+                    id: p.pointer_id(),
+                    x: p.x(),
+                    y: p.y(),
+                    tool: p.tool_type(),
+                    hscroll: p.axis_value(Axis::Hscroll),
+                    vscroll: p.axis_value(Axis::Vscroll),
+                    #[cfg(feature = "aa-06")]
+                    history: p
+                        .history()
+                        .map(|h| TouchSample { x: h.x(), y: h.y(), event_time: h.event_time() })
+                        .collect(),
+                    #[cfg(not(feature = "aa-06"))]
+                    history: Vec::new(),
+                })
+                .collect(),
+        }
+    }
+
+    /// What Android is told: as `process_motion` would have answered.
+    fn status(&self) -> InputStatus {
+        if is_mouse(self) {
+            return InputStatus::Handled;
+        }
+        match self.action {
+            MotionAction::ButtonPress
+            | MotionAction::ButtonRelease
+            | MotionAction::Down
+            | MotionAction::Up
+            | MotionAction::Move
+            | MotionAction::PointerDown
+            | MotionAction::PointerUp
+            | MotionAction::HoverMove
+            | MotionAction::Cancel
+            | MotionAction::Outside => InputStatus::Handled,
+            _ => InputStatus::Unhandled,
+        }
+    }
+
+    fn action(&self) -> MotionAction {
+        self.action
+    }
+    fn pointer_index(&self) -> usize {
+        self.pointer_index
+    }
+    fn event_time(&self) -> i64 {
+        self.event_time
+    }
+    fn button_state(&self) -> ButtonState {
+        self.button_state
+    }
+    fn pointer_count(&self) -> usize {
+        self.pointers.len()
+    }
+    fn pointer_at_index(&self, i: usize) -> TouchPoint {
+        self.pointers[i].clone()
+    }
+    fn pointers(&self) -> impl Iterator<Item = TouchPoint> + '_ {
+        self.pointers.iter().cloned()
+    }
+}
+
+impl TouchPoint {
+    fn pointer_id(&self) -> i32 {
+        self.id
+    }
+    fn x(&self) -> f32 {
+        self.x
+    }
+    fn y(&self) -> f32 {
+        self.y
+    }
+    fn tool_type(&self) -> ToolType {
+        self.tool
+    }
+    fn axis_value(&self, axis: Axis) -> f32 {
+        match axis {
+            Axis::Hscroll => self.hscroll,
+            Axis::Vscroll => self.vscroll,
+            _ => 0.0,
+        }
+    }
+    #[cfg(feature = "aa-06")]
+    fn history(&self) -> impl Iterator<Item = TouchSample> + '_ {
+        self.history.iter().cloned()
+    }
+}
+
+#[cfg(feature = "aa-06")]
+impl TouchSample {
+    fn x(&self) -> f32 {
+        self.x
+    }
+    fn y(&self) -> f32 {
+        self.y
+    }
+    fn event_time(&self) -> i64 {
+        self.event_time
     }
 }
