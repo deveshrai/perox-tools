@@ -3994,13 +3994,16 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.",
+      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to automatic (on Android, smaller on a phone's dense screen).",
       "id": "view.zoom",
       "params": {
         "properties": {
           "factor": {
-            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger",
-            "type": "number"
+            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for automatic",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [

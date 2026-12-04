@@ -9,8 +9,9 @@ Most settings are a menu item that switches between two states, so you can see w
 | The opening animation | **View › Turn On / Off Opening Animation** | on |
 | The performance overlay | **View › Show / Hide Performance Overlay** | off |
 | Light or dark colours, or as the system is | **Settings… › Appearance** | as the system |
+| The interface's size | **Settings… › Appearance › Size** | automatic: 100 %, smaller on a phone's dense screen (Android) so the designer fits |
 
-**Settings…** (<kbd>⌘,</kbd>, or **Tools › MCP Server Settings…**) opens Appearance (the IDE's theme: as the system, light or dark; agents use `view.theme`) and the MCP server's settings: whether it's on, who can connect, the port, what agents may do and the access token. They're explained in [Using the MCP server](../automation/mcp.md#the-settings-page).
+**Settings…** (<kbd>⌘,</kbd>, or **Tools › MCP Server Settings…**) opens Appearance (the IDE's theme: as the system, light or dark, and its size; agents use `view.theme` and `view.zoom`) and the MCP server's settings: whether it's on, who can connect, the port, what agents may do and the access token. They're explained in [Using the MCP server](../automation/mcp.md#the-settings-page).
 
 ## Where settings are kept
 

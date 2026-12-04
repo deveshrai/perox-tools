@@ -892,12 +892,25 @@ impl PeroxApp {
                             }
                         }
                     });
+                    let now = self.state.settings.zoom;
+                    let mut zoom_pick = None;
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label("Size:");
+                        for (z, label) in crate::settings::ZOOMS {
+                            if ui.radio(now == z, label).clicked() && now != z {
+                                zoom_pick = Some(z);
+                            }
+                        }
+                    });
                     ui.add_space(8.0);
                     ui.heading("MCP server");
                     ui.separator();
                     page_actions = self.mcp_page.ui(ui, &self.state);
                     if let Some(t) = theme_pick {
                         page_actions.push(("view.theme", json!({ "theme": t.id() })));
+                    }
+                    if let Some(z) = zoom_pick {
+                        page_actions.push(("view.zoom", json!({ "factor": z })));
                     }
                 });
             // Escape closes it, as it does the other dialogs.
@@ -1318,6 +1331,14 @@ impl eframe::App for PeroxApp {
         crate::mcp_host::FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let start = std::time::Instant::now();
         self.state.perf.record_causes(ui.ctx(), start);
+        // The interface's size: the one chosen, or one that suits the screen.
+        let ctx = ui.ctx().clone();
+        let zoom = self.state.settings.zoom.unwrap_or_else(|| {
+            crate::settings::auto_zoom(ctx.content_rect().width() * ctx.zoom_factor())
+        });
+        if (ctx.zoom_factor() - zoom).abs() > 0.005 {
+            ctx.set_zoom_factor(zoom);
+        }
         self.frame_ui(ui);
         self.state.perf.record(start, start.elapsed());
         self.state.perf.tick(ui.ctx());

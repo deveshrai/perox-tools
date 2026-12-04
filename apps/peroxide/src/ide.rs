@@ -2855,11 +2855,17 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.zoom", "Zoom", Access::Read)
-                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.")
-                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger", "type": "number" } } })),
+                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to automatic (on Android, smaller on a phone's dense screen).")
+                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for automatic", "type": ["number", "null"] } } })),
             |s, inv| {
-                let f = inv.args["factor"].as_f64().ok_or_else(|| err("`factor` (number) is required"))?.clamp(0.5, 3.0);
-                s.ctx.set_zoom_factor(f as f32);
+                let f = match &inv.args["factor"] {
+                    Value::Null => None,
+                    v => Some(v.as_f64().ok_or_else(|| err("`factor` is a number, or null for automatic"))?.clamp(0.5, 3.0) as f32),
+                };
+                s.settings.zoom = f;
+                s.settings.save();
+                // The next frame applies it (automatic needs the window's width).
+                s.ctx.request_repaint();
                 Ok(json!({ "zoom": f }))
             },
         ),
