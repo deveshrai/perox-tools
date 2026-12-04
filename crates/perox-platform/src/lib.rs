@@ -200,9 +200,66 @@ pub fn command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
     cmd
 }
 
+/// Whether `WAYLAND_DISPLAY` names a socket that isn't there while X11 (`DISPLAY`) is
+/// set: then the window should open through X11. It happens under WSLg with systemd
+/// (`/run/user/<id>` is remade without WSLg's link to its socket) and with a variable
+/// left over from another session; winit would try Wayland, fail ("no compositor") and
+/// not open a window at all.
+pub fn wayland_is_stale() -> bool {
+    let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    wayland_socket_missing(
+        var("WAYLAND_DISPLAY").as_deref(),
+        var("XDG_RUNTIME_DIR").as_deref(),
+        var("DISPLAY").is_some(),
+        |p| p.exists(),
+    )
+}
+
+fn wayland_socket_missing(
+    wayland: Option<&std::ffi::OsStr>,
+    runtime_dir: Option<&std::ffi::OsStr>,
+    x11: bool,
+    exists: impl Fn(&Path) -> bool,
+) -> bool {
+    let Some(name) = wayland else {
+        return false;
+    };
+    if !x11 {
+        // Nothing else to use: let Wayland report its own error.
+        return false;
+    }
+    // An absolute WAYLAND_DISPLAY is the socket itself; otherwise it's in the runtime dir.
+    let socket = Path::new(name);
+    let socket = if socket.is_absolute() {
+        socket.to_path_buf()
+    } else {
+        match runtime_dir {
+            Some(dir) => Path::new(dir).join(name),
+            None => return true,
+        }
+    };
+    !exists(&socket)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_wayland_socket_falls_back_to_x11() {
+        use std::ffi::OsStr;
+        let there = |p: &Path| p == Path::new("/run/user/1000/wayland-0");
+        let w = Some(OsStr::new("wayland-0"));
+        let run = Some(OsStr::new("/run/user/1000"));
+        let wslg = Some(OsStr::new("/mnt/wslg/runtime-dir"));
+        assert!(!wayland_socket_missing(w, run, true, there));
+        assert!(wayland_socket_missing(w, wslg, true, there));
+        // No X11 to fall back on, or no Wayland asked for: leave it alone.
+        assert!(!wayland_socket_missing(w, wslg, false, there));
+        assert!(!wayland_socket_missing(None, run, true, there));
+        let abs = Some(OsStr::new("/run/user/1000/wayland-0"));
+        assert!(!wayland_socket_missing(abs, None, true, there));
+    }
 
     #[test]
     fn names_follow_the_system() {

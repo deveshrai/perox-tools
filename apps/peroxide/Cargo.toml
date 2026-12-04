@@ -1,6 +1,6 @@
 [package]
 name = "peroxide"
-description = "PeroxIDE: the IDE application shell."
+description = "A Rust IDE with a form designer: design an app's windows, write its code in Rust, then build and package it for the desktop and Android."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,6 +13,7 @@ publish.workspace = true
 display-name = "PeroxIDE"
 identifier = "dev.perox.peroxide"
 publisher = "PeroxIDE contributors"
+category = "developer-tools"
 icon = "../../assets/brand/icon-1024.png"
 # What installs with the IDE, put together by toolchain-set/bundle: the runtime SDK new
 # apps depend on, the Toolchain Set's Rust, and the crates new apps build with.
