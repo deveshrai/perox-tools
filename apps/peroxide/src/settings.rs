@@ -33,9 +33,11 @@ pub struct Settings {
     pub android: AndroidSettings,
     /// Light or dark, or as the system is.
     pub theme: Theme,
-    /// The interface's size (1.0 is normal); `None` picks one for the screen
-    /// ([`auto_zoom`]).
+    /// The interface's size (1.0 is normal); `None` is 100 %.
     pub zoom: Option<f32>,
+    /// The sidebars that are collapsed (`explorer`, `widgets`, `objects`:
+    /// perox_designer::sidebar).
+    pub collapsed: Vec<String>,
     /// Where these settings are saved. `None` (defaults, tests) never touches disk.
     #[serde(skip)]
     pub file: Option<PathBuf>,
@@ -200,48 +202,10 @@ impl Settings {
     }
 }
 
-/// The sizes Settings offers, with their labels (`None` is automatic).
-pub const ZOOMS: [(Option<f32>, &str); 5] = [
-    (None, "Automatic"),
+/// The sizes Settings offers, with their labels (`None` is 100 %).
+pub const ZOOMS: [(Option<f32>, &str); 4] = [
     (Some(0.75), "75 %"),
     (Some(0.9), "90 %"),
-    (Some(1.0), "100 %"),
+    (None, "100 %"),
     (Some(1.25), "125 %"),
 ];
-
-/// The interface's size when none is chosen, for a window `width` points across at 100 %.
-/// On Android a phone's dense screen leaves the IDE few points (an unfolded Galaxy Fold:
-/// about 930), and the designer's three panes squeeze the form; there it's made smaller
-/// until it has 1200 across, but not below 75 %. Elsewhere 100 %.
-pub fn auto_zoom(width: f32) -> f32 {
-    if cfg!(target_os = "android") {
-        fit_zoom(width)
-    } else {
-        1.0
-    }
-}
-
-/// The zoom that gives a `width`-point window 1200 points, between 75 % and 100 %, in
-/// whole percent (so a window that changes by a point doesn't rescale).
-pub fn fit_zoom(width: f32) -> f32 {
-    if width <= 0.0 {
-        return 1.0;
-    }
-    ((width / 1200.0).clamp(0.75, 1.0) * 100.0).floor() / 100.0
-}
-
-#[cfg(test)]
-mod zoom_tests {
-    use super::fit_zoom;
-
-    #[test]
-    fn a_narrow_screen_gets_a_smaller_interface() {
-        assert_eq!(fit_zoom(1600.0), 1.0);
-        assert_eq!(fit_zoom(1200.0), 1.0);
-        // An unfolded Galaxy Fold (2448 px at 2.625 px per point).
-        assert_eq!(fit_zoom(2448.0 / 2.625), 0.77);
-        // A phone held upright: no smaller than 75 %.
-        assert_eq!(fit_zoom(411.0), 0.75);
-        assert_eq!(fit_zoom(0.0), 1.0);
-    }
-}

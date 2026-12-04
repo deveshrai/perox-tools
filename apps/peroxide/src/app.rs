@@ -60,6 +60,9 @@ impl PeroxApp {
         let (mcp, calls) = McpController::new(bus.specs().cloned().collect(), ctx.clone());
         let mut state = AppState::new(Settings::load(), mcp, ctx.clone());
         ctx.set_theme(state.settings.theme.preference());
+        for name in &state.settings.collapsed {
+            perox_designer::sidebar::set_collapsed(ctx, name, true);
+        }
         if state.settings.mcp.start_on_launch {
             state.mcp.start(&state.settings.mcp);
             let note = match &state.mcp.error {
@@ -799,6 +802,14 @@ impl PeroxApp {
         let mut closed = Vec::new();
         drop(bars);
         let panes_scope = perox_designer::prof::scope("ide: panes (explorer, editors, panels)");
+        // A collapsed Explorer leaves a strip at the left with the button that opens it.
+        if crate::layout::sync_explorer(&mut self.tree, ui.ctx()) {
+            use perox_designer::sidebar;
+            egui::Panel::left("explorer-collapsed")
+                .resizable(false)
+                .exact_size(sidebar::STRIP)
+                .show(ui, |ui| sidebar::strip(ui, sidebar::EXPLORER, true));
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             let s = &mut self.state;
             let mut panes = PaneUi {
@@ -1331,13 +1342,21 @@ impl eframe::App for PeroxApp {
         crate::mcp_host::FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let start = std::time::Instant::now();
         self.state.perf.record_causes(ui.ctx(), start);
-        // The interface's size: the one chosen, or one that suits the screen.
+        // The interface's size, as chosen in Settings (100 % unless one is).
         let ctx = ui.ctx().clone();
-        let zoom = self.state.settings.zoom.unwrap_or_else(|| {
-            crate::settings::auto_zoom(ctx.content_rect().width() * ctx.zoom_factor())
-        });
+        let zoom = self.state.settings.zoom.unwrap_or(1.0);
         if (ctx.zoom_factor() - zoom).abs() > 0.005 {
             ctx.set_zoom_factor(zoom);
+        }
+        // Collapsed sidebars (their buttons set egui's memory): kept in the settings.
+        let collapsed: Vec<String> = perox_designer::sidebar::ALL
+            .iter()
+            .filter(|n| perox_designer::sidebar::collapsed(&ctx, n))
+            .map(|n| (*n).to_owned())
+            .collect();
+        if collapsed != self.state.settings.collapsed {
+            self.state.settings.collapsed = collapsed;
+            self.state.settings.save();
         }
         self.frame_ui(ui);
         self.state.perf.record(start, start.elapsed());

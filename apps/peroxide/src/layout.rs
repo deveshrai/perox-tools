@@ -59,6 +59,18 @@ fn set_shares(tiles: &mut Tiles<Pane>, container: TileId, shares: &[(TileId, f32
     }
 }
 
+/// Hides the Explorer while it's collapsed (it's still in the layout, where it opens
+/// again); true when it's collapsed.
+pub fn sync_explorer(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {
+    let collapsed = perox_designer::sidebar::collapsed(ctx, perox_designer::sidebar::EXPLORER);
+    if let Some(id) = find_pane(tree, |p| matches!(p, Pane::Explorer))
+        && tree.tiles.is_visible(id) == collapsed
+    {
+        tree.tiles.set_visible(id, !collapsed);
+    }
+    collapsed
+}
+
 fn find_pane(tree: &Tree<Pane>, want: impl Fn(&Pane) -> bool) -> Option<TileId> {
     tree.tiles
         .iter()
@@ -321,6 +333,26 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
             }
         }
         UiResponse::None
+    }
+
+    /// The Explorer's tab bar has the button that collapses it (perox_designer::sidebar).
+    fn top_bar_right_ui(
+        &mut self,
+        tiles: &Tiles<Pane>,
+        ui: &mut egui::Ui,
+        _tile_id: TileId,
+        tabs: &egui_tiles::Tabs,
+        _scroll_offset: &mut f32,
+    ) {
+        let explorer = tabs
+            .active
+            .and_then(|a| tiles.get(a))
+            .is_some_and(|t| matches!(t, Tile::Pane(Pane::Explorer)));
+        if explorer {
+            use perox_designer::sidebar;
+            ui.add_space(4.0);
+            sidebar::collapse_button(ui, sidebar::EXPLORER, true);
+        }
     }
 
     fn simplification_options(&self) -> SimplificationOptions {

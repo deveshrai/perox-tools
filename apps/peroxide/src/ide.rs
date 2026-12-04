@@ -2350,6 +2350,25 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("view.collapse", "Collapse Sidebar", Access::Edit)
+                .description("Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) or `objects` (the designer's Objects and properties). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.")
+                .params(json!({ "type": "object", "required": ["sidebar"], "properties": {
+                    "sidebar": { "description": "`explorer`, `widgets` or `objects`", "type": "string", "enum": ["explorer", "widgets", "objects"] },
+                    "collapsed": { "description": "true collapses, false opens; left out toggles", "type": "boolean" }
+                } })),
+            |s, inv| {
+                use perox_designer::sidebar;
+                let name = inv.str_arg("sidebar")?;
+                let name = *sidebar::ALL.iter().find(|n| **n == name).ok_or_else(|| err(format!("No sidebar `{name}`: explorer, widgets or objects.")))?;
+                let now = sidebar::collapsed(&s.ctx, name);
+                let want = inv.bool_arg("collapsed")?.unwrap_or(!now);
+                sidebar::set_collapsed(&s.ctx, name, want);
+                let collapsed: Vec<&str> = sidebar::ALL.iter().copied().filter(|n| sidebar::collapsed(&s.ctx, n)).collect();
+                s.status = format!("{} {}", sidebar::label(name), if want { "collapsed" } else { "shown" });
+                Ok(json!({ "collapsed": collapsed }))
+            },
+        ),
+        (
             CommandSpec::new("view.toggle_intro", "Opening Animation", Access::Edit)
                 .description("Turns the opening animation (shown when PeroxIDE starts) off or on."),
             |s, _| {
@@ -2855,16 +2874,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.zoom", "Zoom", Access::Read)
-                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to automatic (on Android, smaller on a phone's dense screen).")
-                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for automatic", "type": ["number", "null"] } } })),
+                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to 100 %.")
+                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for 100 %", "type": ["number", "null"] } } })),
             |s, inv| {
                 let f = match &inv.args["factor"] {
                     Value::Null => None,
-                    v => Some(v.as_f64().ok_or_else(|| err("`factor` is a number, or null for automatic"))?.clamp(0.5, 3.0) as f32),
+                    v => Some(v.as_f64().ok_or_else(|| err("`factor` is a number, or null for 100 %"))?.clamp(0.5, 3.0) as f32),
                 };
                 s.settings.zoom = f;
                 s.settings.save();
-                // The next frame applies it (automatic needs the window's width).
+                // The next frame applies it.
                 s.ctx.request_repaint();
                 Ok(json!({ "zoom": f }))
             },

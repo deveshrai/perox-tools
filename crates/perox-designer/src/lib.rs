@@ -26,6 +26,7 @@ pub mod keys;
 pub mod preview;
 pub mod prof;
 pub mod resources;
+pub mod sidebar;
 pub mod taborder;
 pub mod translations;
 
@@ -386,36 +387,64 @@ impl Designer {
         let mut actions = Vec::new();
         let base = ui.scope_id().with("designer");
 
-        egui::Panel::left(base.with("palette"))
-            .resizable(true)
-            .default_size(160.0)
-            .show(ui, |ui| {
-                let _s = prof::scope("palette");
-                self.palette(ui, source, &mut actions)
-            });
-        egui::Panel::right(base.with("inspector"))
-            .resizable(true)
-            .default_size(300.0)
-            .show(ui, |ui| {
-                ui.add_space(4.0);
-                ui.strong("Objects");
-                egui::ScrollArea::vertical()
-                    .id_salt("objects")
-                    .max_height(ui.available_height() * 0.45)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        let _s = prof::scope("object tree");
-                        self.object_tree(ui)
+        // The widgets library and the Objects/properties sidebar each collapse to a
+        // strip (sidebar.rs); their open widths are kept under their own ids.
+        let ctx = ui.ctx().clone();
+        if sidebar::collapsed(&ctx, sidebar::WIDGETS) {
+            egui::Panel::left(base.with("palette-collapsed"))
+                .resizable(false)
+                .exact_size(sidebar::STRIP)
+                .show(ui, |ui| sidebar::strip(ui, sidebar::WIDGETS, true));
+        } else {
+            egui::Panel::left(base.with("palette"))
+                .resizable(true)
+                .default_size(160.0)
+                .show(ui, |ui| {
+                    let _s = prof::scope("palette");
+                    ui.horizontal(|ui| {
+                        ui.weak("Widgets");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            sidebar::collapse_button(ui, sidebar::WIDGETS, true)
+                        });
                     });
-                ui.separator();
-                egui::ScrollArea::vertical()
-                    .id_salt("inspector")
-                    .auto_shrink(false)
-                    .show(ui, |ui| {
-                        let _s = prof::scope("inspector");
-                        self.inspector(ui, source, &mut actions)
+                    self.palette(ui, source, &mut actions)
+                });
+        }
+        if sidebar::collapsed(&ctx, sidebar::OBJECTS) {
+            egui::Panel::right(base.with("inspector-collapsed"))
+                .resizable(false)
+                .exact_size(sidebar::STRIP)
+                .show(ui, |ui| sidebar::strip(ui, sidebar::OBJECTS, false));
+        } else {
+            egui::Panel::right(base.with("inspector"))
+                .resizable(true)
+                .default_size(300.0)
+                .show(ui, |ui| {
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        ui.strong("Objects");
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            sidebar::collapse_button(ui, sidebar::OBJECTS, false)
+                        });
                     });
-            });
+                    egui::ScrollArea::vertical()
+                        .id_salt("objects")
+                        .max_height(ui.available_height() * 0.45)
+                        .auto_shrink([false, true])
+                        .show(ui, |ui| {
+                            let _s = prof::scope("object tree");
+                            self.object_tree(ui)
+                        });
+                    ui.separator();
+                    egui::ScrollArea::vertical()
+                        .id_salt("inspector")
+                        .auto_shrink(false)
+                        .show(ui, |ui| {
+                            let _s = prof::scope("inspector");
+                            self.inspector(ui, source, &mut actions)
+                        });
+                });
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             {
                 let _s = prof::scope("toolbar + tray");

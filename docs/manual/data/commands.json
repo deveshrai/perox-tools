@@ -3781,6 +3781,36 @@
       "title": "Run Tests"
     },
     {
+      "access": "edit",
+      "agents": true,
+      "description": "Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) or `objects` (the designer's Objects and properties). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.",
+      "id": "view.collapse",
+      "params": {
+        "properties": {
+          "collapsed": {
+            "description": "true collapses, false opens; left out toggles",
+            "type": "boolean"
+          },
+          "sidebar": {
+            "description": "`explorer`, `widgets` or `objects`",
+            "enum": [
+              "explorer",
+              "widgets",
+              "objects"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "sidebar"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Collapse Sidebar"
+    },
+    {
       "access": "read",
       "agents": false,
       "description": "",
@@ -3994,12 +4024,12 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to automatic (on Android, smaller on a phone's dense screen).",
+      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to 100 %.",
       "id": "view.zoom",
       "params": {
         "properties": {
           "factor": {
-            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for automatic",
+            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for 100 %",
             "type": [
               "number",
               "null"
