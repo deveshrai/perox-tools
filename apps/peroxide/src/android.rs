@@ -33,64 +33,80 @@ pub fn insets(ctx: &egui::Context) -> (f32, f32) {
     (px.0 as f32 / ppp, px.1 as f32 / ppp)
 }
 
-/// `window.decorView.rootWindowInsets`' system-window top and bottom, in pixels.
+/// `dev.perox.peroxide.Insets.get(activity)`: the top and bottom strips in pixels, the
+/// caption bar asked for by type (see Insets.java). What each source said goes to the
+/// log when it changes.
 #[allow(unsafe_code)]
 fn system_insets() -> Option<(i32, i32)> {
-    use jni::objects::JObject;
+    use jni::objects::{JIntArray, JObject, JString, JValue};
     use jni::{jni_sig, jni_str};
+    use std::sync::Mutex;
+    static SAID: Mutex<String> = Mutex::new(String::new());
     let app = APP.get()?;
     // SAFETY: the activity's VM and activity pointers, valid while the app runs.
     let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
     vm.attach_current_thread(|env| -> jni::errors::Result<Option<(i32, i32)>> {
         // SAFETY: a global reference held by the activity glue.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
-        let window = env
-            .call_method(
-                &activity,
-                jni_str!("getWindow"),
-                jni_sig!("()Landroid/view/Window;"),
-                &[],
+        let class = ide_class(env, &activity, "dev.perox.peroxide.Insets")?;
+        let got = env
+            .call_static_method(
+                &class,
+                jni_str!("get"),
+                jni_sig!("(Landroid/app/Activity;)[I"),
+                &[JValue::Object(&activity)],
             )?
             .l()?;
-        let decor = env
-            .call_method(
-                &window,
-                jni_str!("getDecorView"),
-                jni_sig!("()Landroid/view/View;"),
-                &[],
+        let got = env.cast_local::<JIntArray>(got)?;
+        let mut px = [0i32; 2];
+        got.get_region(env, 0, &mut px)?;
+        let said = env
+            .call_static_method(
+                &class,
+                jni_str!("describe"),
+                jni_sig!("(Landroid/app/Activity;)Ljava/lang/String;"),
+                &[JValue::Object(&activity)],
             )?
             .l()?;
-        let insets = env
-            .call_method(
-                &decor,
-                jni_str!("getRootWindowInsets"),
-                jni_sig!("()Landroid/view/WindowInsets;"),
-                &[],
-            )?
-            .l()?;
-        if insets.is_null() {
-            return Ok(None);
+        let said: String = env.cast_local::<JString>(said)?.to_string();
+        let mut last = SAID.lock().unwrap_or_else(|e| e.into_inner());
+        if *last != said {
+            log::info!("insets {px:?} px from {said}");
+            *last = said;
         }
-        let top = env
-            .call_method(
-                &insets,
-                jni_str!("getSystemWindowInsetTop"),
-                jni_sig!("()I"),
-                &[],
-            )?
-            .i()?;
-        let bottom = env
-            .call_method(
-                &insets,
-                jni_str!("getSystemWindowInsetBottom"),
-                jni_sig!("()I"),
-                &[],
-            )?
-            .i()?;
-        Ok(Some((top, bottom)))
+        Ok(Some((px[0], px[1])))
     })
     .ok()
     .flatten()
+}
+
+/// One of PeroxIDE's own Java classes (android/java), loaded through the activity's
+/// class loader: a native thread's FindClass only sees the system's classes.
+fn ide_class<'local>(
+    env: &mut jni::Env<'local>,
+    activity: &jni::objects::JObject,
+    name: &str,
+) -> jni::errors::Result<jni::objects::JClass<'local>> {
+    use jni::objects::{JClass, JValue};
+    use jni::{jni_sig, jni_str};
+    let loader = env
+        .call_method(
+            activity,
+            jni_str!("getClassLoader"),
+            jni_sig!("()Ljava/lang/ClassLoader;"),
+            &[],
+        )?
+        .l()?;
+    let name = env.new_string(name)?;
+    let class = env
+        .call_method(
+            &loader,
+            jni_str!("loadClass"),
+            jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
+            &[JValue::Object(&name)],
+        )?
+        .l()?;
+    env.cast_local::<JClass>(class)
 }
 
 /// Empty panels over the system bars, so nothing is drawn under them.
@@ -569,7 +585,7 @@ fn pointer_type(icon: egui::CursorIcon) -> i32 {
 /// loader (a native thread's FindClass only sees the system's classes).
 #[allow(unsafe_code)]
 fn set_pointer(ty: i32) -> Result<(), String> {
-    use jni::objects::{JClass, JObject, JValue};
+    use jni::objects::{JObject, JValue};
     use jni::{jni_sig, jni_str};
     let app = APP.get().ok_or("no activity")?;
     // SAFETY: the activity's VM and activity pointers, valid while the app runs.
@@ -577,24 +593,7 @@ fn set_pointer(ty: i32) -> Result<(), String> {
     vm.attach_current_thread(|env| -> jni::errors::Result<()> {
         // SAFETY: a global reference held by the activity glue.
         let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
-        let loader = env
-            .call_method(
-                &activity,
-                jni_str!("getClassLoader"),
-                jni_sig!("()Ljava/lang/ClassLoader;"),
-                &[],
-            )?
-            .l()?;
-        let name = env.new_string("dev.perox.peroxide.Pointer")?;
-        let class = env
-            .call_method(
-                &loader,
-                jni_str!("loadClass"),
-                jni_sig!("(Ljava/lang/String;)Ljava/lang/Class;"),
-                &[JValue::Object(&name)],
-            )?
-            .l()?;
-        let class = env.cast_local::<JClass>(class)?;
+        let class = ide_class(env, &activity, "dev.perox.peroxide.Pointer")?;
         env.call_static_method(
             &class,
             jni_str!("set"),
