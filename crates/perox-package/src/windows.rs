@@ -78,7 +78,7 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
     format!(
         r#"<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="{name}" Manufacturer="{publisher}" Version="{version}" UpgradeCode="{upgrade}" Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 {icon}{arp}    <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="{name}">
@@ -448,6 +448,8 @@ mod tests {
         assert!(s.contains("Manufacturer=\"Example Ltd\""));
         assert!(s.contains("Version=\"1.2.3\""));
         assert!(s.contains(&stable_guid("dev.perox.stock-dashboard")));
+        // A rebuild of the same version replaces the one installed, not beside it.
+        assert!(s.contains(r#"AllowSameVersionUpgrades="yes""#));
         assert!(s.contains("Source=\"C:\\stage\\stock-dashboard.exe\""));
         assert!(!s.contains("ARPPRODUCTICON"));
         let s = wxs(&info, Path::new("a.exe"), Some(Path::new("i.ico")));
