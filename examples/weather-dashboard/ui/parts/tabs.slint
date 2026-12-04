@@ -4,6 +4,7 @@ import { VerticalBox } from "std-widgets.slint";
 export component Tabs inherits Rectangle {
     in property <[string]> items: ["Overview", "Radar", "Airports", "History", "Settings"];
     in-out property <int> current: 0;
+    in property <length> pill-width: 88px;
     callback picked(index: int);
     height: 38px;
     border-radius: 12px;
@@ -14,8 +15,9 @@ export component Tabs inherits Rectangle {
         spacing: 2px;
         for item[i] in root.items : pill := Rectangle {
             border-radius: 9px;
-            min-width: 88px;
+            min-width: root.pill-width;
             background: i == root.current ? #f8fafc : pill_ta.has-hover ? #ffffff14 : transparent;
+            horizontal-stretch: 1;
             Text {
                 color: i == root.current ? #0f172a : #cbd5e1;
                 font-size: 13px;
@@ -23,6 +25,7 @@ export component Tabs inherits Rectangle {
                 horizontal-alignment: center;
                 text: item;
                 vertical-alignment: center;
+                overflow: elide;
             }
             pill_ta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
         }
