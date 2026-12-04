@@ -48,6 +48,7 @@ pub struct AppState {
     pub watcher: Option<crate::watcher::Watcher>,
     pub terminal: Option<perox_terminal::Terminal>,
     pub git: crate::git::Git,
+    pub devices: crate::devices::Devices,
     /// The Source Control panel's commit message.
     pub commit_message: String,
     /// (document version, git refresh count) the gutter marks were computed for.
@@ -140,6 +141,7 @@ impl AppState {
             watcher: None,
             terminal: None,
             git: Default::default(),
+            devices: Default::default(),
             commit_message: String::new(),
             marks_for: Default::default(),
             git_generation: 0,

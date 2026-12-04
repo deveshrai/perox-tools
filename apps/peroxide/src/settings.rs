@@ -29,9 +29,32 @@ pub struct Settings {
     pub skip_intro: bool,
     /// The debug adapter to use instead of the lldb-dap PeroxIDE finds (ADR 0012).
     pub debugger_adapter: Option<PathBuf>,
+    /// How Run puts an app on an Android device (PeroxIDE on Android).
+    pub android: AndroidSettings,
     /// Where these settings are saved. `None` (defaults, tests) never touches disk.
     #[serde(skip)]
     pub file: Option<PathBuf>,
+}
+
+/// How Run installs an app on Android.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AndroidSettings {
+    pub install_with: InstallWith,
+    /// The device to run on, by its Wireless debugging name (`adb-<serial>-<id>`);
+    /// `None`: the device PeroxIDE runs on.
+    pub device: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallWith {
+    /// Android's installer: Install, then Open (Play Protect may ask about a new app).
+    #[default]
+    Installer,
+    /// Wireless debugging (adb): installed and started with no screens in between; the
+    /// device has to be paired once.
+    Adb,
 }
 
 /// A project's open files.

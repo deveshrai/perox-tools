@@ -340,8 +340,10 @@ pub fn bundle_became_ready() -> bool {
 // --- Running an app: package it as an APK here, then Android's installer ---
 
 /// After Run's build of an app's library: packages it (on a thread) into
-/// `files/apks/<app>.apk`, signed with this device's key, and opens Android's installer
-/// for it. Progress and the result go where Package App's do (build.status, Output).
+/// `files/apks/<app>.apk`, signed with this device's key, then installs it: with
+/// Wireless debugging (installed and started, on this device or the one chosen in
+/// Android Devices) when that's the setting, else (or if that fails) with Android's
+/// installer. Progress and the result go where Package App's do (build.status, Output).
 pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
     let Some(info) = s.build.install_after.take() else {
         return;
@@ -368,8 +370,9 @@ pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
     ));
     s.status = "Packaging for Android…".into();
     let ctx = s.ctx.clone();
+    let android = s.settings.android.clone();
     std::thread::spawn(move || {
-        let r = package_and_install(&home, &info, &lib, &so, &|line| {
+        let r = package_and_install(&home, &info, &android, &so, &|line| {
             let _ = tx.send(Ok(line.to_owned()));
             ctx.request_repaint();
         });
@@ -381,11 +384,27 @@ pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
 fn package_and_install(
     home: &std::path::Path,
     info: &perox_package::AppInfo,
-    _lib: &str,
+    android: &crate::settings::AndroidSettings,
     so: &std::path::Path,
     log: &dyn Fn(&str),
 ) -> Result<std::path::PathBuf, String> {
     let apk = perox_package::apk::package_app(info, so, &home.join("apks"), true, &mut |l| log(l))?;
+    if android.install_with == crate::settings::InstallWith::Adb {
+        log("Installing with Wireless debugging…");
+        match crate::devices::install_and_start(
+            &apk,
+            &info.android.package,
+            android.device.as_deref(),
+        ) {
+            Ok(said) => {
+                log(&said);
+                return Ok(apk);
+            }
+            Err(e) => log(&format!(
+                "Wireless debugging couldn't install it ({e}); Android's installer instead."
+            )),
+        }
+    }
     let name = apk
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
@@ -628,4 +647,99 @@ pub fn log_input(raw: &egui::RawInput) {
             _ => {}
         }
     }
+}
+
+// --- Wireless debugging: devices found on the network (Nsd.java) ---
+
+/// Starts looking for devices with Wireless debugging on (harmless if it already is).
+#[allow(unsafe_code)]
+pub fn nsd_start() -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let class = ide_class(env, &activity, "dev.perox.peroxide.Nsd")?;
+        env.call_static_method(
+            &class,
+            jni_str!("start"),
+            jni_sig!("(Landroid/content/Context;)V"),
+            &[JValue::Object(&activity)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// What's been found: `kind|name|host|port|self` each (see Nsd.java).
+#[allow(unsafe_code)]
+pub fn nsd_list() -> Vec<String> {
+    use jni::objects::{JObject, JObjectArray, JString};
+    use jni::{jni_sig, jni_str};
+    let Some(app) = APP.get() else {
+        return Vec::new();
+    };
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<Vec<String>> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let class = ide_class(env, &activity, "dev.perox.peroxide.Nsd")?;
+        let arr = env
+            .call_static_method(
+                &class,
+                jni_str!("list"),
+                jni_sig!("()[Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let arr = env.cast_local::<JObjectArray>(arr)?;
+        let n = arr.len(env)?;
+        let mut out = Vec::with_capacity(n);
+        for i in 0..n {
+            let s = arr.get_element(env, i)?;
+            out.push(env.cast_local::<JString>(s)?.to_string());
+        }
+        Ok(out)
+    })
+    .unwrap_or_default()
+}
+
+/// Opens Developer options (Wireless debugging is in it).
+#[allow(unsafe_code)]
+pub fn open_developer_options() -> Result<(), String> {
+    use jni::objects::{JObject, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let action = env.new_string("android.settings.APPLICATION_DEVELOPMENT_SETTINGS")?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;)V"),
+            &[JValue::Object(&action)],
+        )?;
+        // FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_LAUNCH_ADJACENT: beside PeroxIDE in split
+        // screen where there is one, so the pairing code can be read while typing it.
+        env.call_method(
+            &intent,
+            jni_str!("addFlags"),
+            jni_sig!("(I)Landroid/content/Intent;"),
+            &[JValue::Int(0x1000_0000 | 0x0000_1000)],
+        )?;
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
 }

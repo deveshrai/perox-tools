@@ -56,6 +56,7 @@ impl PeroxApp {
         crate::testing::register(&mut bus);
         crate::debug::register(&mut bus);
         crate::git::register(&mut bus);
+        crate::devices::register(&mut bus);
         let (mcp, calls) = McpController::new(bus.specs().cloned().collect(), ctx.clone());
         let mut state = AppState::new(Settings::load(), mcp, ctx.clone());
         if state.settings.mcp.start_on_launch {
@@ -543,6 +544,8 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "lsp.restart");
                 item(ui, actions, "setup.show");
+                ui.separator();
+                item(ui, actions, "android.devices_window");
             });
             crate::locate::note(ui.ctx(), "menu.Tools", r.response.rect);
             let r = ui.menu_button("Help", |ui| item(ui, actions, "help.about"));
@@ -880,6 +883,8 @@ impl PeroxApp {
                 ctx.request_repaint_after(Duration::from_secs(1));
             }
         }
+
+        crate::devices::window(&ctx, &mut self.state);
 
         if self.state.show_about {
             egui::Window::new("About PeroxIDE")

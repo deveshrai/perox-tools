@@ -24,6 +24,87 @@
     {
       "access": "read",
       "agents": true,
+      "description": "How Run installs apps on Android (`installer` or `adb`), the device it runs them on (null: this one), and the devices with Wireless debugging on found on the network: `connect` ones can be run on once paired, `pairing` ones have their pairing dialog open.",
+      "id": "android.devices",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Android Devices"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows the Android Devices window: how Run installs apps (Android's installer or Wireless debugging), which device it runs them on, and pairing with a device's code.",
+      "id": "android.devices_window",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Android Devices…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "How Run installs an app on Android: `installer` (Android's installer screens, the default) or `adb` (Wireless debugging: installed and started directly; pair first). `device`: the Wireless debugging name of the device to run on (from android.devices), or null for this device.",
+      "id": "android.install_with",
+      "params": {
+        "properties": {
+          "device": {
+            "description": "A device's name from android.devices; null: this device",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "enum": [
+              "installer",
+              "adb"
+            ]
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Choose How Run Installs Apps"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows. `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.",
+      "id": "android.pair",
+      "params": {
+        "properties": {
+          "address": {
+            "description": "The pairing address the device shows (host:port)",
+            "type": "string"
+          },
+          "code": {
+            "description": "The six digits",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Pair with an Android Device"
+    },
+    {
+      "access": "read",
+      "agents": true,
       "description": "Name and version of the running PeroxIDE, whether a project is open, and whether its toolchain is ready (on Android it's unpacked once after installing or updating; until then builds wait).",
       "id": "app.info",
       "params": {

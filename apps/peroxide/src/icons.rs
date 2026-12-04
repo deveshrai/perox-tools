@@ -52,6 +52,9 @@ pub fn for_command(id: &str) -> Icon {
         "lsp.restart" => Icon::RotateCcw,
         "terminal.show" | "terminal.run" | "terminal.read" => Icon::Terminal,
         "view.source_control" | "git.status" | "git.init" | "git.identity" => Icon::GitBranch,
+        "android.devices_window" | "android.devices" | "android.pair" | "android.install_with" => {
+            Icon::Plug
+        }
         "git.diff" | "git.show" => Icon::FileDiff,
         "git.stage" => Icon::Plus,
         "git.unstage" => Icon::Minus,

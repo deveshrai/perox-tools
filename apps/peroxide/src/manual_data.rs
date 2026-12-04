@@ -26,6 +26,7 @@ mod tests {
         crate::testing::register(&mut bus);
         crate::debug::register(&mut bus);
         crate::git::register(&mut bus);
+        crate::devices::register(&mut bus);
         let mut specs: Vec<_> = bus.specs().cloned().collect();
         specs.sort_by_key(|s| s.id);
         let list: Vec<Value> = specs

@@ -14,6 +14,7 @@ publish = false
 
 [workspace.dependencies]
 perox-core = { path = "crates/perox-core" }
+perox-adb = { path = "crates/perox-adb" }
 perox-platform = { path = "crates/perox-platform" }
 perox-mcp = { path = "crates/perox-mcp" }
 perox-editor = { path = "crates/perox-editor" }
