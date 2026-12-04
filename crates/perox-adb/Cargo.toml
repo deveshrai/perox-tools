@@ -1,0 +1,27 @@
+[package]
+name = "perox-adb"
+description = "adb over the network, no adb server: pairing with a Wireless debugging code, then installing and running apps on an Android device (including the one PeroxIDE runs on)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+# The adb protocol is ours (wire.rs, pair.rs): the parts PeroxIDE needs are small, and
+# adb_client only pairs through a host adb server, which a phone doesn't have.
+curve25519-dalek = { version = "4", default-features = false, features = ["alloc", "zeroize"] }
+sha2 = "0.10"
+ring = "0.17"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rsa = { version = "0.10", default-features = false, features = ["encoding", "getrandom", "pkcs1v15"] }
+rand = { version = "0.10", default-features = false, features = ["sys_rng"] }
+num-bigint-dig = "0.9"
+num-traits = "0.2"
+base64 = "0.22"
+getrandom = "0.3"
+
+[lints]
+workspace = true
