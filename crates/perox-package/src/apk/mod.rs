@@ -204,6 +204,7 @@ pub fn package_app(
     debuggable: bool,
     log: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out);
     if !so.is_file() {
         return Err(format!(
             "{} wasn't built: does Cargo.toml have Android's [lib] section (apps made on Android do)?",

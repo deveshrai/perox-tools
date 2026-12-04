@@ -30,6 +30,7 @@ pub enum Pane {
     Debug,
     DebugConsole,
     Diff,
+    AppProperties,
 }
 
 /// Explorer on the left; editors above, Problems / Output / Activity below.
@@ -143,6 +144,10 @@ pub struct PaneUi<'a> {
     pub focused: Option<DocId>,
     /// Tabs closed with their ✕.
     pub closed: Vec<DocId>,
+    /// The App Properties page, when it's open.
+    pub properties: Option<&'a mut crate::app_properties::Page>,
+    /// Its tab was closed.
+    pub properties_closed: bool,
 }
 
 impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
@@ -196,6 +201,10 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                 .into(),
             Pane::Debug => "Debug".into(),
             Pane::Diff => "Diff".into(),
+            Pane::AppProperties => match &self.properties {
+                Some(p) if p.is_dirty() => "App Properties •".into(),
+                _ => "App Properties".into(),
+            },
             Pane::DebugConsole => "Debug Console".into(),
             Pane::Tests => match self.build.tests.counts().1 {
                 0 => "Tests".into(),
@@ -209,10 +218,24 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile_id: TileId) -> bool {
-        matches!(tiles.get(tile_id), Some(Tile::Pane(Pane::Editor(_))))
+        matches!(
+            tiles.get(tile_id),
+            Some(Tile::Pane(Pane::Editor(_) | Pane::AppProperties))
+        )
     }
 
     fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile_id: TileId) -> bool {
+        if let Some(Tile::Pane(Pane::AppProperties)) = tiles.get(tile_id) {
+            // Unsaved changes stay open until they're saved or reverted.
+            if let Some(p) = self.properties.as_deref_mut()
+                && p.is_dirty()
+            {
+                p.message = "Save or Revert the changes before closing.".into();
+                return false;
+            }
+            self.properties_closed = true;
+            return true;
+        }
         if let Some(Tile::Pane(Pane::Editor(id))) = tiles.get(tile_id) {
             let id = *id;
             if self.docs.get(id).is_some_and(|d| d.is_dirty()) {
@@ -286,6 +309,12 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                         Pane::Debug => self.debug_ui(ui),
                         Pane::DebugConsole => crate::debug::console(ui, self.debug),
                         Pane::Diff => crate::git::diff_pane(ui, self.git),
+                        Pane::AppProperties => match self.properties.as_deref_mut() {
+                            Some(p) => crate::app_properties::ui(ui, p, &mut self.actions),
+                            None => {
+                                ui.weak("No app's properties are open: Build › App Properties….");
+                            }
+                        },
                         Pane::Editor(_) | Pane::Terminal => {}
                     }
                 });

@@ -71,7 +71,9 @@ pub struct AppState {
     pub export_requested: Option<std::path::PathBuf>,
     /// The App Details window: the app's folder, the details being edited, and why the
     /// last save didn't happen.
-    pub details_window: Option<(std::path::PathBuf, crate::app_details::Details, String)>,
+    pub properties: Option<crate::app_properties::Page>,
+    /// App Properties' Choose… was pressed: the app opens its picker.
+    pub icon_pick_requested: bool,
     pub new_dialog_requested: bool,
     /// Tools › Set Up: what building needs, and whether it's there.
     pub setup: crate::setup_ui::Setup,
@@ -135,7 +137,8 @@ impl AppState {
             rename: None,
             save_conflict: None,
             agent_awake: None,
-            details_window: None,
+            properties: None,
+            icon_pick_requested: false,
             samples_window: false,
             export_requested: None,
             watcher: None,

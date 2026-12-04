@@ -3192,12 +3192,29 @@
       "title": "List Problems"
     },
     {
+      "access": "edit",
+      "agents": false,
+      "description": "Opens a picker for the app's icon (App Properties' Choose…).",
+      "id": "project.choose_icon",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Choose the App's Icon…"
+    },
+    {
       "access": "read",
       "agents": true,
-      "description": "The app's details: its name, version, description, identifier, publisher and icon, and how it's packaged for Android (package id, version code, permissions). From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Details window to edit them.",
+      "description": "The app's properties, used by every platform's package: name, version, description, publisher, copyright, category, identifier and icon; macOS { bundle_id, minimum_system_version }; Android { package, version_code, permissions }. From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Properties page to edit them.",
       "id": "project.details",
       "params": {
         "properties": {
+          "open": {
+            "description": "Also show the App Properties page (what the menu does)",
+            "type": "boolean"
+          },
           "path": {
             "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)",
             "type": "string"
@@ -3207,7 +3224,7 @@
       },
       "shortcut": null,
       "shortcut_mac": null,
-      "title": "App Details…"
+      "title": "App Properties…"
     },
     {
       "access": "read",
@@ -3227,6 +3244,24 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "List Project Files"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Writes ui/images/app-icon.svg: the app name's first letter on a colour from the name. Refuses to replace an icon that wasn't made this way. Then set it with project.set_details { icon }.",
+      "id": "project.generate_icon",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The app's folder (default: as project.details)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Make the App's Icon from Its Name"
     },
     {
       "access": "read",
@@ -3364,7 +3399,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Changes the app's details in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, icon (a path in the project), android { package, version_code, permissions }. Checked first; nothing is written if any is wrong.",
+      "description": "Changes the app's properties in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, copyright, category, icon (a path in the project), macos { bundle_id, minimum_system_version }, android { package, version_code, permissions }. Checked first; nothing is written if any is wrong. The icon also becomes the main form's window icon.",
       "id": "project.set_details",
       "params": {
         "properties": {
@@ -3386,6 +3421,33 @@
             },
             "type": "object"
           },
+          "category": {
+            "enum": [
+              "",
+              "business",
+              "developer-tools",
+              "education",
+              "entertainment",
+              "finance",
+              "games",
+              "graphics-design",
+              "health-fitness",
+              "lifestyle",
+              "music",
+              "news",
+              "photography",
+              "productivity",
+              "reference",
+              "social-networking",
+              "utilities",
+              "video",
+              "weather"
+            ],
+            "type": "string"
+          },
+          "copyright": {
+            "type": "string"
+          },
           "description": {
             "type": "string"
           },
@@ -3397,6 +3459,17 @@
           },
           "identifier": {
             "type": "string"
+          },
+          "macos": {
+            "properties": {
+              "bundle_id": {
+                "type": "string"
+              },
+              "minimum_system_version": {
+                "type": "string"
+              }
+            },
+            "type": "object"
           },
           "path": {
             "description": "The app's folder (default: as project.details)",
@@ -3413,7 +3486,7 @@
       },
       "shortcut": null,
       "shortcut_mac": null,
-      "title": "Set App Details"
+      "title": "Set App Properties"
     },
     {
       "access": "read",

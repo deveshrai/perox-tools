@@ -1890,6 +1890,13 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let sdk = perox_build::tools::sdk_dir()
                     .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui). Reinstall, or set PEROXIDE_SDK."))?;
                 let first = crate::templates::create_app(&dir, &sdk, t).map_err(err)?;
+                // Its own icon from the start (App Properties replaces it), also as the
+                // main window's icon.
+                if let Ok(d) = crate::app_details::Details::read(&dir)
+                    && let Ok(icon) = crate::app_properties::generate_icon(&dir, &d.display_name)
+                {
+                    let _ = crate::app_properties::sync_window_icon(&dir, &icon);
+                }
                 open_project(s, &dir)?;
                 open_file(s, &first, None, None)?;
                 Ok(json!({ "created": dir, "template": t.id, "opened": first }))
@@ -2462,23 +2469,29 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
-            CommandSpec::new("project.details", "App Details…", Access::Read)
-                .description("The app's details: its name, version, description, identifier, publisher and icon, and how it's packaged for Android (package id, version code, permissions). From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Details window to edit them.")
+            CommandSpec::new("project.details", "App Properties…", Access::Read)
+                .description("The app's properties, used by every platform's package: name, version, description, publisher, copyright, category, identifier and icon; macOS { bundle_id, minimum_system_version }; Android { package, version_code, permissions }. From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Properties page to edit them.")
                 .params(json!({ "type": "object", "properties": {
-                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
+                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" },
+                    "open": { "type": "boolean", "description": "Also show the App Properties page (what the menu does)" }
                 } })),
             |s, inv| {
                 let dir = details_dir(s, inv)?;
                 let d = crate::app_details::Details::read(&dir).map_err(err)?;
-                if !matches!(inv.origin, Origin::Agent { .. }) {
-                    s.details_window = Some((dir, d.clone(), String::new()));
+                let open = inv.args.get("open").and_then(Value::as_bool);
+                if open.unwrap_or(!matches!(inv.origin, Origin::Agent { .. })) {
+                    if s.properties.as_ref().is_none_or(|p| p.dir != dir) {
+                        s.properties = Some(crate::app_properties::Page::open(&dir).map_err(err)?);
+                    }
+                    s.layout_requests
+                        .push(LayoutRequest::ShowPane(crate::layout::Pane::AppProperties));
                 }
                 Ok(d.to_json())
             },
         ),
         (
-            CommandSpec::new("project.set_details", "Set App Details", Access::Edit)
-                .description("Changes the app's details in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, icon (a path in the project), android { package, version_code, permissions }. Checked first; nothing is written if any is wrong.")
+            CommandSpec::new("project.set_details", "Set App Properties", Access::Edit)
+                .description("Changes the app's properties in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, copyright, category, icon (a path in the project), macos { bundle_id, minimum_system_version }, android { package, version_code, permissions }. Checked first; nothing is written if any is wrong. The icon also becomes the main form's window icon.")
                 .params(json!({ "type": "object", "properties": {
                     "path": { "type": "string", "description": "The app's folder (default: as project.details)" },
                     "display_name": { "type": "string" },
@@ -2487,6 +2500,12 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "identifier": { "type": "string" },
                     "publisher": { "type": "string" },
                     "icon": { "type": "string" },
+                    "copyright": { "type": "string" },
+                    "category": { "type": "string", "enum": ["", "business", "developer-tools", "education", "entertainment", "finance", "games", "graphics-design", "health-fitness", "lifestyle", "music", "news", "photography", "productivity", "reference", "social-networking", "utilities", "video", "weather"] },
+                    "macos": { "type": "object", "properties": {
+                        "bundle_id": { "type": "string" },
+                        "minimum_system_version": { "type": "string" }
+                    } },
                     "android": { "type": "object", "properties": {
                         "package": { "type": "string" },
                         "version_code": { "type": "integer", "minimum": 1 },
@@ -2498,8 +2517,46 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let mut d = crate::app_details::Details::read(&dir).map_err(err)?;
                 d.apply_json(&inv.args).map_err(err)?;
                 d.write(&dir).map_err(err)?;
-                s.status = format!("Saved {}'s details", d.display_name);
-                Ok(crate::app_details::Details::read(&dir).map_err(err)?.to_json())
+                let form = crate::app_properties::sync_window_icon(&dir, &d.icon).map_err(err)?;
+                s.status = format!("Saved {}'s properties", d.display_name);
+                let message = match &form {
+                    Some(f) => format!("Saved. The window icon is set in {}.", rel(s, f)),
+                    None => "Saved.".into(),
+                };
+                if let Some(p) = s.properties.as_mut().filter(|p| p.dir == dir) {
+                    p.reload();
+                    p.message = message;
+                }
+                let mut out = crate::app_details::Details::read(&dir).map_err(err)?.to_json();
+                if let Some(f) = form {
+                    out["window_icon_set_in"] = json!(f.display().to_string());
+                }
+                Ok(out)
+            },
+        ),
+        (
+            CommandSpec::new("project.choose_icon", "Choose the App's Icon…", Access::Edit)
+                .ui_only()
+                .description("Opens a picker for the app's icon (App Properties' Choose…)."),
+            |s, _| {
+                if s.properties.is_none() {
+                    return Err(err("Open App Properties first (project.details)."));
+                }
+                s.icon_pick_requested = true;
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("project.generate_icon", "Make the App's Icon from Its Name", Access::Edit)
+                .description("Writes ui/images/app-icon.svg: the app name's first letter on a colour from the name. Refuses to replace an icon that wasn't made this way. Then set it with project.set_details { icon }.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder (default: as project.details)" }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let d = crate::app_details::Details::read(&dir).map_err(err)?;
+                let icon = crate::app_properties::generate_icon(&dir, &d.display_name).map_err(err)?;
+                Ok(json!({ "icon": icon }))
             },
         ),
         (

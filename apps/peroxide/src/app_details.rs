@@ -16,8 +16,16 @@ pub struct Details {
     pub description: String,
     pub identifier: String,
     pub publisher: String,
-    /// Relative to the project (e.g. `ui/images/app-icon.png`); empty for none.
+    /// `© 2026 Example Ltd`; empty: `©` and the publisher.
+    pub copyright: String,
+    /// One of perox_package::info::CATEGORIES' names; empty for none.
+    pub category: String,
+    /// Relative to the project (e.g. `ui/images/app-icon.svg`); empty for none.
     pub icon: String,
+    /// macOS's bundle id when it isn't the identifier; empty: the identifier.
+    pub macos_bundle_id: String,
+    /// The oldest macOS the app runs on (`12.0`).
+    pub macos_minimum_system_version: String,
     pub android_package: String,
     pub android_version_code: u32,
     /// Comma-separated in the window: `INTERNET, CAMERA`.
@@ -37,9 +45,17 @@ impl Details {
             display_name: i.display_name,
             version: i.version,
             description: i.description,
-            identifier: i.identifier,
+            identifier: i.identifier.clone(),
             publisher: i.publisher,
+            copyright: i.copyright,
+            category: i.category,
             icon,
+            macos_bundle_id: if i.macos.bundle_id == i.identifier {
+                String::new()
+            } else {
+                i.macos.bundle_id
+            },
+            macos_minimum_system_version: i.macos.minimum_system_version,
             android_package: i.android.package,
             android_version_code: i.android.version_code,
             android_permissions: i.android.permissions,
@@ -53,7 +69,13 @@ impl Details {
             "description": self.description,
             "identifier": self.identifier,
             "publisher": self.publisher,
+            "copyright": self.copyright,
+            "category": self.category,
             "icon": self.icon,
+            "macos": {
+                "bundle_id": self.macos_bundle_id,
+                "minimum_system_version": self.macos_minimum_system_version,
+            },
             "android": {
                 "package": self.android_package,
                 "version_code": self.android_version_code,
@@ -82,6 +104,20 @@ impl Details {
         }
         if let Some(x) = s("icon") {
             self.icon = x;
+        }
+        if let Some(x) = s("copyright") {
+            self.copyright = x;
+        }
+        if let Some(x) = s("category") {
+            self.category = x;
+        }
+        if let Some(m) = v.get("macos") {
+            if let Some(x) = m.get("bundle_id").and_then(Value::as_str) {
+                self.macos_bundle_id = x.to_owned();
+            }
+            if let Some(x) = m.get("minimum_system_version").and_then(Value::as_str) {
+                self.macos_minimum_system_version = x.to_owned();
+            }
         }
         if let Some(a) = v.get("android") {
             if let Some(x) = a.get("package").and_then(Value::as_str) {
@@ -139,6 +175,44 @@ impl Details {
                 self.android_package
             ));
         }
+        if !self.category.is_empty()
+            && !perox_package::info::CATEGORIES
+                .iter()
+                .any(|c| c.0 == self.category)
+        {
+            out.push(format!(
+                "{:?} isn't a category: one of {}.",
+                self.category,
+                perox_package::info::CATEGORIES
+                    .iter()
+                    .map(|c| c.0)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ));
+        }
+        let bundle_ok = self.macos_bundle_id.is_empty()
+            || self.macos_bundle_id.split('.').count() >= 2
+                && self.macos_bundle_id.split('.').all(|p| {
+                    !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+                });
+        if !bundle_ok {
+            out.push(format!(
+                "The macOS bundle id must look like com.example.my-app (it's {:?}).",
+                self.macos_bundle_id
+            ));
+        }
+        let os = &self.macos_minimum_system_version;
+        if os.split('.').count() > 3 || os.split('.').any(|p| p.parse::<u32>().is_err()) {
+            out.push(format!(
+                "The oldest macOS is a version like 12.0 (it's {os:?})."
+            ));
+        }
+        if self.icon.contains("..") || Path::new(&self.icon).is_absolute() {
+            out.push(format!(
+                "The icon must be a file in the project (it's {:?}).",
+                self.icon
+            ));
+        }
         if self.android_version_code == 0 {
             out.push("The Android version code must be 1 or more.".into());
         }
@@ -187,10 +261,40 @@ impl Details {
         } else {
             perox["publisher"] = toml_edit::value(&self.publisher);
         }
-        if self.icon.is_empty() {
+        // The usual place needs no key; anywhere else does.
+        if self.icon.is_empty() || self.icon == perox_package::icon::DEFAULT_ICON {
             perox.remove("icon");
         } else {
             perox["icon"] = toml_edit::value(&self.icon);
+        }
+        for (key, v) in [("copyright", &self.copyright), ("category", &self.category)] {
+            if v.is_empty() {
+                perox.remove(key);
+            } else {
+                perox[key] = toml_edit::value(v.as_str());
+            }
+        }
+        // macOS's table only when something differs from the defaults.
+        let custom_os = self.macos_minimum_system_version != "12.0";
+        if self.macos_bundle_id.is_empty() && !custom_os {
+            perox.remove("macos");
+        } else {
+            let macos = perox
+                .entry("macos")
+                .or_insert(toml_edit::table())
+                .as_table_mut()
+                .ok_or("[package.metadata.peroxide.macos] isn't a table")?;
+            if self.macos_bundle_id.is_empty() {
+                macos.remove("bundle-id");
+            } else {
+                macos["bundle-id"] = toml_edit::value(&self.macos_bundle_id);
+            }
+            if custom_os {
+                macos["minimum-system-version"] =
+                    toml_edit::value(&self.macos_minimum_system_version);
+            } else {
+                macos.remove("minimum-system-version");
+            }
         }
         let android = perox
             .entry("android")

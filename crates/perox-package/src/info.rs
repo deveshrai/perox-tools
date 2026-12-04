@@ -120,6 +120,21 @@ impl AppInfo {
         }
     }
 
+    /// This info with an icon: its own, else one made from its name (written as
+    /// `dir/app-icon.svg`, so the app doesn't get the platform's blank icon).
+    pub fn with_icon(&self, dir: &Path) -> AppInfo {
+        let mut info = self.clone();
+        if info.icon.is_none() {
+            let path = dir.join("app-icon.svg");
+            let made = std::fs::create_dir_all(dir)
+                .and_then(|()| std::fs::write(&path, crate::icon::generate(&self.display_name)));
+            if made.is_ok() {
+                info.icon = Some(path);
+            }
+        }
+        info
+    }
+
     /// macOS's name for the category, if there is one.
     pub fn macos_category(&self) -> Option<&'static str> {
         CATEGORIES

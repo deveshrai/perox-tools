@@ -55,6 +55,7 @@ pub fn app_bundle(
     out: &Path,
     log: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out);
     let app = out.join(format!("{}.app", info.display_name));
     let _ = std::fs::remove_dir_all(&app);
     let contents = app.join("Contents");

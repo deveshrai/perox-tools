@@ -4,6 +4,7 @@
 mod android;
 mod app;
 mod app_details;
+mod app_properties;
 mod atomic;
 mod code_behind;
 mod commands;

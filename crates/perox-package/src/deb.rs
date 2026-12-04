@@ -230,6 +230,7 @@ fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// Makes `out/<name>_<version>_<arch>.deb`.
 pub fn deb(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out);
     let files = installed_files(info, log)?;
     let size: u64 = files.iter().map(|f| f.data.len() as u64).sum();
     let control_tar = tar_gz(&[Entry {
@@ -276,6 +277,7 @@ pub fn appimagetool() -> Option<PathBuf> {
 
 /// Makes `out/<Name>-<version>-<arch>.AppImage` with `appimagetool`.
 pub fn appimage(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out);
     let tool = appimagetool().ok_or(
         "appimagetool isn't installed: get it from github.com/AppImage/appimagetool, or set PEROX_APPIMAGETOOL",
     )?;
