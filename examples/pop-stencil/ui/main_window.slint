@@ -1,4 +1,4 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox, Switch, Slider } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, VerticalBox, Switch, Slider, GridBox } from "std-widgets.slint";
 import { PopButton } from "parts/pop_button.slint";
 import { PaletteChip } from "parts/palette_chip.slint";
 import { Segmented } from "parts/segmented.slint";
@@ -48,291 +48,317 @@ export component MainWindow inherits Window {
     in property <string> info: "";
     in property <string> model_status: "Subject finder: downloads on first use (4.6 MB)";
     in property <bool> model_ready: false;
+    out property <bool> compact: self.width < 720px;
+    in-out property <int> pane: 0;
     background: #111015;
     icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    changed has_picture => { if self.has_picture { self.pane = 1; } }
 
-    page := HorizontalLayout {
-        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
-        padding-top: self.padding + root.safe-area-insets.top;
-        padding-bottom: self.padding + root.safe-area-insets.bottom;
-        padding-left: self.padding + root.safe-area-insets.left;
-        padding-right: self.padding + root.safe-area-insets.right;
+    frame := VerticalLayout {
+        height: 100%;
+        padding-left: root.compact ? 8px : 0px;
+        padding-right: root.compact ? 8px : 0px;
+        padding-top: root.compact ? root.safe-area-insets.top + 8px : 0px;
         spacing: 0px;
-        sidebar := Rectangle {
-            background: #17151c;
-            border-color: #ffffff0a;
-            border-width: 1px;
-            width: 320px;
-            side := VerticalLayout {
-                padding: 22px;
-                spacing: 14px;
-                brand := HorizontalLayout {
-                    spacing: 12px;
-                    logo := Rectangle {
-                        background: @linear-gradient(135deg, #ff3d8b 0%, #ffd400 100%);
-                        border-radius: 12px;
-                        height: 40px;
-                        width: 40px;
-                        path1 := Path {
-                            commands: "M 20 8 L 23.5 16.5 L 32 17 L 25.5 22.5 L 27.5 31 L 20 26.5 L 12.5 31 L 14.5 22.5 L 8 17 L 16.5 16.5 Z";
-                            fill: #ffffff;
-                            height: parent.height;
-                            viewbox-height: 40;
-                            viewbox-width: 40;
-                            width: parent.width;
+        width: 100%;
+        x: 0px;
+        y: 0px;
+        if root.compact : pane_bar := Segmented { items: ["Settings", "Picture"]; current: root.pane; picked(index) => { root.pane = index; } }
+        page := HorizontalLayout {
+            // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+            padding-top: self.padding + (root.compact ? 0px : root.safe-area-insets.top);
+            padding-bottom: self.padding + root.safe-area-insets.bottom;
+            padding-left: self.padding + root.safe-area-insets.left;
+            padding-right: self.padding + root.safe-area-insets.right;
+            spacing: 0px;
+            if !root.compact || root.pane == 0 : sidebar := Rectangle {
+                background: #17151c;
+                border-color: #ffffff0a;
+                border-width: 1px;
+                width: root.compact ? root.width - 16px - root.safe-area-insets.left - root.safe-area-insets.right : 320px;
+                side := VerticalLayout {
+                    padding: 22px;
+                    spacing: 14px;
+                    brand := HorizontalLayout {
+                        spacing: 12px;
+                        logo := Rectangle {
+                            background: @linear-gradient(135deg, #ff3d8b 0%, #ffd400 100%);
+                            border-radius: 12px;
+                            height: 40px;
+                            width: 40px;
+                            path1 := Path {
+                                commands: "M 20 8 L 23.5 16.5 L 32 17 L 25.5 22.5 L 27.5 31 L 20 26.5 L 12.5 31 L 14.5 22.5 L 8 17 L 16.5 16.5 Z";
+                                fill: #ffffff;
+                                height: parent.height;
+                                viewbox-height: 40;
+                                viewbox-width: 40;
+                                width: parent.width;
+                            }
+                        }
+                        brand_text := VerticalLayout {
+                            alignment: center;
+                            spacing: 1px;
+                            Text {
+                                color: #ffffff;
+                                font-size: 20px;
+                                font-weight: 800;
+                                text: "Pop Stencil";
+                            }
+                            Text {
+                                color: #8f889c;
+                                font-size: 12px;
+                                text: "Photo → pop art → stencil";
+                            }
                         }
                     }
-                    brand_text := VerticalLayout {
-                        alignment: center;
-                        spacing: 1px;
-                        Text {
-                            color: #ffffff;
-                            font-size: 20px;
-                            font-weight: 800;
-                            text: "Pop Stencil";
-                        }
-                        Text {
-                            color: #8f889c;
-                            font-size: 12px;
-                            text: "Photo → pop art → stencil";
-                        }
-                    }
-                }
-                open_button := PopButton { text: "Open a picture…"; clicked => { root.open_clicked(); } }
-                Text {
-                    color: #8f889c;
-                    font-size: 12px;
-                    horizontal-alignment: center;
-                    overflow: elide;
-                    text: root.file_name;
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1.5px;
-                    text: "STYLE";
-                }
-                chips := VerticalLayout {
-                    spacing: 8px;
-                    for row[r] in root.palettes : chip_row := HorizontalLayout {
-                        spacing: 8px;
-                        for p[i] in row : chip := PaletteChip {
-                            backdrop: p.backdrop;
-                            name: p.name;
-                            selected: r * 3 + i == root.palette;
-                            tones: p.tones;
-                            clicked => { root.palette_picked(r * 3 + i); }
-                        }
-                    }
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1.5px;
-                    text: "TONES";
-                }
-                tones_pick := Segmented {
-                    current: root.tones_index;
-                    items: ["2", "3", "4", "5"];
-                    picked(index) => { root.tones_picked(index); }
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1.5px;
-                    text: "SUBJECT";
-                }
-                cut_toggle := PopToggle { checked <=> root.cut_out; toggled => { root.settings_changed(); } }
-                sens_row := HorizontalLayout {
-                    spacing: 8px;
-                    sens_slider := PopSlider {
-                        enabled: root.cut_out;
-                        maximum: 0.9;
-                        minimum: 0.05;
-                        value <=> root.sensitivity;
-                        released => { root.settings_changed(); }
-                    }
-                    auto_button := Button {
-                        enabled: root.cut_out;
-                        text: "Auto";
-                        clicked => { root.auto_sensitivity(); }
-                    }
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1.5px;
-                    text: "DETAIL";
-                }
-                detail_row := HorizontalLayout {
-                    spacing: 10px;
+                    open_button := PopButton { text: "Open a picture…"; clicked => { root.open_clicked(); } }
                     Text {
                         color: #8f889c;
                         font-size: 12px;
-                        text: "Fine";
-                        vertical-alignment: center;
-                    }
-                    detail_slider := PopSlider {
-                        maximum: 6;
-                        minimum: 0;
-                        value <=> root.detail;
-                        released => { root.settings_changed(); }
-                    }
-                    Text {
-                        color: #8f889c;
-                        font-size: 12px;
-                        text: "Bold";
-                        vertical-alignment: center;
-                    }
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 11px;
-                    font-weight: 700;
-                    letter-spacing: 1.5px;
-                    text: "LAYOUT";
-                }
-                grid_pick := Segmented {
-                    current: root.grid;
-                    items: ["Single", "2 × 2 grid"];
-                    picked(index) => { root.grid_picked(index); }
-                }
-                Rectangle { vertical-stretch: 1; }
-                model_row := HorizontalLayout {
-                    spacing: 8px;
-                    Rectangle {
-                        background: root.model_ready ? #3ddc97 : #ffb347;
-                        border-radius: 4px;
-                        height: 8px;
-                        width: 8px;
-                        y: (parent.height - self.height) / 2;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                        text: root.file_name;
                     }
                     Text {
                         color: #8f889c;
                         font-size: 11px;
-                        horizontal-stretch: 1;
-                        text: root.model_status;
-                        wrap: word-wrap;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        text: "STYLE";
                     }
-                }
-            }
-        }
-        main := VerticalLayout {
-            horizontal-stretch: 1;
-            padding: 22px;
-            spacing: 16px;
-            top_bar := HorizontalLayout {
-                spacing: 14px;
-                view_pick := Segmented {
-                    current: root.view;
-                    width: 420px;
-                    picked(index) => { root.view_picked(index); }
-                }
-                Text {
-                    color: #8f889c;
-                    font-size: 12px;
-                    horizontal-alignment: right;
-                    horizontal-stretch: 1;
-                    text: root.info;
-                    vertical-alignment: center;
-                }
-                stencils_button := Button {
-                    enabled: root.has_picture && !root.busy;
-                    text: "Export stencils…";
-                    clicked => { root.export_stencils(); }
-                }
-                svg_button := PopButton {
-                    enabled: root.has_picture && !root.busy;
-                    text: "Export SVG";
-                    width: 140px;
-                    clicked => { root.export_svg(); }
-                }
-            }
-            stage := Rectangle {
-                background: #0b0a0e;
-                border-color: #ffffff0d;
-                border-radius: 18px;
-                border-width: 1px;
-                clip: true;
-                vertical-stretch: 1;
-                picture := Image {
-                    height: parent.height - 48px;
-                    image-fit: contain;
-                    source: root.preview;
-                    visible: root.has_picture && root.view != 3;
-                    width: parent.width - 48px;
-                    x: 24px;
-                    y: 24px;
-                }
-                layer_row := HorizontalLayout {
-                    height: parent.height - 48px;
-                    spacing: 14px;
-                    visible: root.has_picture && root.view == 3;
-                    width: parent.width - 48px;
-                    x: 24px;
-                    y: 24px;
-                    for l in root.layers : layer_card := LayerCard {
-                        heading: l.heading;
-                        note: l.note;
-                        paint: l.paint;
-                        sheet: l.sheet;
-                    }
-                }
-                empty := VerticalLayout {
-                    alignment: center;
-                    height: parent.height;
-                    spacing: 10px;
-                    visible: !root.has_picture;
-                    width: parent.width;
-                    Text {
-                        color: #ffffff;
-                        font-size: 24px;
-                        font-weight: 800;
-                        horizontal-alignment: center;
-                        text: "Open a picture to begin";
+                    chips := VerticalLayout {
+                        spacing: 8px;
+                        for row[r] in root.palettes : chip_row := HorizontalLayout {
+                            spacing: 8px;
+                            for p[i] in row : chip := PaletteChip {
+                                backdrop: p.backdrop;
+                                name: p.name;
+                                selected: r * 3 + i == root.palette;
+                                tones: p.tones;
+                                clicked => { root.palette_picked(r * 3 + i); }
+                            }
+                        }
                     }
                     Text {
                         color: #8f889c;
-                        font-size: 14px;
-                        horizontal-alignment: center;
-                        text: "A person, a pet, a building, a burger: the subject is found for you,\nturned into pop art, and traced into stencils you can cut.";
+                        font-size: 11px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        text: "TONES";
+                    }
+                    tones_pick := Segmented {
+                        current: root.tones_index;
+                        items: ["2", "3", "4", "5"];
+                        picked(index) => { root.tones_picked(index); }
+                    }
+                    Text {
+                        color: #8f889c;
+                        font-size: 11px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        text: "SUBJECT";
+                    }
+                    cut_toggle := PopToggle { checked <=> root.cut_out; toggled => { root.settings_changed(); } }
+                    sens_row := HorizontalLayout {
+                        spacing: 8px;
+                        sens_slider := PopSlider {
+                            enabled: root.cut_out;
+                            maximum: 0.9;
+                            minimum: 0.05;
+                            value <=> root.sensitivity;
+                            released => { root.settings_changed(); }
+                        }
+                        auto_button := Button {
+                            enabled: root.cut_out;
+                            text: "Auto";
+                            clicked => { root.auto_sensitivity(); }
+                        }
+                    }
+                    Text {
+                        color: #8f889c;
+                        font-size: 11px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        text: "DETAIL";
+                    }
+                    detail_row := HorizontalLayout {
+                        spacing: 10px;
+                        Text {
+                            color: #8f889c;
+                            font-size: 12px;
+                            text: "Fine";
+                            vertical-alignment: center;
+                        }
+                        detail_slider := PopSlider {
+                            maximum: 6;
+                            minimum: 0;
+                            value <=> root.detail;
+                            released => { root.settings_changed(); }
+                        }
+                        Text {
+                            color: #8f889c;
+                            font-size: 12px;
+                            text: "Bold";
+                            vertical-alignment: center;
+                        }
+                    }
+                    Text {
+                        color: #8f889c;
+                        font-size: 11px;
+                        font-weight: 700;
+                        letter-spacing: 1.5px;
+                        text: "LAYOUT";
+                    }
+                    grid_pick := Segmented {
+                        current: root.grid;
+                        items: ["Single", "2 × 2 grid"];
+                        picked(index) => { root.grid_picked(index); }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                    model_row := HorizontalLayout {
+                        spacing: 8px;
+                        Rectangle {
+                            background: root.model_ready ? #3ddc97 : #ffb347;
+                            border-radius: 4px;
+                            height: 8px;
+                            width: 8px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #8f889c;
+                            font-size: 11px;
+                            horizontal-stretch: 1;
+                            text: root.model_status;
+                            wrap: word-wrap;
+                        }
                     }
                 }
-                busy_veil := Rectangle {
-                    background: #0b0a0ecc;
-                    height: parent.height;
-                    visible: root.busy;
-                    width: parent.width;
-                    busy_box := VerticalLayout {
+            }
+            if !root.compact || root.pane == 1 : main := VerticalLayout {
+                horizontal-stretch: 1;
+                padding: root.compact ? 8px : 22px;
+                spacing: 16px;
+                top_bar := GridBox {
+                    padding: 0px;
+                    spacing-horizontal: 14px;
+                    spacing-vertical: 10px;
+                    view_pick := Segmented {
+                        current: root.view;
+                        row: 0;
+                        col: 0;
+                        width: root.compact ? root.width - 32px : 420px;
+                        colspan: root.compact ? 4 : 1;
+                        picked(index) => { root.view_picked(index); }
+                    }
+                    Text {
+                        color: #8f889c;
+                        font-size: 12px;
+                        horizontal-alignment: right;
+                        text: root.info;
+                        vertical-alignment: center;
+                        row: root.compact ? 1 : 0;
+                        col: root.compact ? 0 : 1;
+                        horizontal-stretch: 1;
+                    }
+                    stencils_button := Button {
+                        enabled: root.has_picture && !root.busy;
+                        text: "Export stencils…";
+                        row: root.compact ? 1 : 0;
+                        col: 2;
+                        clicked => { root.export_stencils(); }
+                    }
+                    svg_button := PopButton {
+                        enabled: root.has_picture && !root.busy;
+                        text: "Export SVG";
+                        row: root.compact ? 1 : 0;
+                        col: 3;
+                        width: 140px;
+                        clicked => { root.export_svg(); }
+                    }
+                }
+                stage := Rectangle {
+                    background: #0b0a0e;
+                    border-color: #ffffff0d;
+                    border-radius: 18px;
+                    border-width: 1px;
+                    clip: true;
+                    vertical-stretch: 1;
+                    picture := Image {
+                        height: parent.height - 48px;
+                        image-fit: contain;
+                        source: root.preview;
+                        visible: root.has_picture && root.view != 3;
+                        width: parent.width - 48px;
+                        x: 24px;
+                        y: 24px;
+                    }
+                    layer_row := HorizontalLayout {
+                        height: parent.height - 48px;
+                        spacing: 14px;
+                        visible: root.has_picture && root.view == 3;
+                        width: parent.width - 48px;
+                        x: 24px;
+                        y: 24px;
+                        for l in root.layers : layer_card := LayerCard {
+                            heading: l.heading;
+                            note: l.note;
+                            paint: l.paint;
+                            sheet: l.sheet;
+                        }
+                    }
+                    empty := VerticalLayout {
                         alignment: center;
                         height: parent.height;
-                        spacing: 14px;
+                        spacing: 10px;
+                        visible: !root.has_picture;
                         width: parent.width;
                         Text {
                             color: #ffffff;
-                            font-size: 16px;
-                            font-weight: 600;
+                            font-size: 24px;
+                            font-weight: 800;
                             horizontal-alignment: center;
-                            text: root.busy_text;
+                            text: "Open a picture to begin";
                         }
-                        bar_row := HorizontalLayout {
+                        Text {
+                            color: #8f889c;
+                            font-size: 14px;
+                            horizontal-alignment: center;
+                            text: "A person, a pet, a building, a burger: the subject is found for you,\nturned into pop art, and traced into stencils you can cut.";
+                        }
+                    }
+                    busy_veil := Rectangle {
+                        background: #0b0a0ecc;
+                        height: parent.height;
+                        visible: root.busy;
+                        width: parent.width;
+                        busy_box := VerticalLayout {
                             alignment: center;
-                            bar_track := Rectangle {
-                                background: #ffffff18;
-                                border-radius: 3px;
-                                height: 6px;
-                                width: 280px;
-                                bar_fill := Rectangle {
-                                    background: @linear-gradient(90deg, #ff3d8b 0%, #ffd400 100%);
+                            height: parent.height;
+                            spacing: 14px;
+                            width: parent.width;
+                            Text {
+                                color: #ffffff;
+                                font-size: 16px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                text: root.busy_text;
+                            }
+                            bar_row := HorizontalLayout {
+                                alignment: center;
+                                bar_track := Rectangle {
+                                    background: #ffffff18;
                                     border-radius: 3px;
-                                    height: parent.height;
-                                    width: parent.width * root.progress;
-                                    x: 0;
-                                    animate width { duration: 150ms; }
+                                    height: 6px;
+                                    width: 280px;
+                                    bar_fill := Rectangle {
+                                        background: @linear-gradient(90deg, #ff3d8b 0%, #ffd400 100%);
+                                        border-radius: 3px;
+                                        height: parent.height;
+                                        width: parent.width * root.progress;
+                                        x: 0;
+                                        animate width { duration: 150ms; }
+                                    }
                                 }
                             }
                         }
