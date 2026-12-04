@@ -160,6 +160,16 @@ pub fn install_and_start(
     ))
 }
 
+/// After a pairing: Run installs over adb from now on (pairing is only for that, and
+/// it's the route without the installer's screens and Play Protect's prompts). The
+/// installer stays a choice in the window.
+fn paired(s: &mut AppState) {
+    if s.settings.android.install_with != InstallWith::Adb {
+        s.settings.android.install_with = InstallWith::Adb;
+        s.settings.save();
+    }
+}
+
 /// The Android Devices window (Tools menu).
 pub fn window(ctx: &egui::Context, s: &mut AppState) {
     if let Some(rx) = &s.devices.work
@@ -168,7 +178,8 @@ pub fn window(ctx: &egui::Context, s: &mut AppState) {
         s.devices.status = match r {
             Ok(id) => {
                 s.devices.code.clear();
-                format!("Paired with {id}.")
+                paired(s);
+                format!("Paired with {id}. Run now installs over Wireless debugging.")
             }
             Err(e) => e,
         };
@@ -310,19 +321,20 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("android.pair", "Pair with an Android Device", Access::Edit)
-                .description("Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows. `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.")
+                .description("Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows; Run then installs over adb (`android.install_with` switches back). `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.")
                 .params(json!({ "type": "object", "required": ["code"], "properties": {
                     "code": { "description": "The six digits", "type": "string" },
                     "address": { "description": "The pairing address the device shows (host:port)", "type": "string" }
                 } })),
-            |_, inv| {
+            |s, inv| {
                 let code = inv.str_arg("code")?.to_owned();
                 let addr = match inv.args.get("address").and_then(Value::as_str) {
                     Some(a) => Some(a.trim().parse::<SocketAddr>().map_err(|_| err("The address is host:port, e.g. 192.168.1.4:37099."))?),
                     None => None,
                 };
                 let id = pair(&code, addr).map_err(err)?;
-                Ok(json!({ "paired": id }))
+                paired(s);
+                Ok(json!({ "paired": id, "install_with": s.settings.android.install_with }))
             },
         ),
         (

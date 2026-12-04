@@ -80,7 +80,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows. `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.",
+      "description": "Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows; Run then installs over adb (`android.install_with` switches back). `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.",
       "id": "android.pair",
       "params": {
         "properties": {
