@@ -6638,6 +6638,7 @@ name = "perox-project"
 version = "0.8.1"
 dependencies = [
  "ignore",
+ "perox-platform",
  "serde_json",
 ]
 
