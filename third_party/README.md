@@ -27,7 +27,12 @@ How the apps PeroxIDE makes run on Android.
   caption bar over the top of the app's surface. Upstream leaves that to each app's
   `safe-area-insets`; apps that didn't pad for it had their top 70 px or so hidden. The
   app is now drawn below the caption bar, in a window that much shorter, with touch and
-  mouse positions moved to match, as on a desktop system.
+  mouse positions moved to match, as on a desktop system. The height is asked for
+  ignoring visibility too: after a resize DeX marks the caption consumed.
+- `androidwindowadapter.rs` (`min_size`, `fit_scale`): DeX and Android's windowed mode let
+  a window be made smaller than the app's smallest layout, which cut the app off at the
+  right and bottom. The app is drawn at a smaller scale until it fits (the width always;
+  the height in a desktop-style window), never below half the density's scale.
 
 ## winit 0.30.13
 
