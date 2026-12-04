@@ -29,9 +29,10 @@ One APK holds the whole kit; nothing is downloaded:
 - **Apps don't bring up the keyboard when they open;** tapping a field still does.
 - **Stock Dashboard, Stock Viewer and Pop Stencil** ask for internet access, so their
   quotes and the subject finder's download work on Android.
-- **Run on another device:** pair PeroxIDE with a phone or tablet over Wireless
-  debugging (Tools › Android Devices…) and Run installs and starts the app there,
-  without the package installer.
+- **Run without the installer:** pair PeroxIDE with this or another phone or tablet
+  over Wireless debugging (Tools › Android Devices…). From then on Run installs and
+  starts the app over adb: no package installer screens and no Play Protect prompts.
+- **Menu bars stay clear of the status bar** in apps that draw their own (JS Pad).
 
 ## The same build for desktop
 
@@ -42,7 +43,6 @@ This pre-release also carries PeroxIDE for macOS (Apple silicon, `.dmg`) and Win
 
 - **Debugging GUI apps.** Each app is installed as its own Android app, which
   PeroxIDE can't attach to yet.
-- **JS Pad's menu bar** still sits under the status bar.
 - **Phone layouts for the samples.** Samples made for a desktop window are cut off on
   the right on a phone held upright.
 - **Speed.** The first build of a Slint app takes a while (about 7 minutes on a Galaxy
