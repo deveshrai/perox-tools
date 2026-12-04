@@ -1,4 +1,4 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox, ComboBox, Slider, Switch } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, VerticalBox, ComboBox, Slider, Switch, ScrollView, GridBox } from "std-widgets.slint";
 import { DrinkData, Layer, DrinkTile } from "parts/drink_tile.slint";
 import { Card } from "parts/card.slint";
 import { Gauge } from "parts/gauge.slint";
@@ -50,459 +50,478 @@ export component MainWindow inherits Window {
     in property <int> cups_today: 12;
     in property <bool> animating: false;
     in property <float> stream_end: 120;
+    out property <bool> compact: self.width < 720px;
+    in property <[[DrinkData]]> menu_narrow: [];
     background: @linear-gradient(160deg, #21170f 0%, #120c09 100%);
     icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
 
     ticker := Timer {
         interval: 33ms;
         running: root.animating;
         triggered => { root.tick(); }
     }
-    HorizontalLayout {
-        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
-        padding-top: self.padding + root.safe-area-insets.top;
-        padding-bottom: self.padding + root.safe-area-insets.bottom;
-        padding-left: self.padding + root.safe-area-insets.left;
-        padding-right: self.padding + root.safe-area-insets.right;
-        padding: 24px;
-        spacing: 24px;
-        stage := Card {
-            width: 430px;
-            machine := Rectangle {
-                min-height: 470px;
-                vertical-stretch: 1;
-                cup_area := Rectangle {
-                    height: 300px;
-                    width: 300px;
-                    x: (parent.width - 300px) / 2;
-                    y: parent.height - 314px;
-                    saucer_path := Path {
-                        commands: root.saucer;
-                        fill: @linear-gradient(180deg, #f6efe8 0%, #c9bdb0 100%);
-                        height: parent.height;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                    glass := Path {
-                        commands: root.cup;
-                        fill: #ffffff12;
-                        height: parent.height;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                    for layer in root.cup_layers : liquid := Path {
-                        commands: layer.commands;
-                        fill: layer.color;
-                        height: parent.height;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                    rim := Path {
-                        commands: root.cup;
-                        height: parent.height;
-                        stroke: #f6ebe0c0;
-                        stroke-width: 2.5px;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                    shine := Path {
-                        commands: "M 52 72 L 60 150";
-                        height: parent.height;
-                        stroke: #ffffff30;
-                        stroke-width: 5px;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                    for s in root.steam : wisp := Path {
-                        commands: s;
-                        height: parent.height;
-                        opacity: root.steam_opacity * 0.35;
-                        stroke: #ffffff;
-                        stroke-width: 4px;
-                        viewbox-height: 200;
-                        viewbox-width: 200;
-                        width: parent.width;
-                    }
-                }
-                head := Rectangle {
-                    background: @linear-gradient(180deg, #555b63 0%, #34383e 45%, #1e2024 100%);
-                    border-color: #ffffff1f;
-                    border-radius: 20px;
-                    border-width: 1px;
-                    drop-shadow-blur: 16px;
-                    drop-shadow-color: #00000080;
-                    drop-shadow-offset-y: 6px;
-                    height: 100px;
-                    width: parent.width - 20px;
-                    x: 10px;
-                    y: 0px;
-                    Text {
-                        color: #d5d9de;
-                        font-size: 14px;
-                        font-weight: 800;
-                        letter-spacing: 4px;
-                        text: "BARISTA";
-                        x: 22px;
-                        y: 20px;
-                    }
-                    Text {
-                        color: #9aa1aa;
-                        font-size: 11px;
-                        text: "\{root.cups_today} cups today";
-                        x: 22px;
-                        y: 42px;
-                    }
-                    screen_box := Rectangle {
-                        background: #0b1610;
-                        border-color: root.brewing ? #e2ae73 : #2f7a4c;
-                        border-radius: 8px;
-                        border-width: 1px;
-                        height: 38px;
-                        width: 136px;
-                        x: parent.width - 160px;
-                        y: 22px;
-                        animate border-color { duration: 300ms; }
-                        Text {
-                            color: root.brewing ? #ffd29a : #7dffb0;
-                            font-family: "Menlo";
-                            font-size: 13px;
-                            font-weight: 700;
+    page_scroll := ScrollView {
+        x: 0px; y: 0px; width: 100%; height: 100%;
+        GridBox {
+            // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+            width: page_scroll.visible-width;
+            height: max(self.min-height, page_scroll.visible-height);
+            padding: root.compact ? 12px : 24px;
+            spacing: root.compact ? 16px : 24px;
+            stage := Card {
+                row: root.compact ? 1 : 0;
+                col: 0;
+                min-width: root.compact ? 0px : 430px;
+                max-width: root.compact ? 100000px : 430px;
+                machine := Rectangle {
+                    min-height: 470px;
+                    vertical-stretch: 1;
+                    cup_area := Rectangle {
+                        height: 300px;
+                        width: 300px;
+                        x: (parent.width - 300px) / 2;
+                        y: parent.height - 314px;
+                        saucer_path := Path {
+                            commands: root.saucer;
+                            fill: @linear-gradient(180deg, #f6efe8 0%, #c9bdb0 100%);
                             height: parent.height;
-                            horizontal-alignment: center;
-                            text: root.screen;
-                            vertical-alignment: center;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
+                            width: parent.width;
+                        }
+                        glass := Path {
+                            commands: root.cup;
+                            fill: #ffffff12;
+                            height: parent.height;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
+                            width: parent.width;
+                        }
+                        for layer in root.cup_layers : liquid := Path {
+                            commands: layer.commands;
+                            fill: layer.color;
+                            height: parent.height;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
+                            width: parent.width;
+                        }
+                        rim := Path {
+                            commands: root.cup;
+                            height: parent.height;
+                            stroke: #f6ebe0c0;
+                            stroke-width: 2.5px;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
+                            width: parent.width;
+                        }
+                        shine := Path {
+                            commands: "M 52 72 L 60 150";
+                            height: parent.height;
+                            stroke: #ffffff30;
+                            stroke-width: 5px;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
+                            width: parent.width;
+                        }
+                        for s in root.steam : wisp := Path {
+                            commands: s;
+                            height: parent.height;
+                            opacity: root.steam_opacity * 0.35;
+                            stroke: #ffffff;
+                            stroke-width: 4px;
+                            viewbox-height: 200;
+                            viewbox-width: 200;
                             width: parent.width;
                         }
                     }
+                    head := Rectangle {
+                        background: @linear-gradient(180deg, #555b63 0%, #34383e 45%, #1e2024 100%);
+                        border-color: #ffffff1f;
+                        border-radius: 20px;
+                        border-width: 1px;
+                        drop-shadow-blur: 16px;
+                        drop-shadow-color: #00000080;
+                        drop-shadow-offset-y: 6px;
+                        height: 100px;
+                        width: parent.width - 20px;
+                        x: 10px;
+                        y: 0px;
+                        Text {
+                            color: #d5d9de;
+                            font-size: 14px;
+                            font-weight: 800;
+                            letter-spacing: 4px;
+                            text: "BARISTA";
+                            x: 22px;
+                            y: 20px;
+                        }
+                        Text {
+                            color: #9aa1aa;
+                            font-size: 11px;
+                            text: "\{root.cups_today} cups today";
+                            x: 22px;
+                            y: 42px;
+                        }
+                        screen_box := Rectangle {
+                            background: #0b1610;
+                            border-color: root.brewing ? #e2ae73 : #2f7a4c;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            height: 38px;
+                            width: 136px;
+                            x: parent.width - 160px;
+                            y: 22px;
+                            animate border-color { duration: 300ms; }
+                            Text {
+                                color: root.brewing ? #ffd29a : #7dffb0;
+                                font-family: "Menlo";
+                                font-size: 13px;
+                                font-weight: 700;
+                                height: parent.height;
+                                horizontal-alignment: center;
+                                text: root.screen;
+                                vertical-alignment: center;
+                                width: parent.width;
+                            }
+                        }
+                    }
+                    group_head := Rectangle {
+                        background: @linear-gradient(90deg, #6b7178 0%, #c3c8ce 45%, #7b8188 100%);
+                        border-radius: 6px;
+                        height: 24px;
+                        width: 120px;
+                        x: (parent.width - 120px) / 2;
+                        y: 96px;
+                    }
+                    handle := Rectangle {
+                        background: @linear-gradient(180deg, #3a2c24 0%, #140e0b 100%);
+                        border-radius: 7px;
+                        height: 14px;
+                        width: 130px;
+                        x: parent.width / 2 + 50px;
+                        y: 101px;
+                    }
+                    spouts := Rectangle {
+                        background: @linear-gradient(90deg, #7b8188 0%, #d0d4d9 50%, #7b8188 100%);
+                        border-radius: 3px;
+                        height: 12px;
+                        width: 36px;
+                        x: (parent.width - 36px) / 2;
+                        y: 119px;
+                    }
+                    tray := Rectangle {
+                        background: @linear-gradient(180deg, #3a3e44 0%, #17191c 100%);
+                        border-radius: 6px;
+                        height: 18px;
+                        width: parent.width - 60px;
+                        x: 30px;
+                        y: parent.height - 26px;
+                    }
+                    stream_bar := Rectangle {
+                        background: @linear-gradient(90deg, root.stream_color.darker(30%) 0%, root.stream_color.brighter(40%) 45%, root.stream_color 100%);
+                        border-radius: 3.5px;
+                        height: max(0px, cup_area.y + root.stream_end * 1.5px - self.y);
+                        opacity: root.pouring ? 1 : 0;
+                        width: 7px;
+                        x: (parent.width - self.width) / 2;
+                        y: 131px;
+                        animate opacity { duration: 250ms; }
+                    }
                 }
-                group_head := Rectangle {
-                    background: @linear-gradient(90deg, #6b7178 0%, #c3c8ce 45%, #7b8188 100%);
-                    border-radius: 6px;
-                    height: 24px;
-                    width: 120px;
-                    x: (parent.width - 120px) / 2;
-                    y: 96px;
-                }
-                handle := Rectangle {
-                    background: @linear-gradient(180deg, #3a2c24 0%, #140e0b 100%);
-                    border-radius: 7px;
-                    height: 14px;
-                    width: 130px;
-                    x: parent.width / 2 + 50px;
-                    y: 101px;
-                }
-                spouts := Rectangle {
-                    background: @linear-gradient(90deg, #7b8188 0%, #d0d4d9 50%, #7b8188 100%);
-                    border-radius: 3px;
-                    height: 12px;
-                    width: 36px;
-                    x: (parent.width - 36px) / 2;
-                    y: 119px;
-                }
-                tray := Rectangle {
-                    background: @linear-gradient(180deg, #3a3e44 0%, #17191c 100%);
-                    border-radius: 6px;
-                    height: 18px;
-                    width: parent.width - 60px;
-                    x: 30px;
-                    y: parent.height - 26px;
-                }
-                stream_bar := Rectangle {
-                    background: @linear-gradient(90deg, root.stream_color.darker(30%) 0%, root.stream_color.brighter(40%) 45%, root.stream_color 100%);
-                    border-radius: 3.5px;
-                    height: max(0px, cup_area.y + root.stream_end * 1.5px - self.y);
-                    opacity: root.pouring ? 1 : 0;
-                    width: 7px;
-                    x: (parent.width - self.width) / 2;
-                    y: 131px;
-                    animate opacity { duration: 250ms; }
-                }
-            }
-            Text {
-                color: #f6e9dc;
-                font-size: 20px;
-                font-weight: 700;
-                text: root.status;
-            }
-            Text {
-                color: #a88d78;
-                font-size: 13px;
-                text: root.status_detail;
-            }
-            progress_track := Rectangle {
-                background: #ffffff10;
-                border-radius: 4px;
-                height: 8px;
-                progress_fill := Rectangle {
-                    background: @linear-gradient(90deg, #b5763c 0%, #f0c48c 100%);
-                    border-radius: 4px;
-                    height: parent.height;
-                    width: parent.width * root.progress;
-                    x: 0;
-                    animate width { duration: 120ms; }
-                }
-            }
-            brew := Rectangle {
-                background: root.brewing ? #3a2a20 : brew_area.pressed ? #b8783f : brew_area.has-hover ? #e9b77e : #d9a066;
-                border-radius: 16px;
-                drop-shadow-blur: root.brewing ? 0px : 20px;
-                drop-shadow-color: #d9a06655;
-                height: 58px;
-                animate background { duration: 160ms; easing: ease-out; }
                 Text {
-                    color: root.brewing ? #d9a066 : #1a1210;
-                    font-size: 18px;
-                    font-weight: 800;
-                    height: parent.height;
-                    horizontal-alignment: center;
-                    text: root.brew_label;
-                    vertical-alignment: center;
-                    width: parent.width;
+                    color: #f6e9dc;
+                    font-size: 20px;
+                    font-weight: 700;
+                    text: root.status;
                 }
-                brew_area := TouchArea { mouse-cursor: root.brewing ? MouseCursor.default : MouseCursor.pointer; clicked => { root.brew_clicked(); } }
-            }
-        }
-        side := VerticalLayout {
-            horizontal-stretch: 1;
-            spacing: 20px;
-            top_bar := HorizontalLayout {
-                spacing: 24px;
-                hello := VerticalLayout {
-                    horizontal-stretch: 1;
-                    spacing: 2px;
+                Text {
+                    color: #a88d78;
+                    font-size: 13px;
+                    text: root.status_detail;
+                }
+                progress_track := Rectangle {
+                    background: #ffffff10;
+                    border-radius: 4px;
+                    height: 8px;
+                    progress_fill := Rectangle {
+                        background: @linear-gradient(90deg, #b5763c 0%, #f0c48c 100%);
+                        border-radius: 4px;
+                        height: parent.height;
+                        width: parent.width * root.progress;
+                        x: 0;
+                        animate width { duration: 120ms; }
+                    }
+                }
+                brew := Rectangle {
+                    background: root.brewing ? #3a2a20 : brew_area.pressed ? #b8783f : brew_area.has-hover ? #e9b77e : #d9a066;
+                    border-radius: 16px;
+                    drop-shadow-blur: root.brewing ? 0px : 20px;
+                    drop-shadow-color: #d9a06655;
+                    height: 58px;
+                    animate background { duration: 160ms; easing: ease-out; }
                     Text {
-                        color: #f6e9dc;
-                        font-size: 30px;
+                        color: root.brewing ? #d9a066 : #1a1210;
+                        font-size: 18px;
                         font-weight: 800;
-                        text: "Good morning";
+                        height: parent.height;
+                        horizontal-alignment: center;
+                        text: root.brew_label;
+                        vertical-alignment: center;
+                        width: parent.width;
                     }
-                    Text {
-                        color: #a88d78;
-                        font-size: 15px;
-                        text: "What can I make you?";
-                    }
-                }
-                water_gauge := Gauge {
-                    label: "Water";
-                    tint: #6cb6ff;
-                    value: root.water;
-                    width: 150px;
-                }
-                beans_gauge := Gauge {
-                    label: "Beans";
-                    tint: #d9a066;
-                    value: root.beans;
-                    width: 150px;
-                }
-                about := Button { text: "About"; clicked => { root.about_clicked(); } }
-            }
-            menu_card := Card {
-                title: "MENU";
-                for row in root.menu : menu_row := HorizontalLayout {
-                    spacing: 12px;
-                    for d in row : tile := DrinkTile {
-                        cup: root.cup;
-                        drink: d;
-                        selected: d.name == root.selected_name;
-                        clicked => { root.drink_picked(d.name); }
-                    }
+                    brew_area := TouchArea { mouse-cursor: root.brewing ? MouseCursor.default : MouseCursor.pointer; clicked => { root.brew_clicked(); } }
                 }
             }
-            options := Card {
-                title: "MAKE IT YOURS";
-                vertical-stretch: 1;
-                option_grid := GridLayout {
-                    spacing-horizontal: 18px;
-                    spacing-vertical: 10px;
-                    Text {
-                        col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
+            side := VerticalLayout {
+                spacing: 20px;
+                row: 0;
+                col: root.compact ? 0 : 1;
+                horizontal-stretch: 1;
+                top_bar := GridBox {
+                    padding: 0px;
+                    spacing-horizontal: 24px;
+                    spacing-vertical: 12px;
+                    hello := VerticalLayout {
+                        spacing: 2px;
                         row: 0;
-                        text: "Size";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                    }
-                    size_pick := Segmented {
-                        col: 1;
-                        current: root.size;
-                        items: ["Small", "Medium", "Large"];
-                        row: 0;
-                        horizontal-stretch: 1;
-                        picked(index) => { root.size_picked(index); }
-                    }
-                    Text {
                         col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
-                        row: 1;
-                        text: "Strength";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                    }
-                    beans_row := HorizontalLayout {
-                        alignment: start;
-                        col: 1;
-                        row: 1;
-                        spacing: 10px;
                         horizontal-stretch: 1;
-                        for i in 5 : bean := Rectangle {
-                            height: 30px;
-                            width: 22px;
-                            bean_body := Path {
-                                commands: "M 12 1 C 20 1 23 9 23 16 C 23 24 19 31 12 31 C 5 31 1 24 1 16 C 1 9 4 1 12 1 Z";
-                                fill: i < root.strength ? #c8864a : bean_area.has-hover ? #ffffff30 : #ffffff14;
-                                height: parent.height;
-                                viewbox-height: 32;
-                                viewbox-width: 24;
-                                width: parent.width;
-                                animate fill { duration: 150ms; }
-                            }
-                            bean_crease := Path {
-                                commands: "M 12 4 C 7 11 17 20 12 28";
-                                height: parent.height;
-                                stroke: i < root.strength ? #5a3418 : #ffffff20;
-                                stroke-width: 1.6px;
-                                viewbox-height: 32;
-                                viewbox-width: 24;
-                                width: parent.width;
-                            }
-                            bean_area := TouchArea { mouse-cursor: pointer; clicked => { root.strength_picked(i + 1); } }
+                        Text {
+                            color: #f6e9dc;
+                            font-size: 30px;
+                            font-weight: 800;
+                            text: "Good morning";
                         }
                         Text {
                             color: #a88d78;
-                            font-size: 13px;
-                            text: root.strength_name;
-                            vertical-alignment: center;
+                            font-size: 15px;
+                            text: "What can I make you?";
                         }
                     }
-                    Text {
-                        col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
-                        row: 2;
-                        text: "Milk";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
+                    water_gauge := Gauge {
+                        label: "Water";
+                        tint: #6cb6ff;
+                        value: root.water;
+                        row: root.compact ? 1 : 0;
+                        col: root.compact ? 0 : 1;
+                        min-width: root.compact ? 0px : 150px;
+                        max-width: root.compact ? 100000px : 150px;
                     }
-                    milk_pick := ComboBox {
-                        col: 1;
-                        current-index <=> root.milk;
-                        model: root.milks;
-                        row: 2;
-                        horizontal-stretch: 1;
-                        selected(value) => { root.options_changed(); }
+                    beans_gauge := Gauge {
+                        label: "Beans";
+                        tint: #d9a066;
+                        value: root.beans;
+                        row: root.compact ? 1 : 0;
+                        col: root.compact ? 1 : 2;
+                        min-width: root.compact ? 0px : 150px;
+                        max-width: root.compact ? 100000px : 150px;
                     }
-                    Text {
-                        col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
-                        row: 3;
-                        text: "Temperature";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                    }
-                    temp_row := HorizontalLayout {
-                        col: 1;
-                        row: 3;
+                    about := Button { text: "About"; row: 0; col: root.compact ? 1 : 3; clicked => { root.about_clicked(); } }
+                }
+                menu_card := Card {
+                    title: "MENU";
+                    for row in (root.compact ? root.menu_narrow : root.menu) : menu_row := HorizontalLayout {
                         spacing: 12px;
-                        horizontal-stretch: 1;
-                        temp_slider := Slider {
-                            horizontal-stretch: 1;
-                            maximum: 90;
-                            minimum: 60;
-                            value <=> root.temperature;
-                            changed(v) => { root.options_changed(); }
+                        for d in row : tile := DrinkTile {
+                            cup: root.cup;
+                            drink: d;
+                            selected: d.name == root.selected_name;
+                            clicked => { root.drink_picked(d.name); }
                         }
-                        Text {
-                            color: #f3e6da;
-                            font-size: 14px;
-                            font-weight: 600;
-                            min-width: 44px;
-                            text: "\{round(root.temperature)}°C";
-                            vertical-alignment: center;
-                        }
-                    }
-                    Text {
-                        col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
-                        row: 4;
-                        text: "Sugar";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                    }
-                    sugar_row := HorizontalLayout {
-                        alignment: start;
-                        col: 1;
-                        row: 4;
-                        spacing: 10px;
-                        horizontal-stretch: 1;
-                        less_sugar := Button {
-                            enabled: root.sugar > 0;
-                            text: "−";
-                            clicked => { root.sugar_changed(-1); }
-                        }
-                        Text {
-                            color: #f3e6da;
-                            font-size: 14px;
-                            horizontal-alignment: center;
-                            min-width: 70px;
-                            text: root.sugar == 0 ? "None" : root.sugar == 1 ? "1 spoon" : "\{root.sugar} spoons";
-                            vertical-alignment: center;
-                        }
-                        more_sugar := Button {
-                            enabled: root.sugar < 4;
-                            text: "+";
-                            clicked => { root.sugar_changed(1); }
-                        }
-                    }
-                    Text {
-                        col: 0;
-                        color: #c9b09a;
-                        font-size: 14px;
-                        min-width: 110px;
-                        row: 5;
-                        text: "Extra shot";
-                        vertical-alignment: center;
-                        horizontal-stretch: 0;
-                    }
-                    shot_switch := Switch {
-                        checked <=> root.extra_shot;
-                        col: 1;
-                        row: 5;
-                        text: "+ €0.60";
-                        horizontal-stretch: 1;
-                        toggled => { root.options_changed(); }
                     }
                 }
-                Rectangle { vertical-stretch: 1; }
-                total := HorizontalLayout {
-                    spacing: 16px;
-                    Text {
-                        color: #d9c2ad;
-                        font-size: 14px;
-                        horizontal-stretch: 1;
-                        text: root.summary;
-                        vertical-alignment: center;
-                        wrap: word-wrap;
+                options := Card {
+                    title: "MAKE IT YOURS";
+                    vertical-stretch: 1;
+                    option_grid := GridLayout {
+                        spacing-horizontal: root.compact ? 8px : 18px;
+                        spacing-vertical: 10px;
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 0;
+                            text: "Size";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        size_pick := Segmented {
+                            col: 1;
+                            current: root.size;
+                            items: ["Small", "Medium", "Large"];
+                            row: 0;
+                            horizontal-stretch: 1;
+                            picked(index) => { root.size_picked(index); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 1;
+                            text: "Strength";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        beans_row := HorizontalLayout {
+                            alignment: start;
+                            col: 1;
+                            row: 1;
+                            spacing: 10px;
+                            horizontal-stretch: 1;
+                            for i in 5 : bean := Rectangle {
+                                height: 30px;
+                                width: 22px;
+                                bean_body := Path {
+                                    commands: "M 12 1 C 20 1 23 9 23 16 C 23 24 19 31 12 31 C 5 31 1 24 1 16 C 1 9 4 1 12 1 Z";
+                                    fill: i < root.strength ? #c8864a : bean_area.has-hover ? #ffffff30 : #ffffff14;
+                                    height: parent.height;
+                                    viewbox-height: 32;
+                                    viewbox-width: 24;
+                                    width: parent.width;
+                                    animate fill { duration: 150ms; }
+                                }
+                                bean_crease := Path {
+                                    commands: "M 12 4 C 7 11 17 20 12 28";
+                                    height: parent.height;
+                                    stroke: i < root.strength ? #5a3418 : #ffffff20;
+                                    stroke-width: 1.6px;
+                                    viewbox-height: 32;
+                                    viewbox-width: 24;
+                                    width: parent.width;
+                                }
+                                bean_area := TouchArea { mouse-cursor: pointer; clicked => { root.strength_picked(i + 1); } }
+                            }
+                            Text {
+                                color: #a88d78;
+                                font-size: 13px;
+                                text: root.strength_name;
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 2;
+                            text: "Milk";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        milk_pick := ComboBox {
+                            col: 1;
+                            current-index <=> root.milk;
+                            model: root.milks;
+                            row: 2;
+                            horizontal-stretch: 1;
+                            selected(value) => { root.options_changed(); }
+                        }
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 3;
+                            text: "Temperature";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        temp_row := HorizontalLayout {
+                            col: 1;
+                            row: 3;
+                            spacing: 12px;
+                            horizontal-stretch: 1;
+                            temp_slider := Slider {
+                                horizontal-stretch: 1;
+                                maximum: 90;
+                                minimum: 60;
+                                value <=> root.temperature;
+                                changed(v) => { root.options_changed(); }
+                            }
+                            Text {
+                                color: #f3e6da;
+                                font-size: 14px;
+                                font-weight: 600;
+                                min-width: 44px;
+                                text: "\{round(root.temperature)}°C";
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 4;
+                            text: "Sugar";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        sugar_row := HorizontalLayout {
+                            alignment: start;
+                            col: 1;
+                            row: 4;
+                            spacing: 10px;
+                            horizontal-stretch: 1;
+                            less_sugar := Button {
+                                enabled: root.sugar > 0;
+                                text: "−";
+                                clicked => { root.sugar_changed(-1); }
+                            }
+                            Text {
+                                color: #f3e6da;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                min-width: 70px;
+                                text: root.sugar == 0 ? "None" : root.sugar == 1 ? "1 spoon" : "\{root.sugar} spoons";
+                                vertical-alignment: center;
+                            }
+                            more_sugar := Button {
+                                enabled: root.sugar < 4;
+                                text: "+";
+                                clicked => { root.sugar_changed(1); }
+                            }
+                        }
+                        Text {
+                            col: 0;
+                            color: #c9b09a;
+                            font-size: 14px;
+                            min-width: root.compact ? 76px : 110px;
+                            row: 5;
+                            text: "Extra shot";
+                            vertical-alignment: center;
+                            horizontal-stretch: 0;
+                        }
+                        shot_switch := Switch {
+                            checked <=> root.extra_shot;
+                            col: 1;
+                            row: 5;
+                            text: "+ €0.60";
+                            horizontal-stretch: 1;
+                            toggled => { root.options_changed(); }
+                        }
                     }
-                    Text {
-                        color: #e2ae73;
-                        font-size: 26px;
-                        font-weight: 800;
-                        text: root.price;
-                        vertical-alignment: center;
+                    Rectangle { vertical-stretch: 1; }
+                    total := HorizontalLayout {
+                        spacing: 16px;
+                        Text {
+                            color: #d9c2ad;
+                            font-size: 14px;
+                            horizontal-stretch: 1;
+                            text: root.summary;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            color: #e2ae73;
+                            font-size: 26px;
+                            font-weight: 800;
+                            text: root.price;
+                            vertical-alignment: center;
+                        }
                     }
                 }
             }

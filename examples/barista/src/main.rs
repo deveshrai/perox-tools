@@ -76,22 +76,25 @@ impl App {
     /// price, and (unless brewing) the cup in the machine.
     fn refresh(&self, ui: &MainWindow) {
         let o = &self.options;
-        let rows: Vec<ModelRc<DrinkData>> = MENU
-            .chunks(4)
-            .map(|row| {
-                let tiles: Vec<DrinkData> = row
-                    .iter()
-                    .map(|d| DrinkData {
-                        name: d.name.into(),
-                        note: d.note.into(),
-                        price: drinks::money(drinks::price(d, o)).into(),
-                        layers: layer_model(drinks::layers(&drinks::recipe(d, o), 1.0, o, 0.0)),
-                    })
-                    .collect();
-                ModelRc::new(VecModel::from(tiles))
+        let tiles: Vec<DrinkData> = MENU
+            .iter()
+            .map(|d| DrinkData {
+                name: d.name.into(),
+                note: d.note.into(),
+                price: drinks::money(drinks::price(d, o)).into(),
+                layers: layer_model(drinks::layers(&drinks::recipe(d, o), 1.0, o, 0.0)),
             })
             .collect();
-        ui.set_menu(ModelRc::new(VecModel::from(rows)));
+        // Four to a row, and two for a narrow window (a phone): the form shows one.
+        let rows = |n: usize| -> ModelRc<ModelRc<DrinkData>> {
+            let rows: Vec<ModelRc<DrinkData>> = tiles
+                .chunks(n)
+                .map(|row| ModelRc::new(VecModel::from(row.to_vec())))
+                .collect();
+            ModelRc::new(VecModel::from(rows))
+        };
+        ui.set_menu(rows(4));
+        ui.set_menu_narrow(rows(2));
         ui.set_cup(cup::cup_outline().into());
         ui.set_saucer(cup::saucer().into());
         let d = &MENU[self.drink];
