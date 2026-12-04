@@ -24,6 +24,8 @@ getrandom = "0.3"
 resvg = { version = "=0.45.1", default-features = false }
 ab_glyph = "0.2.32"
 epaint_default_fonts = "0.37"
+# Windows: the icon and version info written into the .exe (pure Rust, any host).
+editpe = { version = "=0.2.4", default-features = false, features = ["std", "images"] }
 
 [lints]
 workspace = true

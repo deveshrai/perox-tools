@@ -172,6 +172,69 @@ pub fn ico(icon: &Path, out: &Path) -> Result<(), String> {
         .map_err(|e| e.to_string())
 }
 
+/// A Windows executable with the app's icon and version info written into its
+/// resources, as Explorer, the taskbar and the file's Details tab show them. Anything
+/// that isn't a Windows executable is returned as it is.
+pub fn stamp_exe(info: &AppInfo, exe: Vec<u8>) -> Result<Vec<u8>, String> {
+    if !exe.starts_with(b"MZ") {
+        return Ok(exe);
+    }
+    let mut image = editpe::Image::parse(exe)
+        .map_err(|e| format!("couldn't read the .exe's resources: {e}"))?;
+    let mut res = image.resource_directory().cloned().unwrap_or_default();
+    if let Some(icon) = &info.icon {
+        let img = image::DynamicImage::ImageRgba8(crate::icon::render(icon, 256)?);
+        res.set_main_icon(img)
+            .map_err(|e| format!("couldn't add the icon to the .exe: {e}"))?;
+    }
+    let mut v = res.get_version_info().ok().flatten().unwrap_or_default();
+    let n = msi_version(&info.version);
+    let parts: Vec<u32> = n.split('.').filter_map(|p| p.parse().ok()).collect();
+    let part = |i: usize| parts.get(i).copied().unwrap_or(0);
+    let version = editpe::types::VersionU32 {
+        major: (part(0) << 16) | part(1),
+        minor: part(2) << 16,
+    };
+    v.info.file_version = version;
+    v.info.product_version = version;
+    let exe_name = format!("{}.exe", info.bin);
+    let mut strings = editpe::VersionStringTable {
+        key: "040904B0".into(),
+        ..Default::default()
+    };
+    for (k, val) in [
+        ("CompanyName", info.publisher.clone()),
+        ("FileDescription", info.display_name.clone()),
+        ("FileVersion", info.version.clone()),
+        ("InternalName", info.bin.clone()),
+        ("LegalCopyright", info.copyright_line()),
+        ("OriginalFilename", exe_name),
+        ("ProductName", info.display_name.clone()),
+        ("ProductVersion", info.version.clone()),
+        ("Comments", info.description.clone()),
+    ] {
+        if !val.is_empty() {
+            strings.strings.insert(k.into(), val);
+        }
+    }
+    v.strings = vec![strings];
+    // English (US), Unicode.
+    v.vars = vec![editpe::types::VersionU16 {
+        major: 0x0409,
+        minor: 0x04B0,
+    }];
+    res.set_version_info(&v)
+        .map_err(|e| format!("couldn't add the version info to the .exe: {e}"))?;
+    image
+        .set_resource_directory(res)
+        .map_err(|e| format!("couldn't write the .exe's resources: {e}"))?;
+    let mut out = Vec::new();
+    image
+        .write_writer(&mut out)
+        .map_err(|e| format!("couldn't write the .exe: {e}"))?;
+    Ok(out)
+}
+
 /// Makes `out/<name>-<version>.msi` with `wix build`.
 pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
     let info = &info.with_icon(out);
@@ -185,7 +248,12 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
     let exe = stage.join(format!("{}.exe", info.bin));
-    std::fs::copy(&info.binary, &exe).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&info.binary).map_err(|e| e.to_string())?;
+    let bytes = stamp_exe(info, bytes.clone()).unwrap_or_else(|e| {
+        log(&format!("The .exe keeps no icon: {e}"));
+        bytes
+    });
+    std::fs::write(&exe, bytes).map_err(|e| e.to_string())?;
     let icon = match &info.icon {
         Some(png) => {
             let i = stage.join("AppIcon.ico");
@@ -242,6 +310,10 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     let folder = &info.display_name;
     let err = |e: zip::result::ZipError| e.to_string();
     let exe = std::fs::read(&info.binary).map_err(|e| e.to_string())?;
+    let exe = stamp_exe(info, exe.clone()).unwrap_or_else(|e| {
+        log(&format!("The .exe keeps no icon: {e}"));
+        exe
+    });
     let exe_name = info
         .binary
         .file_name()
@@ -277,6 +349,35 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Needs a Windows executable: `PEROX_TEST_EXE=path/to/any.exe cargo test`.
+    #[test]
+    fn an_exe_gets_the_icon_and_version_info() {
+        let Some(path) = std::env::var_os("PEROX_TEST_EXE") else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("perox-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut info = crate::info::sample(&dir);
+        info.copyright = "© 2026 Example Ltd".into();
+        let info = info.with_icon(&dir);
+        let out = stamp_exe(&info, std::fs::read(path).unwrap()).unwrap();
+        std::fs::write(dir.join("stamped.exe"), &out).unwrap();
+        let image = editpe::Image::parse(out).unwrap();
+        let res = image.resource_directory().unwrap();
+        let v = res.get_version_info().unwrap().unwrap();
+        let t = &v.strings[0].strings;
+        assert_eq!(t["ProductName"], "Stock Dashboard");
+        assert_eq!(t["FileVersion"], "1.2.3");
+        assert_eq!(t["LegalCopyright"], "© 2026 Example Ltd");
+        assert!(res.get_main_icon().unwrap().is_some_and(|i| !i.is_empty()));
+        // Not an .exe: as it was.
+        assert_eq!(
+            stamp_exe(&info, b"#!/bin/sh".to_vec()).unwrap(),
+            b"#!/bin/sh"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn guids_and_versions() {
