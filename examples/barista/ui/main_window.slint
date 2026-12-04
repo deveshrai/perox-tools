@@ -51,6 +51,7 @@ export component MainWindow inherits Window {
     in property <bool> animating: false;
     in property <float> stream_end: 120;
     background: @linear-gradient(160deg, #21170f 0%, #120c09 100%);
+    icon: @image-url("images/app-icon.svg");
 
     ticker := Timer {
         interval: 33ms;

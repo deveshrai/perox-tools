@@ -31,6 +31,7 @@ export component MainWindow inherits Window {
     in-out property <bool> website_link_enabled <=> website_link.enabled;
     in-out property <string> chart_line_commands: "";
     in-out property <string> company_details_text <=> company_details.text;
+    icon: @image-url("images/app-icon.svg");
 
     VerticalBox {
         // Clear of a tablet's or phone's status and navigation bars (none on desktops).

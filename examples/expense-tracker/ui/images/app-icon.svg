@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Expense Tracker: coins and a rising bar. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#16c995"/>
+      <stop offset="1" stop-color="#047857"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <ellipse cx="420" cy="780" rx="170" ry="56" fill="#fde68a"/><path d="M250 780 v-44 a170 56 0 0 0 340 0 v44" fill="#f59e0b"/><ellipse cx="420" cy="736" rx="170" ry="56" fill="#fcd34d"/><ellipse cx="420" cy="690" rx="170" ry="56" fill="#fde68a"/><path d="M250 690 v-44 a170 56 0 0 0 340 0 v44" fill="#f59e0b"/><ellipse cx="420" cy="646" rx="170" ry="56" fill="#fcd34d"/><ellipse cx="420" cy="600" rx="170" ry="56" fill="#fde68a"/><path d="M250 600 v-44 a170 56 0 0 0 340 0 v44" fill="#f59e0b"/><ellipse cx="420" cy="556" rx="170" ry="56" fill="#fcd34d"/>
+  <rect x="640" y="430" width="96" height="350" rx="20" fill="#ecfdf5"/>
+  <rect x="640" y="300" width="96" height="100" rx="20" fill="#ecfdf5" fill-opacity=".55"/>
+  <path d="M600 300 L688 212 L776 300" fill="none" stroke="#ecfdf5" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

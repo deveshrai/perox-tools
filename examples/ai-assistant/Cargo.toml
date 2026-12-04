@@ -27,6 +27,7 @@ workspace = true
 [package.metadata.peroxide]
 display-name = "Assistant"
 identifier = "dev.perox.ai-assistant"
+category = "productivity"
 
 [package.metadata.peroxide.android]
 permissions = ["INTERNET"]

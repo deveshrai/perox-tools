@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Word Counter: a page and a tally. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7b6cf6"/>
+      <stop offset="1" stop-color="#4338ca"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M296 196 H620 L748 324 V780 Q748 828 700 828 H296 Q248 828 248 780 V244 Q248 196 296 196 Z" fill="#eef2ff"/>
+  <path d="M620 196 V300 Q620 324 644 324 H748" fill="#c7d2fe"/>
+  <path d="M320 400 H660 M320 480 H620 M320 560 H660 M320 640 H520" stroke="#a5b4fc" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="700" cy="740" r="140" fill="#f59e0b"/>
+  <path d="M650 680 V800 M690 680 V800 M730 680 V800 M630 790 L770 690" stroke="#ffffff" stroke-width="22" stroke-linecap="round"/>
+</svg>

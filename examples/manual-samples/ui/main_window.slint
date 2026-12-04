@@ -47,6 +47,7 @@ export component MainWindow inherits Window {
     // A table bound to a query: load_people(&db) runs it and fills the table.
     in-out property <[[StandardListViewItem]]> people_rows <=> people.rows;
     out property <string> people_query: "SELECT name, born FROM people ORDER BY born";
+    icon: @image-url("images/app-icon.svg");
     // ANCHOR_END: bound_table
 
     VerticalBox {

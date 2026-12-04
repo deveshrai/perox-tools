@@ -19,6 +19,7 @@ workspace = true
 [package.metadata.peroxide]
 display-name = "Point Cloud Studio"
 identifier = "dev.perox.point-cloud"
+category = "graphics-design"
 
 # The same app on Android: also a library, which Android starts (perox_ui::include_ui!
 # gives it its entry point), with Slint's Android backend there.

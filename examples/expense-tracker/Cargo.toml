@@ -21,6 +21,7 @@ workspace = true
 [package.metadata.peroxide]
 display-name = "Expense Tracker"
 identifier = "dev.perox.expense-tracker"
+category = "finance"
 
 # The same app on Android: also a library, which Android starts (perox_ui::include_ui!
 # gives it its entry point), with Slint's Android backend there.

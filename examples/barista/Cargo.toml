@@ -8,6 +8,7 @@ publish = false
 
 [package.metadata.peroxide]
 display-name = "Barista"
+category = "lifestyle"
 
 [dependencies]
 perox-ui.workspace = true

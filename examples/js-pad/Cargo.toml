@@ -8,6 +8,7 @@ publish = false
 
 [package.metadata.peroxide]
 display-name = "JS Pad"
+category = "developer-tools"
 
 [dependencies]
 perox-ui.workspace = true

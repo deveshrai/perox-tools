@@ -23,6 +23,7 @@ workspace = true
 [package.metadata.peroxide]
 display-name = "Nutrition"
 identifier = "dev.perox.nutrition-tracker"
+category = "health-fitness"
 
 [package.metadata.peroxide.android]
 permissions = ["INTERNET"]

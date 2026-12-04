@@ -41,6 +41,7 @@ export component MainWindow inherits Window {
     in-out property <[bool]> links: [false, false, false, false];
     in-out property <[[StandardListViewItem]]> history_rows <=> history.rows;
     background: #0e1117;
+    icon: @image-url("images/app-icon.svg");
 
     shell := HorizontalLayout {
         // Clear of a tablet's or phone's status and navigation bars (none on desktops).

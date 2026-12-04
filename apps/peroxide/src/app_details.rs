@@ -140,6 +140,21 @@ impl Details {
         Ok(())
     }
 
+    /// What the packagers use for `project` when Cargo.toml says nothing: the name
+    /// from the package name, the identifier from it too.
+    fn defaults(project: &Path) -> Details {
+        let name = std::fs::read_to_string(project.join("Cargo.toml"))
+            .ok()
+            .and_then(|t| t.parse::<toml_edit::DocumentMut>().ok())
+            .and_then(|d| d["package"]["name"].as_str().map(str::to_owned))
+            .unwrap_or_default();
+        Details {
+            display_name: perox_package::info::words(&name),
+            identifier: format!("dev.perox.{}", name.replace('_', "-")),
+            ..Details::default()
+        }
+    }
+
     /// What's wrong with them, if anything (checked before writing).
     pub fn problems(&self) -> Vec<String> {
         let mut out = Vec::new();
@@ -254,8 +269,20 @@ impl Details {
             .or_insert(toml_edit::table())
             .as_table_mut()
             .ok_or("[package.metadata.peroxide] isn't a table")?;
-        perox["display-name"] = toml_edit::value(&self.display_name);
-        perox["identifier"] = toml_edit::value(&self.identifier);
+        // What the packagers would work out anyway is written only if the file already
+        // says it: Cargo.toml keeps what was chosen, not every default.
+        let defaults = Details::defaults(project);
+        let keep = |t: &toml_edit::Table, key: &str, same: bool| t.contains_key(key) || !same;
+        if keep(
+            perox,
+            "display-name",
+            self.display_name == defaults.display_name,
+        ) {
+            perox["display-name"] = toml_edit::value(&self.display_name);
+        }
+        if keep(perox, "identifier", self.identifier == defaults.identifier) {
+            perox["identifier"] = toml_edit::value(&self.identifier);
+        }
         if self.publisher.is_empty() {
             perox.remove("publisher");
         } else {
@@ -296,18 +323,34 @@ impl Details {
                 macos.remove("minimum-system-version");
             }
         }
-        let android = perox
-            .entry("android")
-            .or_insert(toml_edit::table())
-            .as_table_mut()
-            .ok_or("[package.metadata.peroxide.android] isn't a table")?;
-        android["package"] = toml_edit::value(&self.android_package);
-        android["version-code"] = toml_edit::value(i64::from(self.android_version_code));
-        let mut perms = toml_edit::Array::new();
-        for p in &self.android_permissions {
-            perms.push(p.as_str());
+        let package_default =
+            self.android_package == perox_package::info::android_package_id(&self.identifier);
+        let code_default =
+            self.android_version_code == perox_package::info::version_code(&self.version);
+        let any_android = !package_default || !code_default || !self.android_permissions.is_empty();
+        if any_android || perox.contains_key("android") {
+            let android = perox
+                .entry("android")
+                .or_insert(toml_edit::table())
+                .as_table_mut()
+                .ok_or("[package.metadata.peroxide.android] isn't a table")?;
+            if keep(android, "package", package_default) {
+                android["package"] = toml_edit::value(&self.android_package);
+            }
+            if keep(android, "version-code", code_default) {
+                android["version-code"] = toml_edit::value(i64::from(self.android_version_code));
+            }
+            if keep(android, "permissions", self.android_permissions.is_empty()) {
+                let mut perms = toml_edit::Array::new();
+                for p in &self.android_permissions {
+                    perms.push(p.as_str());
+                }
+                android["permissions"] = toml_edit::value(perms);
+            }
         }
-        android["permissions"] = toml_edit::value(perms);
+        if perox.is_empty() {
+            meta.remove("peroxide");
+        }
         crate::atomic::write(&path, doc.to_string().as_bytes())
             .map_err(|e| format!("Couldn't save {}: {e}", path.display()))
     }
@@ -316,6 +359,32 @@ impl Details {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn defaults_add_nothing_to_the_manifest() {
+        let dir = std::env::temp_dir().join(format!("perox-details-d-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let original = "[package]\nname = \"kite\"\nversion = \"0.1.0\"\n";
+        std::fs::write(dir.join("Cargo.toml"), original).unwrap();
+        let mut d = Details::read(&dir).unwrap();
+        d.icon = perox_package::icon::DEFAULT_ICON.into();
+        d.write(&dir).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("Cargo.toml")).unwrap(),
+            original
+        );
+        // A choice is written, and only it.
+        d.category = "weather".into();
+        d.write(&dir).unwrap();
+        let text = std::fs::read_to_string(dir.join("Cargo.toml")).unwrap();
+        assert!(text.contains("category = \"weather\""), "{text}");
+        assert!(
+            !text.contains("identifier") && !text.contains("android"),
+            "{text}"
+        );
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 
     #[test]
     fn details_round_trip_and_keep_the_rest_of_the_manifest() {
