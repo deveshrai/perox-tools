@@ -3361,7 +3361,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere; or `path`) and opens it. A copy already there is opened as it is.",
+      "description": "Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere, or PeroxIDE in your home folder when Documents is in OneDrive; or `path`) and opens it. A copy already there is opened as it is.",
       "id": "project.open_sample",
       "params": {
         "properties": {

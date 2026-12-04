@@ -453,14 +453,28 @@ pub fn samples_list() -> Vec<(String, String, String)> {
 }
 
 /// Where new copies of samples go: Projects in PeroxIDE's storage on Android,
-/// Documents/PeroxIDE on desktops.
+/// Documents/PeroxIDE on desktops. On Windows, when Documents is in OneDrive, the
+/// home folder's PeroxIDE instead: OneDrive would upload every build's `target`.
 fn projects_root() -> PathBuf {
     if cfg!(target_os = "android") {
         return crate::file_browser::default_dir();
     }
-    directories::UserDirs::new()
-        .and_then(|u| u.document_dir().map(|d| d.join("PeroxIDE")))
-        .unwrap_or_else(|| PathBuf::from(".").join("PeroxIDE"))
+    let Some(u) = directories::UserDirs::new() else {
+        return PathBuf::from(".").join("PeroxIDE");
+    };
+    let synced = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from);
+    match u.document_dir() {
+        Some(d) if !in_any(d, synced) => d.join("PeroxIDE"),
+        _ => u.home_dir().join("PeroxIDE"),
+    }
+}
+
+/// Whether `dir` is in one of `roots`.
+fn in_any(dir: &Path, mut roots: impl Iterator<Item = PathBuf>) -> bool {
+    roots.any(|r| !r.as_os_str().is_empty() && dir.starts_with(&r))
 }
 
 /// A sample copied out of the bundle, its SDK paths (`../../sdk/…`) made absolute.
@@ -1919,7 +1933,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("project.open_sample", "Open Sample App", Access::Edit)
-                .description("Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere; or `path`) and opens it. A copy already there is opened as it is.")
+                .description("Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere, or PeroxIDE in your home folder when Documents is in OneDrive; or `path`) and opens it. A copy already there is opened as it is.")
                 .params(json!({ "type": "object", "required": ["name"], "properties": {
                     "name": { "type": "string", "description": "The sample, e.g. barista" },
                     "path": { "type": "string", "description": "Where to put the copy (absolute; default: the projects folder/<name>)" }
@@ -3381,6 +3395,15 @@ pub fn close_doc(s: &mut AppState, id: DocId, discard: bool) -> Result<Value, Co
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_documents_folder_in_onedrive_is_seen() {
+        let d = Path::new("/u/OneDrive/Documents");
+        assert!(in_any(d, [PathBuf::from("/u/OneDrive")].into_iter()));
+        assert!(!in_any(d, [PathBuf::from("/u/Other")].into_iter()));
+        // An empty variable isn't a root of everything.
+        assert!(!in_any(d, [PathBuf::new()].into_iter()));
+    }
 
     #[test]
     fn normalizes_dot_dot() {
