@@ -16,8 +16,16 @@ pub struct AppInfo {
     /// Reverse-DNS id (macOS bundle id, Linux desktop file name): `dev.perox.stock-dashboard`.
     pub identifier: String,
     pub publisher: String,
-    /// A square PNG, if the project has one.
+    /// `© 2026 Example Ltd`: shown in About boxes and the platforms' file info. Empty:
+    /// `©` and the publisher, where there is one.
+    pub copyright: String,
+    /// Where app lists file it (one of [`CATEGORIES`]); empty for none.
+    pub category: String,
+    /// A square SVG or PNG, if the project has one (`icon`, else
+    /// `ui/images/app-icon.svg` or one of the other usual places).
     pub icon: Option<PathBuf>,
+    /// macOS: `[package.metadata.peroxide.macos]`.
+    pub macos: MacosInfo,
     /// The release build to package.
     pub binary: PathBuf,
     /// The project folder.
@@ -38,6 +46,95 @@ pub struct AppInfo {
     pub before_package: Vec<String>,
     /// Android: `[package.metadata.peroxide.android]`.
     pub android: AndroidInfo,
+}
+
+/// What only macOS uses.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MacosInfo {
+    /// The bundle id: `bundle-id`, else the identifier.
+    pub bundle_id: String,
+    /// The oldest macOS it runs on: `minimum-system-version`, else 12.0.
+    pub minimum_system_version: String,
+}
+
+/// The categories App Properties offers, with what macOS (`LSApplicationCategoryType`)
+/// and Linux (`.desktop` `Categories`) call each.
+pub const CATEGORIES: [(&str, &str, &str); 18] = [
+    ("business", "public.app-category.business", "Office;"),
+    (
+        "developer-tools",
+        "public.app-category.developer-tools",
+        "Development;",
+    ),
+    ("education", "public.app-category.education", "Education;"),
+    (
+        "entertainment",
+        "public.app-category.entertainment",
+        "AudioVideo;",
+    ),
+    ("finance", "public.app-category.finance", "Office;Finance;"),
+    ("games", "public.app-category.games", "Game;"),
+    (
+        "graphics-design",
+        "public.app-category.graphics-design",
+        "Graphics;",
+    ),
+    (
+        "health-fitness",
+        "public.app-category.healthcare-fitness",
+        "Utility;",
+    ),
+    ("lifestyle", "public.app-category.lifestyle", "Utility;"),
+    ("music", "public.app-category.music", "AudioVideo;Audio;"),
+    ("news", "public.app-category.news", "Network;News;"),
+    (
+        "photography",
+        "public.app-category.photography",
+        "Graphics;Photography;",
+    ),
+    (
+        "productivity",
+        "public.app-category.productivity",
+        "Office;",
+    ),
+    ("reference", "public.app-category.reference", "Education;"),
+    (
+        "social-networking",
+        "public.app-category.social-networking",
+        "Network;Chat;",
+    ),
+    ("utilities", "public.app-category.utilities", "Utility;"),
+    ("video", "public.app-category.video", "AudioVideo;Video;"),
+    ("weather", "public.app-category.weather", "Utility;"),
+];
+
+impl AppInfo {
+    /// The copyright line to show: `copyright`, else `© <publisher>`, else empty.
+    pub fn copyright_line(&self) -> String {
+        if !self.copyright.is_empty() {
+            self.copyright.clone()
+        } else if !self.publisher.is_empty() {
+            format!("© {}", self.publisher)
+        } else {
+            String::new()
+        }
+    }
+
+    /// macOS's name for the category, if there is one.
+    pub fn macos_category(&self) -> Option<&'static str> {
+        CATEGORIES
+            .iter()
+            .find(|c| c.0 == self.category)
+            .map(|c| c.1)
+    }
+
+    /// The `.desktop` file's `Categories`.
+    pub fn linux_categories(&self) -> &'static str {
+        CATEGORIES
+            .iter()
+            .find(|c| c.0 == self.category)
+            .map_or("Utility;", |c| c.2)
+    }
 }
 
 /// How an app is packaged for Android.
@@ -164,10 +261,15 @@ impl AppInfo {
             .map(|i| project.join(i))
             .or_else(|| {
                 // The usual places, if it isn't named.
-                ["ui/images/app-icon.png", "icon.png", "assets/icon.png"]
-                    .iter()
-                    .map(|p| project.join(p))
-                    .find(|p| p.is_file())
+                [
+                    crate::icon::DEFAULT_ICON,
+                    "ui/images/app-icon.png",
+                    "icon.png",
+                    "assets/icon.png",
+                ]
+                .iter()
+                .map(|p| project.join(p))
+                .find(|p| p.is_file())
             })
             .filter(|p| p.is_file());
         let windowed = doc
@@ -221,8 +323,21 @@ impl AppInfo {
                 })
                 .unwrap_or_default(),
         };
+        let mm = meta
+            .get("macos")
+            .and_then(|a| a.as_table())
+            .cloned()
+            .unwrap_or_default();
+        let macos = MacosInfo {
+            bundle_id: s(&mm, "bundle-id").unwrap_or_else(|| identifier.clone()),
+            minimum_system_version: s(&mm, "minimum-system-version")
+                .unwrap_or_else(|| "12.0".into()),
+        };
         Ok(Self {
             android,
+            macos,
+            copyright: s(&meta, "copyright").unwrap_or_default(),
+            category: s(&meta, "category").unwrap_or_default(),
             resources,
             before_package,
             console,
@@ -316,6 +431,36 @@ mod tests {
                 .version,
             "4.5.6"
         );
+    }
+
+    #[test]
+    fn copyright_category_macos_and_an_svg_icon() {
+        let dir = std::env::temp_dir().join(format!("perox-pkg-props-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("ui/images")).unwrap();
+        std::fs::write(
+            dir.join("Cargo.toml"),
+            "[package]\nname = \"kite\"\nversion = \"1.0.0\"\n\n[package.metadata.peroxide]\npublisher = \"Example Ltd\"\ncategory = \"weather\"\n\n[package.metadata.peroxide.macos]\nbundle-id = \"com.example.kite-mac\"\nminimum-system-version = \"14.0\"\n",
+        )
+        .unwrap();
+        let i = AppInfo::load(&dir, &dir.join("target")).unwrap();
+        assert_eq!(i.copyright_line(), "© Example Ltd");
+        assert_eq!(i.macos_category(), Some("public.app-category.weather"));
+        assert_eq!(i.linux_categories(), "Utility;");
+        assert_eq!(i.macos.bundle_id, "com.example.kite-mac");
+        assert_eq!(i.macos.minimum_system_version, "14.0");
+        assert_eq!(i.icon, None);
+        // The usual place for an SVG icon is found without naming it.
+        std::fs::write(
+            dir.join(crate::icon::DEFAULT_ICON),
+            crate::icon::generate("Kite"),
+        )
+        .unwrap();
+        let i = AppInfo::load(&dir, &dir.join("target")).unwrap();
+        assert_eq!(i.icon, Some(dir.join("ui/images/app-icon.svg")));
+        let plist = crate::macos::info_plist(&i, true);
+        assert!(plist.contains("com.example.kite-mac") && plist.contains("<string>14.0</string>"));
+        assert!(plist.contains("public.app-category.weather") && plist.contains("© Example Ltd"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]

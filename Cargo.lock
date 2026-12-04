@@ -6593,11 +6593,14 @@ dependencies = [
 name = "perox-package"
 version = "0.8.1"
 dependencies = [
+ "ab_glyph",
+ "epaint_default_fonts",
  "flate2",
  "getrandom 0.3.4",
  "image",
  "p256",
  "perox-platform",
+ "resvg 0.45.1",
  "sha2 0.10.9",
  "tar",
  "toml",

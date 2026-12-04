@@ -24,6 +24,7 @@
 
 pub mod apk;
 mod deb;
+pub mod icon;
 pub mod info;
 pub mod macos;
 pub mod windows;

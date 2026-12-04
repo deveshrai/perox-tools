@@ -151,25 +151,21 @@ fn resource_xml(info: &AppInfo) -> String {
     out
 }
 
-/// The icon as a Windows `.ico` (16 to 256 px).
-pub fn ico(png: &Path, out: &Path) -> Result<(), String> {
-    let img =
-        image::open(png).map_err(|e| format!("Couldn't read the icon {}: {e}", png.display()))?;
-    let frames: Vec<image::codecs::ico::IcoFrame> = [16u32, 24, 32, 48, 64, 128, 256]
-        .iter()
-        .map(|&px| {
-            let r = img
-                .resize_exact(px, px, image::imageops::FilterType::Lanczos3)
-                .to_rgba8();
+/// The icon (SVG or PNG) as a Windows `.ico` (16 to 256 px).
+pub fn ico(icon: &Path, out: &Path) -> Result<(), String> {
+    let mut frames = Vec::new();
+    for px in [16u32, 24, 32, 48, 64, 128, 256] {
+        let r = crate::icon::render(icon, px)?;
+        frames.push(
             image::codecs::ico::IcoFrame::as_png(
                 r.as_raw(),
                 px,
                 px,
                 image::ExtendedColorType::Rgba8,
             )
-        })
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?,
+        );
+    }
     let f = std::fs::File::create(out).map_err(|e| e.to_string())?;
     image::codecs::ico::IcoEncoder::new(f)
         .encode_images(&frames)

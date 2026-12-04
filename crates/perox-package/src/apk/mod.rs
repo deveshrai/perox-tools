@@ -261,12 +261,7 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
         .map_err(err)?;
     zip.write_all(&manifest).map_err(|e| e.to_string())?;
     if let Some(icon) = &s.icon {
-        let img = image::open(icon)
-            .map_err(|e| format!("couldn't read the icon {}: {e}", icon.display()))?
-            .resize(192, 192, image::imageops::FilterType::Lanczos3);
-        let mut png = Vec::new();
-        img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
-            .map_err(|e| e.to_string())?;
+        let png = crate::icon::png(&crate::icon::render(icon, 192)?)?;
         // Android 11+ wants the resource table uncompressed, on a 4-byte boundary.
         let stored = SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Stored)

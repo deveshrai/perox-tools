@@ -30,17 +30,22 @@ pub fn info_plist(info: &AppInfo, has_icon: bool) -> String {
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>{version}</string>
   <key>CFBundleVersion</key><string>{version}</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSMinimumSystemVersion</key><string>{min_os}</string>
   <key>NSHighResolutionCapable</key><true/>
-  <key>NSHumanReadableCopyright</key><string>{publisher}</string>
-{icon}</dict>
+  <key>NSHumanReadableCopyright</key><string>{copyright}</string>
+{category}{icon}</dict>
 </plist>
 "#,
         name = esc(&info.display_name),
-        id = esc(&info.identifier),
+        id = esc(&info.macos.bundle_id),
+        min_os = esc(&info.macos.minimum_system_version),
+        copyright = esc(&info.copyright_line()),
+        category = info
+            .macos_category()
+            .map(|c| format!("  <key>LSApplicationCategoryType</key><string>{c}</string>\n"))
+            .unwrap_or_default(),
         exe = esc(&info.bin),
         version = esc(&info.version),
-        publisher = esc(&info.publisher),
     )
 }
 
@@ -59,7 +64,9 @@ pub fn app_bundle(
     let exe = contents.join("MacOS").join(&info.bin);
     std::fs::copy(&info.binary, &exe).map_err(io)?;
     let has_icon = match &info.icon {
-        Some(png) => match icns(png, &contents.join("Resources/AppIcon.icns")) {
+        Some(icon) => match crate::icon::icns(icon).and_then(|d| {
+            std::fs::write(contents.join("Resources/AppIcon.icns"), d).map_err(|e| e.to_string())
+        }) {
             Ok(()) => true,
             Err(e) => {
                 log(&format!("No icon: {e}"));
@@ -72,46 +79,6 @@ pub fn app_bundle(
     crate::copy_resources(info, &contents.join("Resources"))?;
     log(&format!("Made {}", app.display()));
     Ok(app)
-}
-
-/// A square PNG → `.icns`, with the sizes macOS wants (`sips` and `iconutil`).
-fn icns(png: &Path, out: &Path) -> Result<(), String> {
-    let set = out.with_extension("iconset");
-    let _ = std::fs::remove_dir_all(&set);
-    std::fs::create_dir_all(&set).map_err(|e| e.to_string())?;
-    for size in [16, 32, 128, 256, 512] {
-        for scale in [1, 2] {
-            let px = size * scale;
-            let name = if scale == 1 {
-                format!("icon_{size}x{size}.png")
-            } else {
-                format!("icon_{size}x{size}@2x.png")
-            };
-            let ok = Command::new("sips")
-                .args(["-z", &px.to_string(), &px.to_string()])
-                .arg(png)
-                .arg("--out")
-                .arg(set.join(name))
-                .output()
-                .is_ok_and(|o| o.status.success());
-            if !ok {
-                return Err(format!("sips couldn't resize {}", png.display()));
-            }
-        }
-    }
-    let ok = Command::new("iconutil")
-        .args(["-c", "icns"])
-        .arg(&set)
-        .arg("-o")
-        .arg(out)
-        .output()
-        .is_ok_and(|o| o.status.success());
-    let _ = std::fs::remove_dir_all(&set);
-    if ok {
-        Ok(())
-    } else {
-        Err("iconutil couldn't make the .icns".into())
-    }
 }
 
 fn run(cmd: &mut Command, what: &str) -> Result<(), String> {
