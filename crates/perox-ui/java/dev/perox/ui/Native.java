@@ -13,6 +13,8 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.ContextThemeWrapper;
 import android.widget.Toast;
 import java.util.concurrent.CountDownLatch;
@@ -39,6 +41,14 @@ public final class Native {
     private Native() {}
 
     /**
+     * Runs on Android's UI thread. Not Activity.runOnUiThread: a NativeActivity's own
+     * handler can be missing (null on recent Android), the main looper never is.
+     */
+    private static void onUi(Runnable r) {
+        new Handler(Looper.getMainLooper()).post(r);
+    }
+
+    /**
      * Shows a message box and waits (on the calling, non-UI thread) for the answer: the
      * index of the button pressed, or -1 when it was dismissed (Back, a tap outside, or
      * the app leaving the screen). buttons: one to three labels, in the order
@@ -48,7 +58,7 @@ public final class Native {
                               final String[] buttons) {
         final CountDownLatch done = new CountDownLatch(1);
         final int[] answer = {-1};
-        a.runOnUiThread(new Runnable() {
+        onUi(new Runnable() {
             @Override
             public void run() {
                 watch(a);
@@ -97,7 +107,7 @@ public final class Native {
 
     /** A toast: Android's own short message at the bottom of the screen. */
     public static void toast(final Activity a, final String text, final boolean longer) {
-        a.runOnUiThread(new Runnable() {
+        onUi(new Runnable() {
             @Override
             public void run() {
                 Toast.makeText(a.getApplicationContext(), text,
@@ -118,7 +128,7 @@ public final class Native {
             synchronized (pending) {
                 pending.add(new Object[] {id, title, text});
             }
-            a.runOnUiThread(new Runnable() {
+            onUi(new Runnable() {
                 @Override
                 public void run() {
                     watch(a);
