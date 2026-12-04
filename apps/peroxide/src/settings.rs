@@ -31,6 +31,8 @@ pub struct Settings {
     pub debugger_adapter: Option<PathBuf>,
     /// How Run puts an app on an Android device (PeroxIDE on Android).
     pub android: AndroidSettings,
+    /// Light or dark, or as the system is.
+    pub theme: Theme,
     /// Where these settings are saved. `None` (defaults, tests) never touches disk.
     #[serde(skip)]
     pub file: Option<PathBuf>,
@@ -44,6 +46,49 @@ pub struct AndroidSettings {
     /// The device to run on, by its Wireless debugging name (`adb-<serial>-<id>`);
     /// `None`: the device PeroxIDE runs on.
     pub device: Option<String>,
+}
+
+/// The IDE's colours (Settings › Appearance).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Light when the system is light, dark when it's dark.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.id() == id)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::System => "As the system",
+            Theme::Light => "Light",
+            Theme::Dark => "Dark",
+        }
+    }
+
+    pub fn preference(self) -> eframe::egui::ThemePreference {
+        match self {
+            Theme::System => eframe::egui::ThemePreference::System,
+            Theme::Light => eframe::egui::ThemePreference::Light,
+            Theme::Dark => eframe::egui::ThemePreference::Dark,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

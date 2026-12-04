@@ -59,6 +59,7 @@ impl PeroxApp {
         crate::devices::register(&mut bus);
         let (mcp, calls) = McpController::new(bus.specs().cloned().collect(), ctx.clone());
         let mut state = AppState::new(Settings::load(), mcp, ctx.clone());
+        ctx.set_theme(state.settings.theme.preference());
         if state.settings.mcp.start_on_launch {
             state.mcp.start(&state.settings.mcp);
             let note = match &state.mcp.error {
@@ -879,9 +880,25 @@ impl PeroxApp {
                 .default_width(560.0)
                 .collapsible(false)
                 .show(&ctx, |ui| {
+                    ui.heading("Appearance");
+                    ui.separator();
+                    let now = self.state.settings.theme;
+                    let mut theme_pick = None;
+                    ui.horizontal(|ui| {
+                        ui.label("Theme:");
+                        for t in crate::settings::Theme::ALL {
+                            if ui.radio(now == t, t.label()).clicked() && now != t {
+                                theme_pick = Some(t);
+                            }
+                        }
+                    });
+                    ui.add_space(8.0);
                     ui.heading("MCP server");
                     ui.separator();
                     page_actions = self.mcp_page.ui(ui, &self.state);
+                    if let Some(t) = theme_pick {
+                        page_actions.push(("view.theme", json!({ "theme": t.id() })));
+                    }
                 });
             // Escape closes it, as it does the other dialogs.
             self.state.show_settings = open && !ctx.input(|i| i.key_pressed(egui::Key::Escape));

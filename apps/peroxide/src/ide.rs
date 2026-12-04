@@ -2335,6 +2335,21 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("view.theme", "Theme", Access::Edit)
+                .description("Sets the IDE's colours: `light`, `dark`, or `system` (as the system is). Kept in the settings. The designer's preview has its own light or dark (designer.app_style).")
+                .params(json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "description": "`system`, `light` or `dark`", "type": "string", "enum": ["system", "light", "dark"] } } })),
+            |s, inv| {
+                let id = inv.str_arg("theme")?;
+                let theme = crate::settings::Theme::from_id(id).ok_or_else(|| err(format!("No theme `{id}`: system, light or dark.")))?;
+                s.settings.theme = theme;
+                s.settings.save();
+                s.ctx.set_theme(theme.preference());
+                s.ctx.request_repaint();
+                s.status = format!("Theme: {}", theme.label());
+                Ok(json!({ "theme": theme.id() }))
+            },
+        ),
+        (
             CommandSpec::new("view.toggle_intro", "Opening Animation", Access::Edit)
                 .description("Turns the opening animation (shown when PeroxIDE starts) off or on."),
             |s, _| {
