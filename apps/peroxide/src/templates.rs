@@ -193,8 +193,8 @@ pub fn template(id: &str) -> Option<&'static Template> {
 
 /// What an app needs in its Cargo.toml to run on Android: a library target (Android
 /// starts apps as libraries; `perox_ui::include_ui!` gives it `android_main`), Slint's
-/// Android backend, and PeroxIDE's copies of two crates that need tools a device lacks
-/// (in the SDK's `third_party`).
+/// Android backend, and PeroxIDE's copies of the crates it patches (in the SDK's
+/// `third_party`: rfd, Slint's Android backend and its compiler).
 pub fn android_section(name: &str, sdk: &Path) -> String {
     let lib = name.replace('-', "_");
     // Installed: the SDK's third_party/. A development build's SDK is the source tree's
@@ -223,9 +223,11 @@ slint = {{ version = "=1.19.0", features = ["backend-android-activity-06"] }}
 [patch.crates-io]
 rfd = {{ path = "{rfd}" }}
 i-slint-backend-android-activity = {{ path = "{slint_android}" }}
+i-slint-compiler = {{ path = "{slint_compiler}" }}
 "#,
         rfd = third("rfd"),
         slint_android = third("i-slint-backend-android-activity"),
+        slint_compiler = third("i-slint-compiler"),
     )
 }
 
@@ -687,7 +689,11 @@ mod tests {
     #[test]
     fn the_android_section_names_the_library_and_patches() {
         let sdk = std::env::temp_dir().join(format!("perox-sdk-{}", std::process::id()));
-        for c in ["rfd", "i-slint-backend-android-activity"] {
+        for c in [
+            "rfd",
+            "i-slint-backend-android-activity",
+            "i-slint-compiler",
+        ] {
             std::fs::create_dir_all(sdk.join("third_party").join(c)).unwrap();
         }
         std::fs::create_dir_all(sdk.join("crates")).unwrap();

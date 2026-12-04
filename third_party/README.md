@@ -44,6 +44,17 @@ How the apps PeroxIDE makes run on Android.
   mice) is a left click, the click's own HOVER_EXIT isn't a leave, and the wheel scrolls
   (60 px a notch, as Slint's winit backend).
 
+## i-slint-compiler 1.19.0
+
+`passes/lower_menus.rs`: a `MenuBar` drawn in the window (Android, Linux; macOS and
+Windows use the system's) was placed at the very top of the window. On a phone the window
+reaches under the status bar, so the menu bar sat under the clock and couldn't be tapped.
+The layout holding the menu bar and the window's contents is now padded by
+`safe-area-insets` at the top and sides, and the contents see only the bottom inset (their
+`root.safe-area-insets` reads a child's), so a window that pads itself isn't padded twice.
+Where the insets are 0 nothing changes. Apps get it through the same `[patch]` as the
+other crates here.
+
 ## winit 0.30.13
 
 `src/platform_impl/android/mod.rs`: winit stopped redrawing when the activity was paused

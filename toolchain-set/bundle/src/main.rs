@@ -146,8 +146,8 @@ fn samples(root: &Path, out: &Path) -> Res<()> {
     Ok(())
 }
 
-/// PeroxIDE's copies of two crates (sdk/third_party), as a standalone app patches them.
-const PATCHES: &str = "\n[patch.crates-io]\nrfd = { path = \"../../sdk/third_party/rfd\" }\ni-slint-backend-android-activity = { path = \"../../sdk/third_party/i-slint-backend-android-activity\" }\n";
+/// PeroxIDE's copies of the crates it patches (sdk/third_party), as a standalone app does.
+const PATCHES: &str = "\n[patch.crates-io]\nrfd = { path = \"../../sdk/third_party/rfd\" }\ni-slint-backend-android-activity = { path = \"../../sdk/third_party/i-slint-backend-android-activity\" }\ni-slint-compiler = { path = \"../../sdk/third_party/i-slint-compiler\" }\n";
 
 /// A workspace member's manifest made standalone: [package] fields and dependencies
 /// it took from the workspace written out; PeroxIDE's crates from the SDK; no [lints].
@@ -671,7 +671,11 @@ fn sdk(root: &Path, out: &Path) -> Res<()> {
     // PeroxIDE's copies of crates that need tools an Android device lacks; every app
     // patches them in (templates::android_section), so the same app builds anywhere.
     {
-        for c in ["rfd", "i-slint-backend-android-activity"] {
+        for c in [
+            "rfd",
+            "i-slint-backend-android-activity",
+            "i-slint-compiler",
+        ] {
             copy_tree(
                 &root.join("third_party").join(c),
                 &dir.join("third_party").join(c),
@@ -753,9 +757,10 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
         let third = |c: &str| path(&format!("third_party/{c}"));
         let mut m = std::fs::read_to_string(work.join("Cargo.toml")).map_err(io(&work))?;
         m.push_str(&format!(
-            "\n[target.'cfg(target_os = \"android\")'.dependencies]\nslint = {{ version = \"=1.19.0\", features = [\"backend-android-activity-06\"] }}\n\n[patch.crates-io]\nrfd = {{ path = \"{rfd}\" }}\ni-slint-backend-android-activity = {{ path = \"{sa}\" }}\n",
+            "\n[target.'cfg(target_os = \"android\")'.dependencies]\nslint = {{ version = \"=1.19.0\", features = [\"backend-android-activity-06\"] }}\n\n[patch.crates-io]\nrfd = {{ path = \"{rfd}\" }}\ni-slint-backend-android-activity = {{ path = \"{sa}\" }}\ni-slint-compiler = {{ path = \"{sc}\" }}\n",
             rfd = third("rfd"),
             sa = third("i-slint-backend-android-activity"),
+            sc = third("i-slint-compiler"),
         ));
         std::fs::write(work.join("Cargo.toml"), m).map_err(io(&work))?;
     }
