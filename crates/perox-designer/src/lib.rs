@@ -15,6 +15,7 @@ pub mod actions;
 pub mod brush;
 pub mod canvas;
 pub mod catalog;
+pub mod chrome;
 pub mod components;
 pub mod data;
 pub mod drop;
@@ -63,7 +64,6 @@ const PALETTE_COLORS: &[&str] = &[
 type Base = (Component, PathBuf);
 
 const DEFAULT_SIZE: Vec2 = Vec2::new(480.0, 320.0);
-const TITLE_BAR: f32 = 28.0;
 /// How much a small part (a component, not a window) is enlarged at most on the canvas.
 const MAX_PART_ZOOM: f32 = 3.0;
 const CANVAS_MARGIN: f32 = 24.0;
@@ -1866,7 +1866,8 @@ impl Designer {
                 .as_deref()
                 .is_some_and(|k| matches!(k, "Window" | "Dialog"));
         let title = c.root.str_prop("title").unwrap_or("").to_owned();
-        let bar = if is_window { TITLE_BAR } else { 0.0 };
+        let chrome = chrome::Chrome::current();
+        let bar = if is_window { chrome.bar_height() } else { 0.0 };
         // A form bigger than the room is shrunk to fit (to 40% at least; past that, the
         // canvas scrolls), so all of it shows. A small part (a component, not a window) is
         // enlarged, up to three times, so it can be seen and worked on; it's drawn at that
@@ -1886,12 +1887,16 @@ impl Designer {
                 shown_size + vec2(0.0, bar),
             );
             let content = Rect::from_min_size(window.min + vec2(0.0, bar), shown_size);
-            window_chrome(
-                ui,
+            let selected =
+                (self.selected.as_deref() == Some(&[])).then(|| ui.visuals().selection.bg_fill);
+            chrome::paint(
+                ui.painter(),
                 window,
                 &title,
                 is_window,
-                self.selected.as_deref() == Some(&[]),
+                selected,
+                chrome,
+                self.preview_dark(ui.visuals().dark_mode),
             );
 
             let scale = ui.ctx().pixels_per_point() * zoom.max(1.0);
@@ -4282,93 +4287,4 @@ fn grid_dots(painter: &egui::Painter, r: Rect, color: Color32) {
         }
         y += step;
     }
-}
-
-/// A neutral window frame around the form: title bar, border, shadow.
-fn window_chrome(ui: &egui::Ui, window: Rect, title: &str, is_window: bool, selected: bool) {
-    let v = ui.visuals();
-    let painter = ui.painter();
-    let radius = if is_window { 8.0 } else { 0.0 };
-    painter.add(
-        egui::epaint::Shadow {
-            offset: [0, 6],
-            blur: 18,
-            spread: 0,
-            color: Color32::from_black_alpha(90),
-        }
-        .as_shape(window, radius),
-    );
-    painter.rect_filled(window, radius, v.panel_fill);
-    if is_window {
-        let bar = Rect::from_min_size(window.min, vec2(window.width(), TITLE_BAR));
-        painter.rect_filled(
-            bar,
-            egui::CornerRadius {
-                nw: 8,
-                ne: 8,
-                sw: 0,
-                se: 0,
-            },
-            v.faint_bg_color,
-        );
-        // The title bar of the system the IDE (and so the app) runs on.
-        let mac = cfg!(target_os = "macos");
-        let windows = cfg!(target_os = "windows");
-        let ink = v.widgets.inactive.fg_stroke.color;
-        let (title_min, title_max) = if mac {
-            for i in 0..3 {
-                painter.circle_filled(
-                    bar.left_center() + vec2(14.0 + i as f32 * 16.0, 0.0),
-                    5.0,
-                    v.widgets.inactive.bg_fill,
-                );
-            }
-            (bar.left() + 64.0, bar.right() - 12.0)
-        } else {
-            // Minimize, maximize, close on the right (Windows); close alone on Linux.
-            let line = Stroke::new(1.0, ink);
-            let close = bar.right_center() - vec2(18.0, 0.0);
-            let r = 4.5;
-            painter.line_segment([close + vec2(-r, -r), close + vec2(r, r)], line);
-            painter.line_segment([close + vec2(-r, r), close + vec2(r, -r)], line);
-            if windows {
-                let max = close - vec2(40.0, 0.0);
-                painter.rect_stroke(
-                    Rect::from_center_size(max, vec2(2.0 * r, 2.0 * r)),
-                    0.0,
-                    line,
-                    egui::StrokeKind::Middle,
-                );
-                let min = max - vec2(40.0, 0.0);
-                painter.line_segment([min - vec2(r, 0.0), min + vec2(r, 0.0)], line);
-                (bar.left() + 12.0, min.x - 20.0)
-            } else {
-                (bar.left() + 12.0, close.x - 20.0)
-            }
-        };
-        // Centred (left-aligned on Windows), never over the window buttons.
-        let galley = painter.layout_no_wrap(
-            title.to_owned(),
-            egui::TextStyle::Body.resolve(ui.style()),
-            v.text_color(),
-        );
-        let x = if windows {
-            title_min
-        } else {
-            (bar.center().x - galley.size().x / 2.0).max(title_min)
-        };
-        let title_bar =
-            Rect::from_x_y_ranges(bar.left()..=title_max.max(bar.left()), bar.y_range());
-        painter.with_clip_rect(title_bar).galley(
-            Pos2::new(x, bar.center().y - galley.size().y / 2.0),
-            galley,
-            v.text_color(),
-        );
-    }
-    let stroke = if selected {
-        Stroke::new(2.0, v.selection.bg_fill)
-    } else {
-        v.window_stroke
-    };
-    painter.rect_stroke(window, radius, stroke, StrokeKind::Outside);
 }
