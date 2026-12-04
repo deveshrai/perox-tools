@@ -8,6 +8,7 @@ export component StatTile inherits Rectangle {
     in property <string> note: "+0% vs last month";
     in property <bool> good: true;
     in property <color> accent: #4f46e5;
+    in property <bool> compact: false;
     background: #ffffff;
     border-radius: 16px;
     border-width: 1px;
@@ -18,13 +19,13 @@ export component StatTile inherits Rectangle {
     min-height: 96px;
 
     row := HorizontalLayout {
-        padding: 18px;
-        spacing: 14px;
+        padding: root.compact ? 12px : 18px;
+        spacing: root.compact ? 10px : 14px;
         badge := Rectangle {
             background: root.accent.transparentize(88%);
             border-radius: 14px;
-            height: 46px;
-            width: 46px;
+            height: root.compact ? 38px : 46px;
+            width: root.compact ? 38px : 46px;
             y: (parent.height - self.height) / 2;
             image1 := Image {
                 colorize: root.accent;

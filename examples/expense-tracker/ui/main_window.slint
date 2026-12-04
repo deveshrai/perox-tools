@@ -1,4 +1,4 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox, ComboBox, ListView, StandardTableView, DatePickerPopup, TextEdit } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, VerticalBox, ComboBox, ListView, StandardTableView, DatePickerPopup, TextEdit, GridBox, ScrollView } from "std-widgets.slint";
 import { Flow, FlowChart } from "parts/flow_chart.slint";
 import { Slice, Donut } from "parts/donut.slint";
 import { Tx, TxRow } from "parts/tx_row.slint";
@@ -111,16 +111,22 @@ export component MainWindow inherits Window {
     in-out property <string> report_query: "SELECT c.name AS Category, printf('%.2f', -SUM(t.amount_base) / 100.0) AS Spent, COUNT(*) AS Transactions FROM transactions t JOIN categories c ON c.id = t.category_id WHERE t.kind = 'expense' GROUP BY c.name ORDER BY SUM(t.amount_base)";
     in-out property <string> sheet_title: "New transaction";
     in-out property <[Budget]> dash_budgets: root.budgets;
-    min-width: 960px;
-    min-height: 640px;
+    out property <bool> compact: self.width < 720px;
+    in-out property <bool> nav_open: false;
+    min-width: 360px;
+    min-height: 520px;
     background: #f5f6fa;
     icon: @image-url("images/app-icon.svg");
 
     body := HorizontalLayout {
         spacing: 0px;
-        sidebar := Rectangle {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        if !root.compact || root.nav_open : sidebar := Rectangle {
             background: #0f172a;
-            width: 236px;
+            width: root.compact ? root.width : 236px;
             side_col := VerticalLayout {
                 padding: 18px;
                 padding-bottom: 18px + root.safe-area-insets.bottom;
@@ -144,6 +150,7 @@ export component MainWindow inherits Window {
                     }
                     brand_text := VerticalLayout {
                         alignment: center;
+                        horizontal-stretch: 1;
                         Text {
                             color: #ffffff;
                             font-size: 15px;
@@ -155,6 +162,13 @@ export component MainWindow inherits Window {
                             font-size: 11px;
                             text: "Personal finance";
                         }
+                    }
+                    if root.compact : nav_close := Button {
+                        colorize-icon: true;
+                        icon: @image-url("images/x.svg");
+                        width: 44px;
+                        height: 36px;
+                        clicked => { root.nav_open = false; }
                     }
                 }
                 Rectangle { height: 18px; }
@@ -170,37 +184,37 @@ export component MainWindow inherits Window {
                     icon: @image-url("images/layout-dashboard.svg");
                     label: "Dashboard";
                     selected: root.page == 0;
-                    clicked => { root.page = 0; root.page_changed(0); }
+                    clicked => { root.page = 0; root.page_changed(0); root.nav_open = false; }
                 }
                 nav_transactions := NavItem {
                     icon: @image-url("images/arrow-left-right.svg");
                     label: "Transactions";
                     selected: root.page == 1;
-                    clicked => { root.page = 1; root.page_changed(1); }
+                    clicked => { root.page = 1; root.page_changed(1); root.nav_open = false; }
                 }
                 nav_recurring := NavItem {
                     icon: @image-url("images/repeat.svg");
                     label: "Recurring";
                     selected: root.page == 2;
-                    clicked => { root.page = 2; root.page_changed(2); }
+                    clicked => { root.page = 2; root.page_changed(2); root.nav_open = false; }
                 }
                 nav_reports := NavItem {
                     icon: @image-url("images/chart-pie.svg");
                     label: "Reports";
                     selected: root.page == 3;
-                    clicked => { root.page = 3; root.page_changed(3); }
+                    clicked => { root.page = 3; root.page_changed(3); root.nav_open = false; }
                 }
                 nav_budgets := NavItem {
                     icon: @image-url("images/piggy-bank.svg");
                     label: "Budgets";
                     selected: root.page == 4;
-                    clicked => { root.page = 4; root.page_changed(4); }
+                    clicked => { root.page = 4; root.page_changed(4); root.nav_open = false; }
                 }
                 nav_settings := NavItem {
                     icon: @image-url("images/settings.svg");
                     label: "Settings";
                     selected: root.page == 5;
-                    clicked => { root.page = 5; root.page_changed(5); }
+                    clicked => { root.page = 5; root.page_changed(5); root.nav_open = false; }
                 }
                 Rectangle { vertical-stretch: 1; }
                 net_box := Rectangle {
@@ -229,330 +243,462 @@ export component MainWindow inherits Window {
                 }
             }
         }
-        main := VerticalLayout {
+        if !root.compact || !root.nav_open : main_scroll := ScrollView {
             horizontal-stretch: 1;
-            padding: 28px;
-            padding-bottom: 24px + root.safe-area-insets.bottom;
-            padding-right: 28px + root.safe-area-insets.right;
-            padding-top: 24px + root.safe-area-insets.top;
-            spacing: 20px;
-            header := HorizontalLayout {
-                height: 52px;
-                spacing: 12px;
-                titles := VerticalLayout {
-                    alignment: center;
-                    spacing: 2px;
-                    Text {
-                        color: #111827;
-                        font-size: 26px;
-                        font-weight: 700;
-                        text: root.page == 0 ? "Dashboard" : root.page == 1 ? "Transactions" : root.page == 2 ? "Recurring" : root.page == 3 ? "Reports" : root.page == 4 ? "Budgets" : "Settings";
-                    }
-                    Text {
-                        color: #6b7280;
-                        font-size: 13px;
-                        text: root.page == 2 ? "Bills and income that repeat" : root.page == 5 ? "Currency, categories and your data" : root.month_label;
-                    }
-                }
-                Rectangle { horizontal-stretch: 1; }
-                if root.page != 2 && root.page != 5 : months := Rectangle {
-                    height: 40px; y: (parent.height - self.height) / 2; border-radius: 10px; background: #ffffff; border-width: 1px; border-color: #e9ebf2;
-                    months_row := HorizontalLayout {
-                        padding: 4px;
-                        spacing: 4px;
-                        prev_btn := Rectangle {
-                            border-radius: 8px;
-                            width: 32px;
-                            background: prev_ta.has-hover ? #f1f2f6 : transparent;
-                            image2 := Image {
-                                colorize: #111827;
-                                height: 16px;
-                                source: @image-url("images/chevron-left.svg");
-                                width: 16px;
-                            }
-                            prev_ta := TouchArea { mouse-cursor: pointer; clicked => { root.prev_month(); } }
-                        }
+            main := VerticalLayout {
+                horizontal-stretch: 1;
+                padding: root.compact ? 12px : 28px;
+                padding-bottom: (root.compact ? 12px : 24px) + root.safe-area-insets.bottom;
+                padding-right: (root.compact ? 12px : 28px) + root.safe-area-insets.right;
+                padding-top: (root.compact ? 12px : 24px) + root.safe-area-insets.top;
+                spacing: root.compact ? 12px : 20px;
+                width: main_scroll.visible-width;
+                height: max(self.min-height, main_scroll.visible-height);
+                padding-left: root.compact ? 12px + root.safe-area-insets.left : 28px;
+                header := GridBox {
+                    height: root.compact && root.page != 2 && root.page != 5 ? 100px : 52px;
+                    padding: 0px;
+                    spacing-horizontal: 12px;
+                    spacing-vertical: 8px;
+                    titles := VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        row: 0;
+                        col: 1;
                         Text {
                             color: #111827;
+                            font-size: 26px;
+                            font-weight: 700;
+                            text: root.page == 0 ? "Dashboard" : root.page == 1 ? "Transactions" : root.page == 2 ? "Recurring" : root.page == 3 ? "Reports" : root.page == 4 ? "Budgets" : "Settings";
+                        }
+                        Text {
+                            color: #6b7280;
                             font-size: 13px;
-                            font-weight: 600;
-                            horizontal-alignment: center;
-                            min-width: 110px;
-                            text: root.month_label;
-                            vertical-alignment: center;
+                            text: root.page == 2 ? "Bills and income that repeat" : root.page == 5 ? "Currency, categories and your data" : root.month_label;
                         }
-                        next_btn := Rectangle {
-                            border-radius: 8px;
-                            width: 32px;
-                            background: next_ta.has-hover ? #f1f2f6 : transparent;
-                            image3 := Image {
-                                colorize: #111827;
-                                height: 16px;
-                                source: @image-url("images/chevron-right.svg");
-                                width: 16px;
+                    }
+                    Rectangle { row: 0; col: 2; horizontal-stretch: 1; }
+                    if root.page != 2 && root.page != 5 : months := Rectangle {
+                        border-radius: 10px; background: #ffffff; border-width: 1px; border-color: #e9ebf2;
+                        row: root.compact ? 1 : 0;
+                        col: root.compact ? 0 : 3;
+                        height: 40px;
+                        colspan: root.compact ? 5 : 1;
+                        months_row := HorizontalLayout {
+                            padding: 4px;
+                            spacing: 4px;
+                            prev_btn := Rectangle {
+                                border-radius: 8px;
+                                width: 32px;
+                                background: prev_ta.has-hover ? #f1f2f6 : transparent;
+                                image2 := Image {
+                                    colorize: #111827;
+                                    height: 16px;
+                                    source: @image-url("images/chevron-left.svg");
+                                    width: 16px;
+                                }
+                                prev_ta := TouchArea { mouse-cursor: pointer; clicked => { root.prev_month(); } }
                             }
-                            next_ta := TouchArea { mouse-cursor: pointer; clicked => { root.next_month(); } }
-                        }
-                    }
-                }
-                add_btn := ActionButton {
-                    icon: @image-url("images/plus.svg");
-                    primary: true;
-                    text: "Add transaction";
-                    y: (parent.height - self.height) / 2;
-                    clicked => { root.add_clicked(); }
-                }
-            }
-            if root.page == 0 : dash := VerticalLayout {
-                spacing: 18px; vertical-stretch: 1;
-                tiles := HorizontalLayout {
-                    spacing: 16px;
-                    t_income := StatTile {
-                        accent: #10b981;
-                        good: root.income_good;
-                        horizontal-stretch: 1;
-                        icon: @image-url("images/trending-up.svg");
-                        label: "Income";
-                        note: root.income_note;
-                        value: root.income;
-                    }
-                    t_exp := StatTile {
-                        accent: #f43f5e;
-                        good: root.expense_good;
-                        horizontal-stretch: 1;
-                        icon: @image-url("images/trending-down.svg");
-                        label: "Expenses";
-                        note: root.expense_note;
-                        value: root.expenses;
-                    }
-                    t_net := StatTile {
-                        accent: #4f46e5;
-                        good: root.net_good;
-                        horizontal-stretch: 1;
-                        icon: @image-url("images/scale.svg");
-                        label: "Net";
-                        note: root.net_note;
-                        value: root.net;
-                    }
-                    t_save := StatTile {
-                        accent: #f59e0b;
-                        good: root.net_good;
-                        horizontal-stretch: 1;
-                        icon: @image-url("images/percent.svg");
-                        label: "Savings rate";
-                        note: root.savings_note;
-                        value: root.savings;
-                    }
-                }
-                dash_row1 := HorizontalLayout {
-                    spacing: 16px;
-                    vertical-stretch: 1;
-                    flow_card := Card {
-                        horizontal-stretch: 3;
-                        subtitle: "Income and expenses, last 6 months";
-                        title: "Cash flow";
-                        preferred-width: 0px;
-                        flow_chart1 := FlowChart {
-                            flows: root.flows;
-                            top: root.flow_top;
-                            vertical-stretch: 1;
-                        }
-                    }
-                    cat_card := Card {
-                        horizontal-stretch: 2;
-                        subtitle: root.month_label;
-                        title: "Spending by category";
-                        preferred-width: 0px;
-                        cat_row := HorizontalLayout {
-                            spacing: 18px;
-                            vertical-stretch: 1;
-                            donut1 := Donut {
-                                caption: "spent";
-                                slices: root.slices;
-                                total: root.spent_total;
-                                width: 170px;
-                            }
-                            legend := VerticalLayout {
-                                alignment: center;
-                                horizontal-stretch: 1;
-                                spacing: 4px;
-                                for s in root.slices : leg := LegendRow { slice: s; }
-                                if root.slices.length == 0 : no_spend := Text { text: "No spending this month yet."; color: #6b7280; font-size: 13px; }
-                            }
-                        }
-                    }
-                }
-                dash_row2 := HorizontalLayout {
-                    spacing: 16px;
-                    vertical-stretch: 1;
-                    recent_card := Card {
-                        action: "See all";
-                        horizontal-stretch: 3;
-                        title: "Recent transactions";
-                        preferred-width: 0px;
-                        action_clicked => { root.page = 1; root.page_changed(1); }
-                        recent_list := VerticalLayout {
-                            alignment: start;
-                            spacing: 2px;
-                            vertical-stretch: 1;
-                            for t in root.recent : recent_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
-                            if root.recent.length == 0 : no_recent := Text { text: "Nothing yet: Add transaction, or load the sample data in Settings."; color: #6b7280; font-size: 13px; wrap: word-wrap; }
-                        }
-                    }
-                    budget_card := Card {
-                        action: "Edit";
-                        horizontal-stretch: 2;
-                        subtitle: root.forecast;
-                        title: "Budgets";
-                        preferred-width: 0px;
-                        action_clicked => { root.page = 4; root.page_changed(4); }
-                        budget_list := VerticalLayout {
-                            alignment: start;
-                            spacing: 14px;
-                            vertical-stretch: 1;
-                            for b[i] in root.dash_budgets : budget_row := BudgetRow { budget: b; }
-                            if root.dash_budgets.length == 0 : no_budgets := Text {
-                                color: #6b7280;
+                            Text {
+                                color: #111827;
                                 font-size: 13px;
-                                text: "No budgets yet: set limits on the Budgets page.";
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                min-width: 110px;
+                                text: root.month_label;
+                                vertical-alignment: center;
+                            }
+                            next_btn := Rectangle {
+                                border-radius: 8px;
+                                width: 32px;
+                                background: next_ta.has-hover ? #f1f2f6 : transparent;
+                                image3 := Image {
+                                    colorize: #111827;
+                                    height: 16px;
+                                    source: @image-url("images/chevron-right.svg");
+                                    width: 16px;
+                                }
+                                next_ta := TouchArea { mouse-cursor: pointer; clicked => { root.next_month(); } }
                             }
                         }
                     }
-                }
-            }
-            if root.page == 1 : tx_page := VerticalLayout {
-                spacing: 18px;
-                vertical-stretch: 1;
-                tx_bar := HorizontalLayout {
-                    height: 38px;
-                    spacing: 10px;
-                    search_edit := LineEdit {
-                        horizontal-stretch: 1;
-                        placeholder-text: "Search payee, note or tag";
-                        edited => { root.search = self.text; root.filter_changed(); }
+                    add_btn := ActionButton {
+                        icon: @image-url("images/plus.svg");
+                        primary: true;
+                        text: root.compact ? "Add" : "Add transaction";
+                        row: 0;
+                        col: 4;
+                        clicked => { root.add_clicked(); }
                     }
-                    kind_box := ComboBox {
-                        model: ["All types", "Expenses", "Income"];
-                        width: 140px;
-                        selected => { root.filter_kind = self.current-index; root.filter_changed(); }
-                    }
-                    cat_box := ComboBox {
-                        model: root.category_filter;
-                        width: 180px;
-                        selected => { root.filter_category = self.current-index; root.filter_changed(); }
-                    }
-                    import_btn := ActionButton {
-                        icon: @image-url("images/upload.svg");
-                        text: "Import CSV";
-                        clicked => { root.import_clicked(); }
-                    }
-                    export_btn := ActionButton {
-                        icon: @image-url("images/download.svg");
-                        text: "Export CSV";
-                        clicked => { root.export_clicked(); }
+                    if root.compact : menu_btn := Button {
+                        colorize-icon: true;
+                        icon: @image-url("images/menu.svg");
+                        row: 0;
+                        col: 0;
+                        clicked => { root.nav_open = true; }
                     }
                 }
-                tx_card := Card {
-                    title: "";
-                    vertical-stretch: 1;
-                    tx_list := ListView {
+                if root.page == 0 : dash := VerticalLayout {
+                    spacing: 18px; vertical-stretch: 1;
+                    tiles := GridBox {
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        t_income := StatTile {
+                            accent: #10b981;
+                            good: root.income_good;
+                            icon: @image-url("images/trending-up.svg");
+                            label: "Income";
+                            note: root.income_note;
+                            value: root.income;
+                            row: 0;
+                            col: 0;
+                            horizontal-stretch: 1;
+                            compact: root.compact;
+                        }
+                        t_exp := StatTile {
+                            accent: #f43f5e;
+                            good: root.expense_good;
+                            icon: @image-url("images/trending-down.svg");
+                            label: "Expenses";
+                            note: root.expense_note;
+                            value: root.expenses;
+                            row: 0;
+                            col: 1;
+                            horizontal-stretch: 1;
+                            compact: root.compact;
+                        }
+                        t_net := StatTile {
+                            accent: #4f46e5;
+                            good: root.net_good;
+                            icon: @image-url("images/scale.svg");
+                            label: "Net";
+                            note: root.net_note;
+                            value: root.net;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 2;
+                            horizontal-stretch: 1;
+                            compact: root.compact;
+                        }
+                        t_save := StatTile {
+                            accent: #f59e0b;
+                            good: root.net_good;
+                            icon: @image-url("images/percent.svg");
+                            label: "Savings rate";
+                            note: root.savings_note;
+                            value: root.savings;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 1 : 3;
+                            horizontal-stretch: 1;
+                            compact: root.compact;
+                        }
+                    }
+                    dash_row1 := GridBox {
                         vertical-stretch: 1;
-                        for t in root.transactions : tx_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
-                    }
-                    if root.transactions.length == 0 : tx_none := Text {
-                        color: #6b7280;
-                        font-size: 13px;
-                        horizontal-alignment: center;
-                        text: "No transactions match.";
-                    }
-                    Text {
-                        color: #6b7280;
-                        font-size: 12px;
-                        text: root.tx_summary;
-                    }
-                }
-            }
-            if root.page == 2 : rec_page := VerticalLayout {
-                spacing: 18px;
-                vertical-stretch: 1;
-                rules_card := Card {
-                    action: "Post due now";
-                    subtitle: "Posted automatically on their due dates when the app opens";
-                    title: "Recurring transactions";
-                    vertical-stretch: 1;
-                    action_clicked => { root.post_due_clicked(); }
-                    rule_list := ListView {
-                        vertical-stretch: 1;
-                        for r in root.rules : rule_row := RuleRow { rule: r; toggled(on) => { root.rule_toggled(r.id, on); } clicked => { root.rule_clicked(r.id); } removed => { root.rule_removed(r.id); } }
-                    }
-                    if root.rules.length == 0 : no_rules := Text {
-                        color: #6b7280;
-                        font-size: 13px;
-                        text: "No recurring transactions. Add one with its Repeat set, or start one here.";
-                    }
-                    rules_foot := HorizontalLayout {
-                        alignment: start;
-                        new_rule_btn := ActionButton {
-                            icon: @image-url("images/plus.svg");
-                            text: "New recurring transaction";
-                            clicked => { root.new_rule_clicked(); }
-                        }
-                    }
-                }
-            }
-            if root.page == 3 : rep_page := VerticalLayout {
-                spacing: 18px;
-                vertical-stretch: 1;
-                rep_row := HorizontalLayout {
-                    spacing: 16px;
-                    vertical-stretch: 1;
-                    rep_card := Card {
-                        horizontal-stretch: 3;
-                        subtitle: root.month_label;
-                        title: "Category breakdown";
-                        preferred-width: 0px;
-                        report := StandardTableView { vertical-stretch: 1; rows: root.report_rows; columns: [{ title: "Category", min-width: 160px, horizontal-stretch: 2 }, { title: "Spent", min-width: 90px }, { title: "Share", min-width: 70px }, { title: "Budget", min-width: 90px }, { title: "Count", min-width: 70px }]; }
-                        rep_foot := HorizontalLayout {
-                            alignment: end;
-                            spacing: 10px;
-                            rep_csv := ActionButton {
-                                icon: @image-url("images/file-spreadsheet.svg");
-                                text: "Export CSV";
-                                clicked => { root.report_csv_clicked(); }
-                            }
-                            rep_html := ActionButton {
-                                icon: @image-url("images/file-text.svg");
-                                primary: true;
-                                text: "Save report";
-                                clicked => { root.report_html_clicked(); }
-                            }
-                        }
-                    }
-                    rep_side := VerticalLayout {
-                        horizontal-stretch: 2;
-                        spacing: 16px;
-                        preferred-width: 0px;
-                        trend_card := Card {
-                            subtitle: "Income and expenses";
-                            title: "12-month trend";
-                            vertical-stretch: 1;
-                            flow_chart2 := FlowChart {
-                                flows: root.trend;
-                                top: root.trend_top;
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        flow_card := Card {
+                            subtitle: "Income and expenses, last 6 months";
+                            title: "Cash flow";
+                            preferred-width: 0px;
+                            row: 0;
+                            col: 0;
+                            horizontal-stretch: 0.6;
+                            flow_chart1 := FlowChart {
+                                flows: root.flows;
+                                top: root.flow_top;
                                 vertical-stretch: 1;
                             }
                         }
-                        facts_card := Card {
-                            title: "This month";
-                            facts := VerticalLayout {
+                        cat_card := Card {
+                            subtitle: root.month_label;
+                            title: "Spending by category";
+                            preferred-width: 0px;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            horizontal-stretch: 0.4;
+                            cat_row := HorizontalLayout {
+                                spacing: root.compact ? 12px : 18px;
+                                vertical-stretch: 1;
+                                donut1 := Donut {
+                                    caption: "spent";
+                                    slices: root.slices;
+                                    total: root.spent_total;
+                                    width: root.compact ? 120px : 170px;
+                                }
+                                legend := VerticalLayout {
+                                    alignment: center;
+                                    horizontal-stretch: 1;
+                                    spacing: 4px;
+                                    for s in root.slices : leg := LegendRow { slice: s; }
+                                    if root.slices.length == 0 : no_spend := Text { text: "No spending this month yet."; color: #6b7280; font-size: 13px; }
+                                }
+                            }
+                        }
+                    }
+                    dash_row2 := GridBox {
+                        vertical-stretch: 1;
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        recent_card := Card {
+                            action: "See all";
+                            title: "Recent transactions";
+                            preferred-width: 0px;
+                            row: 0;
+                            col: 0;
+                            horizontal-stretch: 0.6;
+                            action_clicked => { root.page = 1; root.page_changed(1); }
+                            recent_list := VerticalLayout {
+                                alignment: start;
+                                spacing: 2px;
+                                vertical-stretch: 1;
+                                for t in root.recent : recent_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
+                                if root.recent.length == 0 : no_recent := Text { text: "Nothing yet: Add transaction, or load the sample data in Settings."; color: #6b7280; font-size: 13px; wrap: word-wrap; }
+                            }
+                        }
+                        budget_card := Card {
+                            action: "Edit";
+                            subtitle: root.forecast;
+                            title: "Budgets";
+                            preferred-width: 0px;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            horizontal-stretch: 0.4;
+                            action_clicked => { root.page = 4; root.page_changed(4); }
+                            budget_list := VerticalLayout {
+                                alignment: start;
+                                spacing: 14px;
+                                vertical-stretch: 1;
+                                for b[i] in root.dash_budgets : budget_row := BudgetRow { budget: b; }
+                                if root.dash_budgets.length == 0 : no_budgets := Text {
+                                    color: #6b7280;
+                                    font-size: 13px;
+                                    text: "No budgets yet: set limits on the Budgets page.";
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.page == 1 : tx_page := VerticalLayout {
+                    spacing: 18px;
+                    vertical-stretch: 1;
+                    tx_bar := GridBox {
+                        height: root.compact ? 134px : 38px;
+                        padding: 0px;
+                        spacing: 10px;
+                        search_edit := LineEdit {
+                            placeholder-text: "Search payee, note or tag";
+                            row: 0;
+                            col: 0;
+                            colspan: root.compact ? 2 : 1;
+                            edited => { root.search = self.text; root.filter_changed(); }
+                        }
+                        kind_box := ComboBox {
+                            model: ["All types", "Expenses", "Income"];
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            min-width: root.compact ? 0px : 140px;
+                            max-width: root.compact ? 100000px : 140px;
+                            horizontal-stretch: root.compact ? 1 : 0;
+                            selected => { root.filter_kind = self.current-index; root.filter_changed(); }
+                        }
+                        cat_box := ComboBox {
+                            model: root.category_filter;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 1 : 2;
+                            min-width: root.compact ? 0px : 180px;
+                            max-width: root.compact ? 100000px : 180px;
+                            horizontal-stretch: root.compact ? 1 : 0;
+                            selected => { root.filter_category = self.current-index; root.filter_changed(); }
+                        }
+                        import_btn := ActionButton {
+                            icon: @image-url("images/upload.svg");
+                            text: "Import CSV";
+                            row: root.compact ? 2 : 0;
+                            col: root.compact ? 0 : 3;
+                            clicked => { root.import_clicked(); }
+                        }
+                        export_btn := ActionButton {
+                            icon: @image-url("images/download.svg");
+                            text: "Export CSV";
+                            row: root.compact ? 2 : 0;
+                            col: root.compact ? 1 : 4;
+                            clicked => { root.export_clicked(); }
+                        }
+                    }
+                    tx_card := Card {
+                        title: "";
+                        vertical-stretch: 1;
+                        tx_list := ListView {
+                            vertical-stretch: 1;
+                            for t in root.transactions : tx_row := TxRow { tx: t; clicked => { root.tx_clicked(t.id); } }
+                        }
+                        if root.transactions.length == 0 : tx_none := Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            text: "No transactions match.";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: root.tx_summary;
+                        }
+                    }
+                }
+                if root.page == 2 : rec_page := VerticalLayout {
+                    spacing: 18px;
+                    vertical-stretch: 1;
+                    rules_card := Card {
+                        action: "Post due now";
+                        subtitle: "Posted automatically on their due dates when the app opens";
+                        title: "Recurring transactions";
+                        vertical-stretch: 1;
+                        action_clicked => { root.post_due_clicked(); }
+                        rule_list := ListView {
+                            vertical-stretch: 1;
+                            for r in root.rules : rule_row := RuleRow { rule: r; toggled(on) => { root.rule_toggled(r.id, on); } clicked => { root.rule_clicked(r.id); } removed => { root.rule_removed(r.id); } }
+                        }
+                        if root.rules.length == 0 : no_rules := Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            text: "No recurring transactions. Add one with its Repeat set, or start one here.";
+                        }
+                        rules_foot := HorizontalLayout {
+                            alignment: start;
+                            new_rule_btn := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                text: "New recurring transaction";
+                                clicked => { root.new_rule_clicked(); }
+                            }
+                        }
+                    }
+                }
+                if root.page == 3 : rep_page := VerticalLayout {
+                    spacing: 18px;
+                    vertical-stretch: 1;
+                    rep_row := GridBox {
+                        vertical-stretch: 1;
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        rep_card := Card {
+                            subtitle: root.month_label;
+                            title: "Category breakdown";
+                            preferred-width: 0px;
+                            row: 0;
+                            col: 0;
+                            horizontal-stretch: 0.6;
+                            report := StandardTableView { vertical-stretch: 1; rows: root.report_rows; columns: [{ title: "Category", min-width: 160px, horizontal-stretch: 2 }, { title: "Spent", min-width: 90px }, { title: "Share", min-width: 70px }, { title: "Budget", min-width: 90px }, { title: "Count", min-width: 70px }]; min-width: 0px; }
+                            rep_foot := HorizontalLayout {
+                                alignment: end;
                                 spacing: 10px;
-                                for fact in root.facts : fact_line := HorizontalLayout {
+                                rep_csv := ActionButton {
+                                    icon: @image-url("images/file-spreadsheet.svg");
+                                    text: "Export CSV";
+                                    clicked => { root.report_csv_clicked(); }
+                                }
+                                rep_html := ActionButton {
+                                    icon: @image-url("images/file-text.svg");
+                                    primary: true;
+                                    text: "Save report";
+                                    clicked => { root.report_html_clicked(); }
+                                }
+                            }
+                        }
+                        rep_side := VerticalLayout {
+                            spacing: 16px;
+                            preferred-width: 0px;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            horizontal-stretch: 0.4;
+                            trend_card := Card {
+                                subtitle: "Income and expenses";
+                                title: "12-month trend";
+                                vertical-stretch: 1;
+                                flow_chart2 := FlowChart {
+                                    flows: root.trend;
+                                    top: root.trend_top;
+                                    vertical-stretch: 1;
+                                }
+                            }
+                            facts_card := Card {
+                                title: "This month";
+                                facts := VerticalLayout {
+                                    spacing: 10px;
+                                    for fact in root.facts : fact_line := HorizontalLayout {
+                                        spacing: 8px;
+                                        Text {
+                                            color: #6b7280;
+                                            font-size: 13px;
+                                            horizontal-stretch: 1;
+                                            text: fact.label;
+                                        }
+                                        Text {
+                                            color: #111827;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            text: fact.value;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.page == 4 : bud_page := VerticalLayout {
+                    spacing: 18px;
+                    vertical-stretch: 1;
+                    bud_row := GridBox {
+                        vertical-stretch: 1;
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        bud_card := Card {
+                            subtitle: "Set a limit for each category; leave it empty for none";
+                            title: "Monthly budgets";
+                            preferred-width: 0px;
+                            row: 0;
+                            col: 0;
+                            horizontal-stretch: 0.6;
+                            bud_list := ListView {
+                                vertical-stretch: 1;
+                                for b in root.budgets : bud_line := HorizontalLayout {
+                                    padding-bottom: 8px;
+                                    padding-right: 6px;
+                                    padding-top: 8px;
+                                    spacing: 18px;
+                                    budget_row1 := BudgetRow {
+                                        budget: b;
+                                        horizontal-stretch: 1;
+                                    }
+                                    limit_edit := LineEdit {
+                                        input-type: decimal;
+                                        placeholder-text: "No limit";
+                                        text: b.raw;
+                                        width: 120px;
+                                        y: (parent.height - self.height) / 2;
+                                        height: 36px;
+                                        accepted => { root.budget_edited(b.id, self.text); }
+                                    }
+                                }
+                            }
+                        }
+                        fc_card := Card {
+                            subtitle: "Where this month is heading";
+                            title: "Forecast";
+                            preferred-width: 0px;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            horizontal-stretch: 0.4;
+                            fc := VerticalLayout {
+                                alignment: start;
+                                spacing: 12px;
+                                for fact in root.forecast_facts : fc_line := HorizontalLayout {
                                     spacing: 8px;
                                     Text {
                                         color: #6b7280;
                                         font-size: 13px;
                                         horizontal-stretch: 1;
                                         text: fact.label;
+                                        wrap: word-wrap;
                                     }
                                     Text {
                                         color: #111827;
@@ -562,221 +708,163 @@ export component MainWindow inherits Window {
                                     }
                                 }
                             }
+                            Rectangle { vertical-stretch: 1; }
                         }
                     }
                 }
-            }
-            if root.page == 4 : bud_page := VerticalLayout {
-                spacing: 18px;
-                vertical-stretch: 1;
-                bud_row := HorizontalLayout {
-                    spacing: 16px;
+                if root.page == 5 : set_page := VerticalLayout {
+                    spacing: 18px;
                     vertical-stretch: 1;
-                    bud_card := Card {
-                        horizontal-stretch: 3;
-                        subtitle: "Set a limit for each category; leave it empty for none";
-                        title: "Monthly budgets";
-                        preferred-width: 0px;
-                        bud_list := ListView {
-                            vertical-stretch: 1;
-                            for b in root.budgets : bud_line := HorizontalLayout {
-                                padding-bottom: 8px;
-                                padding-right: 6px;
-                                padding-top: 8px;
-                                spacing: 18px;
-                                budget_row1 := BudgetRow {
-                                    budget: b;
-                                    horizontal-stretch: 1;
-                                }
-                                limit_edit := LineEdit {
-                                    input-type: decimal;
-                                    placeholder-text: "No limit";
-                                    text: b.raw;
-                                    width: 120px;
-                                    y: (parent.height - self.height) / 2;
-                                    height: 36px;
-                                    accepted => { root.budget_edited(b.id, self.text); }
-                                }
+                    set_row := GridBox {
+                        vertical-stretch: 1;
+                        padding: 0px;
+                        spacing: root.compact ? 12px : 16px;
+                        cur_card := Card {
+                            subtitle: "Amounts are converted to the base currency for totals";
+                            title: "Currency";
+                            preferred-width: 0px;
+                            row: 0;
+                            col: 0;
+                            Text {
+                                color: #6b7280;
+                                font-size: 12px;
+                                text: "Base currency";
                             }
-                        }
-                    }
-                    fc_card := Card {
-                        horizontal-stretch: 2;
-                        subtitle: "Where this month is heading";
-                        title: "Forecast";
-                        preferred-width: 0px;
-                        fc := VerticalLayout {
-                            alignment: start;
-                            spacing: 12px;
-                            for fact in root.forecast_facts : fc_line := HorizontalLayout {
-                                spacing: 8px;
-                                Text {
-                                    color: #6b7280;
-                                    font-size: 13px;
-                                    horizontal-stretch: 1;
-                                    text: fact.label;
-                                    wrap: word-wrap;
-                                }
-                                Text {
-                                    color: #111827;
-                                    font-size: 13px;
-                                    font-weight: 600;
-                                    text: fact.value;
-                                }
-                            }
-                        }
-                        Rectangle { vertical-stretch: 1; }
-                    }
-                }
-            }
-            if root.page == 5 : set_page := VerticalLayout {
-                spacing: 18px;
-                vertical-stretch: 1;
-                set_row := HorizontalLayout {
-                    spacing: 16px;
-                    vertical-stretch: 1;
-                    cur_card := Card {
-                        horizontal-stretch: 1;
-                        subtitle: "Amounts are converted to the base currency for totals";
-                        title: "Currency";
-                        preferred-width: 0px;
-                        Text {
-                            color: #6b7280;
-                            font-size: 12px;
-                            text: "Base currency";
-                        }
-                        base_box := ComboBox {
-                            current-index <=> root.base_index;
-                            model: root.currencies;
-                            selected => { root.base_changed(self.current-index); }
-                        }
-                        Text {
-                            color: #6b7280;
-                            font-size: 12px;
-                            text: "Exchange rates: one unit, in the base currency";
-                        }
-                        rate_list := ListView {
-                            vertical-stretch: 1;
-                            for r in root.rates : rate_line := HorizontalLayout {
-                                padding-bottom: 4px;
-                                padding-top: 4px;
-                                spacing: 10px;
-                                Text {
-                                    color: #111827;
-                                    font-weight: 600;
-                                    text: r.code;
-                                    vertical-alignment: center;
-                                    width: 56px;
-                                }
-                                rate_edit := LineEdit {
-                                    horizontal-stretch: 1;
-                                    input-type: decimal;
-                                    text: r.rate;
-                                    accepted => { root.rate_edited(r.code, self.text); }
-                                }
-                            }
-                        }
-                    }
-                    cats_card := Card {
-                        horizontal-stretch: 1;
-                        subtitle: "Colours show in charts and lists";
-                        title: "Categories";
-                        preferred-width: 0px;
-                        cat_list := ListView {
-                            vertical-stretch: 1;
-                            for cat in root.category_rows : cat_line := HorizontalLayout {
-                                height: 36px;
-                                spacing: 10px;
-                                Rectangle {
-                                    background: cat.color;
-                                    border-radius: 4px;
-                                    height: 12px;
-                                    width: 12px;
-                                    y: (parent.height - self.height) / 2;
-                                }
-                                Text {
-                                    color: #111827;
-                                    font-size: 13px;
-                                    horizontal-stretch: 1;
-                                    text: cat.name;
-                                    vertical-alignment: center;
-                                }
-                                Text {
-                                    color: #6b7280;
-                                    font-size: 12px;
-                                    text: cat.detail;
-                                    vertical-alignment: center;
-                                }
-                            }
-                        }
-                        swatch_row := HorizontalLayout {
-                            height: 28px;
-                            spacing: 8px;
-                            for sw[i] in root.swatches : swatch := Rectangle {
-                                background: sw;
-                                border-color: #ffffffcc;
-                                border-radius: 11px;
-                                border-width: i == root.new_color ? 3px : 0px;
-                                drop-shadow-blur: i == root.new_color ? 4px : 0px;
-                                drop-shadow-color: sw;
-                                height: 22px;
-                                width: 22px;
-                                swatch_ta := TouchArea { mouse-cursor: pointer; clicked => { root.new_color = i; } }
-                            }
-                        }
-                        newcat_row := HorizontalLayout {
-                            spacing: 8px;
-                            newcat_edit := LineEdit {
-                                horizontal-stretch: 1;
-                                placeholder-text: "New category";
-                                edited => { root.new_category = self.text; }
-                            }
-                            newcat_btn := ActionButton {
-                                icon: @image-url("images/plus.svg");
-                                text: "Add";
-                                clicked => { root.add_category_clicked(); newcat_edit.text = ""; }
-                            }
-                        }
-                    }
-                    data_card := Card {
-                        horizontal-stretch: 1;
-                        subtitle: "Kept on this device in SQLite";
-                        title: "Your data";
-                        preferred-width: 0px;
-                        db_row := HorizontalLayout {
-                            spacing: 10px;
-                            image4 := Image {
-                                colorize: #6b7280;
-                                height: 18px;
-                                source: @image-url("images/database.svg");
-                                width: 18px;
-                                y: 2px;
+                            base_box := ComboBox {
+                                current-index <=> root.base_index;
+                                model: root.currencies;
+                                selected => { root.base_changed(self.current-index); }
                             }
                             Text {
                                 color: #6b7280;
                                 font-size: 12px;
-                                horizontal-stretch: 1;
-                                text: root.data_file;
-                                wrap: word-wrap;
+                                text: "Exchange rates: one unit, in the base currency";
+                            }
+                            rate_list := ListView {
+                                vertical-stretch: 1;
+                                for r in root.rates : rate_line := HorizontalLayout {
+                                    padding-bottom: 4px;
+                                    padding-top: 4px;
+                                    spacing: 10px;
+                                    Text {
+                                        color: #111827;
+                                        font-weight: 600;
+                                        text: r.code;
+                                        vertical-alignment: center;
+                                        width: 56px;
+                                    }
+                                    rate_edit := LineEdit {
+                                        horizontal-stretch: 1;
+                                        input-type: decimal;
+                                        text: r.rate;
+                                        accepted => { root.rate_edited(r.code, self.text); }
+                                    }
+                                }
                             }
                         }
-                        Text {
-                            color: #6b7280;
-                            font-size: 12px;
-                            text: "CSV files have the columns date, type, amount, currency, category, payee, tags, note. Import adds rows; exporting writes the transactions shown.";
-                            wrap: word-wrap;
+                        cats_card := Card {
+                            subtitle: "Colours show in charts and lists";
+                            title: "Categories";
+                            preferred-width: 0px;
+                            row: root.compact ? 1 : 0;
+                            col: root.compact ? 0 : 1;
+                            cat_list := ListView {
+                                vertical-stretch: 1;
+                                for cat in root.category_rows : cat_line := HorizontalLayout {
+                                    height: 36px;
+                                    spacing: 10px;
+                                    Rectangle {
+                                        background: cat.color;
+                                        border-radius: 4px;
+                                        height: 12px;
+                                        width: 12px;
+                                        y: (parent.height - self.height) / 2;
+                                    }
+                                    Text {
+                                        color: #111827;
+                                        font-size: 13px;
+                                        horizontal-stretch: 1;
+                                        text: cat.name;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        color: #6b7280;
+                                        font-size: 12px;
+                                        text: cat.detail;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            swatch_row := HorizontalLayout {
+                                height: 28px;
+                                spacing: 8px;
+                                for sw[i] in root.swatches : swatch := Rectangle {
+                                    background: sw;
+                                    border-color: #ffffffcc;
+                                    border-radius: 11px;
+                                    border-width: i == root.new_color ? 3px : 0px;
+                                    drop-shadow-blur: i == root.new_color ? 4px : 0px;
+                                    drop-shadow-color: sw;
+                                    height: 22px;
+                                    width: 22px;
+                                    swatch_ta := TouchArea { mouse-cursor: pointer; clicked => { root.new_color = i; } }
+                                }
+                            }
+                            newcat_row := HorizontalLayout {
+                                spacing: 8px;
+                                newcat_edit := LineEdit {
+                                    horizontal-stretch: 1;
+                                    placeholder-text: "New category";
+                                    edited => { root.new_category = self.text; }
+                                }
+                                newcat_btn := ActionButton {
+                                    icon: @image-url("images/plus.svg");
+                                    text: "Add";
+                                    clicked => { root.add_category_clicked(); newcat_edit.text = ""; }
+                                }
+                            }
                         }
-                        Rectangle { vertical-stretch: 1; }
-                        sample_btn := ActionButton {
-                            icon: @image-url("images/sparkles.svg");
-                            text: "Load sample data";
-                            clicked => { root.sample_data_clicked(); }
-                        }
-                        clear_btn := ActionButton {
-                            danger: true;
-                            icon: @image-url("images/trash-2.svg");
-                            text: "Delete all data";
-                            clicked => { root.clear_data_clicked(); }
+                        data_card := Card {
+                            subtitle: "Kept on this device in SQLite";
+                            title: "Your data";
+                            preferred-width: 0px;
+                            row: root.compact ? 2 : 0;
+                            col: root.compact ? 0 : 2;
+                            db_row := HorizontalLayout {
+                                spacing: 10px;
+                                image4 := Image {
+                                    colorize: #6b7280;
+                                    height: 18px;
+                                    source: @image-url("images/database.svg");
+                                    width: 18px;
+                                    y: 2px;
+                                }
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 12px;
+                                    horizontal-stretch: 1;
+                                    text: root.data_file;
+                                    wrap: word-wrap;
+                                }
+                            }
+                            Text {
+                                color: #6b7280;
+                                font-size: 12px;
+                                text: "CSV files have the columns date, type, amount, currency, category, payee, tags, note. Import adds rows; exporting writes the transactions shown.";
+                                wrap: word-wrap;
+                            }
+                            Rectangle { vertical-stretch: 1; }
+                            sample_btn := ActionButton {
+                                icon: @image-url("images/sparkles.svg");
+                                text: "Load sample data";
+                                clicked => { root.sample_data_clicked(); }
+                            }
+                            clear_btn := ActionButton {
+                                danger: true;
+                                icon: @image-url("images/trash-2.svg");
+                                text: "Delete all data";
+                                clicked => { root.clear_data_clicked(); }
+                            }
                         }
                     }
                 }

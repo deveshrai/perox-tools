@@ -21,6 +21,7 @@ export component Card inherits Rectangle {
             spacing: 8px;
             titles := VerticalLayout {
                 spacing: 2px;
+                horizontal-stretch: 1;
                 Text {
                     color: #111827;
                     font-size: 15px;
@@ -31,6 +32,7 @@ export component Card inherits Rectangle {
                     color: #6b7280;
                     font-size: 12px;
                     text: root.subtitle;
+                    wrap: word-wrap;
                 }
             }
             Rectangle { horizontal-stretch: 1; }
