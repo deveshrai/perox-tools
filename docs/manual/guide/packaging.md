@@ -10,9 +10,9 @@
 
 Each system's packages are made on that system: build on a Mac for macOS, on Linux for Linux, on Windows for Windows. A CI service with all three (GitHub Actions, say) can make them all on every release.
 
-## The app's name and icon
+## App Properties: the app's name, icon and the rest
 
-They come from `Cargo.toml`:
+**Build › App Properties…** opens a page beside the editors with everything every system's package uses: the name people see, version, description, publisher, copyright, category, identifier and icon, then what only Windows, macOS, Linux or Android use (the macOS bundle id and oldest version; the Android package id, version code and permissions). **Save** writes them into `Cargo.toml`:
 
 ```toml
 [package]
@@ -24,10 +24,19 @@ description = "Greets people by name."
 display-name = "Greeter"
 identifier = "com.example.greeter"
 publisher = "Example Ltd"
-icon = "ui/images/app-icon.png"
+copyright = "© 2026 Example Ltd"
+category = "productivity"
 ```
 
-The icon is a square PNG of 512 px or more; PeroxIDE makes every size each system needs from it. The `identifier` must be unique to your app and stay the same from one version to the next. Every key is described in [Project files](../api/config.md#package-metadata-peroxide).
+Only what you chose is written: a value PeroxIDE would work out anyway (the name from the package name, say) stays out of the file.
+
+### The icon
+
+The icon is a square SVG (best: sharp at every size) or a PNG of 512 px or more, at `ui/images/app-icon.svg` unless `icon = "..."` names another file. PeroxIDE makes every size each system needs from it: the `.ico` and the `.exe`'s own icon on Windows, the `.icns` on macOS, the menu icons on Linux and the launcher icon on Android. It's also the main window's icon (`icon:` on the main form's `Window`, set when you save), so the running app shows it in its title bar and taskbar.
+
+A new app gets an icon made from its name (its first letter on a colour from the name); **Make from the Name** does the same for an older app, and **Choose…** takes your own. An app with no icon at all is packaged with one made from its name.
+
+On Windows the `.exe` also carries the name, version, publisher and copyright, as its Details tab shows them. The `identifier` must be unique to your app and stay the same from one version to the next. Every key is described in [Project files](../api/config.md#package-metadata-peroxide).
 
 ## Shipping files with the app
 

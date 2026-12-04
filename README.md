@@ -38,7 +38,7 @@ One APK that is a complete Rust workstation on a tablet, with no PC:
 | A C compiler | Working: clang (LLVM 23) with Android's headers; ring and SQLite compile on the tablet |
 | Debugging | Working for programs run from the IDE: breakpoints, stepping, variables (lldb-dap, lldb-server) |
 | Samples | Working: all eight, the same source as desktop, build and run on the tablet (File › Open Sample…) |
-| App Details, Package App (APK), Export Package | Working: details written into Cargo.toml; APKs with icon, id, version code, permissions; export through Android's save picker |
+| App Properties, Package App (APK), Export Package | Working: one page for every platform's name, icon (SVG or PNG; made from the name if none), version and the rest, written into Cargo.toml; APKs with icon, id, version code, permissions; export through Android's save picker |
 | A PeroxIDE app on Android | Working when cross-built on the Mac: the Starter app, linked by perox-ld, packaged by perox-package, runs on the tablet (Slint with Skia on the GPU; its code-behind works). `include_ui!` gives apps their `android_main`. |
 | Building and installing an app's APK on the device | Working: New App, Build (all of Slint compiled on the tablet, about 13 minutes the first time on the emulator), Run (an APK packaged on the tablet in 2.5 s, handed to Android's installer by `ApkProvider`), Install, Open |
 | Debugging GUI apps | Next (each is its own installed Android app) |
