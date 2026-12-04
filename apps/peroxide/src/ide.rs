@@ -2467,13 +2467,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (build("build.clippy", "Clippy", "Runs `cargo clippy` for lints."), |s, _| start_build(s, Kind::Clippy)),
         (
             CommandSpec::new("build.snapshot", "Run and Screenshot", Access::Execute)
-                .description("Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.")
+                .description("Desktop only. Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.")
                 .params(json!({ "type": "object", "properties": {
                     "out": { "description": "Where to save the PNG (default: a temporary file, returned)", "type": "string" },
                     "delay_ms": { "description": "Milliseconds to let the window settle first (default 1500)", "type": "integer", "minimum": 0 },
                     "args": { "description": "Arguments for the app", "type": "array", "items": { "type": "string" } }
                 } })),
             |s, inv| {
+                if cfg!(target_os = "android") {
+                    return Err(err("Run and Screenshot opens the app's window on this computer; on Android an app runs as an APK. Use build.run to install and start it, or designer.screenshot for a picture of a form."));
+                }
                 let out = match inv.args.get("out") {
                     Some(_) => resolve(s, inv, "out")?,
                     None => s
