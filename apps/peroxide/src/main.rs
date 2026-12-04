@@ -8,6 +8,7 @@ mod atomic;
 mod code_behind;
 mod commands;
 mod debug;
+mod devices;
 mod docs;
 // PeroxIDE's own Open/Save window, shared with the designer.
 use perox_designer::file_browser;
@@ -188,13 +189,18 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
         android_app: Some(app),
         ..Default::default()
     };
-    if let Err(e) = eframe::run_native(
+    match eframe::run_native(
         "PeroxIDE",
         options,
         Box::new(|cc| Ok(Box::new(app::PeroxApp::new(&cc.egui_ctx, None)))),
     ) {
-        log::error!("PeroxIDE stopped: {e}");
+        Ok(()) => log::info!("PeroxIDE closed"),
+        Err(e) => log::error!("PeroxIDE stopped: {e}"),
     }
+    // Android keeps the process for the next launch, but winit's event loop can't be
+    // made twice in one process: opening PeroxIDE again would find it stopped. A new
+    // process each time instead.
+    std::process::exit(0);
 }
 
 // Public: the same file is also the Android library, where nothing calls it.

@@ -147,6 +147,11 @@ pub struct EventLoop<T: 'static> {
     modifiers: crate::keyboard::ModifiersState,
     // PeroxIDE patch: the mouse buttons held, as last told to the app.
     mouse_buttons: u8,
+    // PeroxIDE patch: the app has been told `Resumed` (it has a window) and not yet
+    // `Suspended`. Window events before that went to an app with no window: eframe takes
+    // one as its cue to exit, so a mouse resting where the window opens (DeX), or focus
+    // coming before the window, ended the app as it started.
+    window_ready: bool,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -198,6 +203,7 @@ impl<T: 'static> EventLoop<T> {
             combining_accent: None,
             modifiers: Default::default(),
             mouse_buttons: 0,
+            window_ready: false,
         })
     }
 
@@ -219,14 +225,32 @@ impl<T: 'static> EventLoop<T> {
             match event {
                 MainEvent::InitWindow { .. } => {
                     callback(event::Event::Resumed, self.window_target());
+                    self.window_ready = true;
+                    // PeroxIDE patch: focus that came before the window (see window_ready).
+                    if HAS_FOCUS.load(Ordering::Relaxed) {
+                        callback(
+                            event::Event::WindowEvent {
+                                window_id: window::WindowId(WindowId),
+                                event: event::WindowEvent::Focused(true),
+                            },
+                            self.window_target(),
+                        );
+                    }
                 },
                 MainEvent::TerminateWindow { .. } => {
+                    self.window_ready = false;
                     callback(event::Event::Suspended, self.window_target());
                 },
                 MainEvent::WindowResized { .. } => resized = true,
                 MainEvent::RedrawNeeded { .. } => pending_redraw = true,
                 MainEvent::ContentRectChanged { .. } => {
                     warn!("TODO: find a way to notify application of content rect change");
+                },
+                MainEvent::GainedFocus if !self.window_ready => {
+                    HAS_FOCUS.store(true, Ordering::Relaxed);
+                },
+                MainEvent::LostFocus if !self.window_ready => {
+                    HAS_FOCUS.store(false, Ordering::Relaxed);
                 },
                 MainEvent::GainedFocus => {
                     HAS_FOCUS.store(true, Ordering::Relaxed);
@@ -248,6 +272,7 @@ impl<T: 'static> EventLoop<T> {
                         self.window_target(),
                     );
                 },
+                MainEvent::ConfigChanged { .. } if !self.window_ready => {},
                 MainEvent::ConfigChanged { .. } => {
                     let monitor = MonitorHandle::new(self.android_app.clone());
                     let old_scale_factor = monitor.scale_factor();
@@ -320,8 +345,14 @@ impl<T: 'static> EventLoop<T> {
         // Process input events
         match android_app.input_events_iter() {
             Ok(mut input_iter) => loop {
-                let read_event =
-                    input_iter.next(|event| self.handle_input_event(&android_app, event, callback));
+                // PeroxIDE patch: no input for an app without a window (see window_ready).
+                let read_event = input_iter.next(|event| {
+                    if self.window_ready {
+                        self.handle_input_event(&android_app, event, callback)
+                    } else {
+                        InputStatus::Unhandled
+                    }
+                });
 
                 if !read_event {
                     break;
@@ -339,7 +370,7 @@ impl<T: 'static> EventLoop<T> {
             }
         }
 
-        if self.running {
+        if self.running && self.window_ready {
             if resized {
                 let size = if let Some(native_window) = self.android_app.native_window().as_ref() {
                     let width = native_window.width() as _;
