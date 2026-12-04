@@ -47,6 +47,11 @@ pub struct AndroidWindowAdapter {
     /// DeX, Android's desktop windowing), in pixels. The app is drawn below it (`offset`),
     /// in a window that much shorter, as on a desktop system; 0 elsewhere.
     caption: Cell<i32>,
+    /// PeroxIDE patch: the app's smallest layout (its window's minimum size), from the
+    /// window properties. A desktop-style window can be made smaller than that, which a
+    /// desktop system doesn't allow; the app is then drawn smaller (`fit_scale`) rather
+    /// than cut off at the right and bottom.
+    min_size: Cell<Option<i_slint_core::api::LogicalSize>>,
 
     /// Whether the cursor handle should be shown.
     /// They are shown when taping, but hidden whenever keys are pressed
@@ -84,7 +89,9 @@ impl WindowAdapter for AndroidWindowAdapter {
 
     fn update_window_properties(&self, properties: WindowProperties<'_>) {
         let f = properties.is_fullscreen();
-        if self.fullscreen.replace(f) != f {
+        let min = properties.layout_constraints().min;
+        let min_changed = self.min_size.replace(min) != min;
+        if self.fullscreen.replace(f) != f || min_changed {
             self.resize().unwrap();
         }
 
@@ -233,6 +240,7 @@ impl AndroidWindowAdapter {
             light_system_bars: Cell::new(None),
             offset: Default::default(),
             caption: Cell::new(0),
+            min_size: Cell::new(None),
             show_cursor_handles: Cell::new(false),
             long_press: RefCell::default(),
             show_menu_on_release: Cell::new(false),
@@ -304,8 +312,9 @@ impl AndroidWindowAdapter {
                 self.window.dispatch_event_with_result(WindowEvent::WindowActiveChanged(false))?;
             }
             PollEvent::Main(MainEvent::ConfigChanged { .. }) => {
-                let scale_factor =
-                    self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
+                // PeroxIDE patch: the density's scale, made smaller if the window is
+                // smaller than the app (see `fit_scale`).
+                let scale_factor = self.fit_scale(self.size());
 
                 if (scale_factor - self.window.scale_factor()).abs() > f32::EPSILON {
                     self.window.dispatch_event_with_result(WindowEvent::ScaleFactorChanged {
@@ -640,7 +649,13 @@ impl AndroidWindowAdapter {
             height: (win.height() - caption).max(1) as u32,
         };
 
-        let scale_factor = self.window.scale_factor();
+        // PeroxIDE patch: smaller than the density says when the window is smaller than
+        // the app (see `fit_scale`).
+        let scale_factor = self.fit_scale(size);
+        if (scale_factor - self.window.scale_factor()).abs() > 0.001 {
+            self.window
+                .dispatch_event_with_result(WindowEvent::ScaleFactorChanged { scale_factor })?;
+        }
         self.window.dispatch_event_with_result(WindowEvent::Resized {
             size: size.to_logical(scale_factor),
         })?;
@@ -651,6 +666,25 @@ impl AndroidWindowAdapter {
         );
         self.offset.set(PhysicalPosition::new(0, caption));
         Ok(())
+    }
+
+    /// PeroxIDE patch: the scale the app is drawn at in a window of `size` pixels: the
+    /// display density's, or smaller when the window is narrower than the app's smallest
+    /// layout (or, in a desktop-style window, shorter), so all of it shows, as a phone's
+    /// browser shows a page made for a desktop. Never below half the density's: smaller
+    /// than that, cut off reads better than too small to read. The height only counts in
+    /// a desktop-style window, where the soft keyboard doesn't shorten it.
+    fn fit_scale(&self, size: PhysicalSize) -> f32 {
+        let density = self.app.config().density().map(|dpi| dpi as f32 / 160.0).unwrap_or(1.0);
+        let Some(min) = self.min_size.get() else { return density };
+        let mut fit: f32 = 1.0;
+        if min.width > 0.0 {
+            fit = fit.min(size.width as f32 / (min.width * density));
+        }
+        if self.caption.get() > 0 && min.height > 0.0 {
+            fit = fit.min(size.height as f32 / (min.height * density));
+        }
+        density * fit.clamp(0.5, 1.0)
     }
 
     pub fn do_render(&self) -> Result<(), PlatformError> {

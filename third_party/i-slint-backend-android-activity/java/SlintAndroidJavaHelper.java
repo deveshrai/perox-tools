@@ -708,7 +708,10 @@ public class SlintAndroidJavaHelper {
         if (insets == null) {
             return 0;
         }
-        int caption = insets.getInsets(WindowInsets.Type.captionBar()).top;
+        // Once a window has been resized, DeX may mark its caption as consumed: asked
+        // for ignoring visibility, it still says how tall the bar is.
+        int caption = Math.max(insets.getInsets(WindowInsets.Type.captionBar()).top,
+                insets.getInsetsIgnoringVisibility(WindowInsets.Type.captionBar()).top);
         if (caption > 0) {
             return caption;
         }
