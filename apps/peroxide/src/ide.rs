@@ -3125,6 +3125,13 @@ fn relayout_command(
     if drawn.rects.len() < 2 {
         return Err(err("The designer hasn't drawn this form yet; try again."));
     }
+    if drawn.rect(&path).is_none() {
+        // Break Layout and Lay Out keep things where they are on screen, so they need it
+        // drawn: a part behind an `if` (a page that isn't showing) has no place yet.
+        return Err(err(
+            "That element isn't on the canvas (it may be behind an `if` that's false, like a page that isn't showing). Show it, select it (designer.select), then try again.",
+        ));
+    }
     let result = match dir {
         None => perox_designer::free::break_layout(&text, &comp, drawn, &path),
         Some(d) => perox_designer::free::lay_out(&text, &comp, drawn, &path, d),

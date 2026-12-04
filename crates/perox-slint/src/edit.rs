@@ -794,8 +794,18 @@ pub fn move_element(
     {
         return Ok(Vec::new());
     }
-    let block = &src[el.span.clone()];
-    let body = reindent(block, &indent_at(src, el.span.start), "");
+    // A grid cell's row and col mean nothing outside a grid (and don't compile there).
+    let mut moved = src.to_owned();
+    if !matches!(parent.kind.as_str(), "GridLayout" | "GridBox") {
+        for name in ["row", "col", "rowspan", "colspan"] {
+            let edits = remove_property(&moved, comp, from, name)?;
+            moved = apply(&moved, &edits);
+        }
+    }
+    let moved_doc = parse(&moved);
+    let moved_el = element(component(&moved_doc, comp)?, from)?;
+    let block = &moved[moved_el.span.clone()];
+    let body = reindent(block, &indent_at(&moved, moved_el.span.start), "");
     let remove = delete_member(src, el.span.clone());
     let insert = insert_child_edit(src, parent, index.min(parent.children.len()), &body)?;
     if remove.range.start < insert.range.end && insert.range.start < remove.range.end {
@@ -1263,6 +1273,18 @@ mod tests {
         let out = apply(src, &move_element(src, "W", &[0, 0], &[0], 2).unwrap());
         assert!(out.contains("Rectangle { }\n        for name in"), "{out}");
         assert!(crate::parse(&out).errors.is_empty(), "{out}");
+    }
+
+    #[test]
+    fn moving_out_of_a_grid_drops_the_cell() {
+        let src = "export component W inherits Window {\n    GridLayout {\n        a := Text { row: 0; col: 1; text: \"a\"; }\n    }\n    HorizontalLayout { }\n}\n";
+        let out = apply(src, &move_element(src, "W", &[0, 0], &[1], 0).unwrap());
+        assert!(out.contains("a := Text { text: \"a\"; }"), "{out}");
+        let back = apply(&out, &move_element(&out, "W", &[1, 0], &[0], 0).unwrap());
+        assert!(back.contains("a := Text { text: \"a\"; }"), "{back}");
+        let src2 = "export component W inherits Window {\n    GridLayout {\n        a := Text { row: 0; col: 1; }\n        GridLayout { }\n    }\n}\n";
+        let out = apply(src2, &move_element(src2, "W", &[0, 0], &[0, 1], 0).unwrap());
+        assert!(out.contains("row: 0; col: 1;"), "{out}");
     }
 
     #[test]
