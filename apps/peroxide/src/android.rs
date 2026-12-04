@@ -364,10 +364,13 @@ pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
     s.build.packaging = Some(rx);
     s.build.packaged = None;
     s.build.output.push(String::new());
-    s.build.output.push(format!(
-        "── installing {} on this device ──",
-        info.display_name
-    ));
+    let on = match (&s.settings.android.install_with, &s.settings.android.device) {
+        (crate::settings::InstallWith::Adb, Some(d)) => d.clone(),
+        _ => "this device".into(),
+    };
+    s.build
+        .output
+        .push(format!("── installing {} on {on} ──", info.display_name));
     s.status = "Packaging for Android…".into();
     let ctx = s.ctx.clone();
     let android = s.settings.android.clone();
@@ -399,6 +402,14 @@ fn package_and_install(
             Ok(said) => {
                 log(&said);
                 return Ok(apk);
+            }
+            // Signed with another key (another computer, an earlier PeroxIDE setup):
+            // Android's installer refuses it the same way, so say what to do instead.
+            Err(e) if e.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE") => {
+                return Err(format!(
+                    "{} is already installed, signed with a different key (built on another computer, or by an earlier PeroxIDE setup), so Android won't update it. Uninstall it (its data goes with it), then Run again.",
+                    info.display_name
+                ));
             }
             Err(e) => log(&format!(
                 "Wireless debugging couldn't install it ({e}); Android's installer instead."

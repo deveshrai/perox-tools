@@ -524,10 +524,12 @@ fn start_run(s: &mut AppState, program_args: &[String]) -> Result<Value, Command
         build_args.push("--lib".into());
         let r = start_build_with(s, Kind::Build, &build_args)?;
         s.build.install_after = Some(info);
-        return Ok(json!({
-            "started": r["started"],
-            "hint": "On Android: builds the app's library, packages it as an APK on this device and opens Android's installer for it (Open starts it). build.status shows `packaging`, then `packaged`."
-        }));
+        let hint = if s.settings.android.install_with == crate::settings::InstallWith::Adb {
+            "On Android: builds the app's library, packages it as an APK on this device, then installs and starts it with Wireless debugging (Android's installer if that can't). build.status shows `packaging`, then `packaged`."
+        } else {
+            "On Android: builds the app's library, packages it as an APK on this device and opens Android's installer for it (Open starts it). build.status shows `packaging`, then `packaged`."
+        };
+        return Ok(json!({ "started": r["started"], "hint": hint }));
     }
     // A console program reads what's typed and may draw with colours: it runs in the
     // terminal panel, after a build that reports its errors as usual.

@@ -92,8 +92,9 @@ pub fn pair(code: &str, addr: Option<SocketAddr>) -> Result<String, String> {
                 [one] => one.addr,
                 [] => {
                     return Err(
-                        "No device is waiting to pair. On it: Settings › Developer options › \
-                                Wireless debugging › Pair device with pairing code."
+                        "No device waiting to pair has been found. On it: Settings › Developer \
+                                options › Wireless debugging › Pair device with pairing code. \
+                                Finding it can take 20 seconds; or give the address it shows."
                             .into(),
                     );
                 }
