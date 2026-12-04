@@ -540,25 +540,41 @@ impl PaneUi<'_> {
                 }
             }
             ui.add_space(16.0);
-            egui::Grid::new("welcome_keys")
-                .num_columns(2)
-                .spacing([24.0, 6.0])
-                .show(ui, |ui| {
-                    for (label, id) in [
-                        ("Command palette", "view.command_palette"),
-                        ("Save", "file.save"),
-                        ("Build", "build.build"),
-                        ("Run", "build.run"),
-                        ("Settings", "app.settings"),
-                    ] {
-                        ui.label(label);
-                        ui.monospace(shortcut(id));
-                        ui.end_row();
-                    }
-                    ui.label("Connect Claude Code");
-                    ui.label("Tools › MCP Server");
-                    ui.end_row();
+            // A grid doesn't centre itself: it's indented by half the room it leaves,
+            // from its width the frame before.
+            let width_id = ui.scope_id().with("welcome_keys_width");
+            let width: f32 = ctx.data(|d| d.get_temp(width_id)).unwrap_or(0.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                let shown = ui.vertical(|ui| {
+                    egui::Grid::new("welcome_keys")
+                        .num_columns(2)
+                        .spacing([24.0, 6.0])
+                        .show(ui, |ui| {
+                            for (label, id) in [
+                                ("Command palette", "view.command_palette"),
+                                ("Save", "file.save"),
+                                ("Build", "build.build"),
+                                ("Run", "build.run"),
+                                ("Settings", "app.settings"),
+                            ] {
+                                ui.label(label);
+                                ui.monospace(shortcut(id));
+                                ui.end_row();
+                            }
+                            ui.label("Connect Claude Code");
+                            ui.label("Tools › MCP Server");
+                            ui.end_row();
+                        })
+                        .response
+                        .rect
+                        .width()
                 });
+                if (shown.inner - width).abs() > 0.5 {
+                    ctx.data_mut(|d| d.insert_temp(width_id, shown.inner));
+                    ctx.request_repaint();
+                }
+            });
         });
     }
 
