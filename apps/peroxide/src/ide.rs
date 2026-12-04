@@ -129,6 +129,8 @@ impl BuildState {
             self.tests.finish();
         }
         self.last = Some((kind, success));
+        // Old builds go (a profile still building is left alone).
+        crate::build_cache::tidy_in_background();
         self.output.push(String::new());
         self.output.push(format!(
             "── cargo {} {} ──",
@@ -2746,6 +2748,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "errors": s.build.diagnostics.iter().filter(|d| d.level == perox_build::Level::Error).count(),
                     "warnings": s.build.diagnostics.iter().filter(|d| d.level == perox_build::Level::Warning).count()
                 }))
+            },
+        ),
+        (
+            CommandSpec::new("build.tidy_cache", "Tidy Build Cache", Access::Edit)
+                .description("Removes old builds from the apps' shared build folder (each package's few newest stay), and on Android keeps PeroxIDE with its caches within 8 GB. Runs by itself after every build; returns what it removed and what's taken now.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |_, _| {
+                let t = crate::build_cache::tidy();
+                let (used, limit) = crate::build_cache::usage();
+                Ok(json!({ "removed": t.folders, "freed_mb": t.bytes >> 20, "used_mb": used >> 20, "limit_mb": limit.map(|l| l >> 20) }))
             },
         ),
         (

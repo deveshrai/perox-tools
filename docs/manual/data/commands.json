@@ -400,6 +400,19 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Removes old builds from the apps' shared build folder (each package's few newest stay), and on Android keeps PeroxIDE with its caches within 8 GB. Runs by itself after every build; returns what it removed and what's taken now.",
+      "id": "build.tidy_cache",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Tidy Build Cache"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Gets or sets the SQLite file (relative to the crate root, created if missing) that the designer runs bound queries on, to show data while designing. Kept in ui/slint-project.json. The app opens its own database at run time with perox_ui::data::Database::open.",
       "id": "data.database",
       "params": {

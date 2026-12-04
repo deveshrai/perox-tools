@@ -6,6 +6,7 @@ mod app;
 mod app_details;
 mod app_properties;
 mod atomic;
+mod build_cache;
 mod code_behind;
 mod commands;
 mod debug;

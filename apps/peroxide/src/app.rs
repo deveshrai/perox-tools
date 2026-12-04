@@ -50,6 +50,8 @@ impl PeroxApp {
     /// `open`: a project folder (or file) to open at start, from the command line.
     pub fn new(ctx: &egui::Context, open: Option<std::path::PathBuf>) -> Self {
         egui_extras::install_image_loaders(ctx);
+        // Builds left by earlier versions go (on Android, within the 8 GB limit).
+        crate::build_cache::tidy_in_background();
         let mut bus = CommandBus::new();
         commands::register(&mut bus);
         ide::register(&mut bus);
