@@ -3,6 +3,8 @@
 //! - [`include_ui!`]: the Slint components compiled by `build.rs`, plus a
 //!   `<Name>Handlers` trait and `connect` for each (see `perox_slint::codegen`).
 //! - [`msgbox`]: native message boxes (information, warning, error, OK/Cancel, Yes/No).
+//! - [`toast`]: a short message that shows for a moment and goes.
+//! - [`notify`]: a notification in the system's notification area.
 //! - [`files`]: the system's Open and Save dialogs.
 //! - [`dialog`]: show a `.slint` `Dialog` over a window and get the button that closed it.
 //! - [`background`]: slow work on another thread, with progress shown in the window.
@@ -30,6 +32,8 @@
 //! }
 //! ```
 
+#[cfg(target_os = "android")]
+mod android_native;
 pub mod background;
 pub mod canvas;
 pub mod data;
@@ -37,7 +41,9 @@ pub mod demo;
 pub mod dialog;
 pub mod files;
 pub mod msgbox;
+pub mod notify;
 pub mod snapshot;
+pub mod toast;
 pub mod view3d;
 
 pub use dialog::DialogResult;

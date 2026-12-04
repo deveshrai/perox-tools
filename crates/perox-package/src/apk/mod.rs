@@ -32,8 +32,9 @@ pub struct ApkSpec {
     pub debuggable: bool,
     /// `android.permission.*` names (`INTERNET`, ...).
     pub permissions: Vec<String>,
-    /// Compiled Java (`classes.dex`), if the app has any.
-    pub dex: Option<PathBuf>,
+    /// Compiled Java (`classes.dex`), if the app has any: for apps, perox-ui's
+    /// [`PEROX_UI_DEX`].
+    pub dex: Option<Vec<u8>>,
     /// `(class, authority)`: content providers (not exported; they grant URI access).
     pub providers: Vec<(String, String)>,
     /// The launcher icon (a PNG or other image; scaled to 192 px).
@@ -43,6 +44,20 @@ pub struct ApkSpec {
     /// The window's size in dp where apps get windows (Samsung DeX, desktop windowing):
     /// the main form's preferred size, as the app opens on a desktop system.
     pub window: Option<(u32, u32)>,
+}
+
+/// perox-ui's Java side (`dev.perox.ui.Native`: the system's message boxes, toasts and
+/// notifications), compiled by `crates/perox-ui/java/build.sh`. Every app gets it.
+pub const PEROX_UI_DEX: &[u8] = include_bytes!("perox-ui.dex");
+
+/// The app's permissions, plus the ones perox-ui's own features need: notifications
+/// (`perox_ui::notify`). Android only asks the user for it when the app first posts one.
+fn app_permissions(asked: &[String]) -> Vec<String> {
+    let mut all = asked.to_vec();
+    if !all.iter().any(|a| a == "POST_NOTIFICATIONS") {
+        all.push("POST_NOTIFICATIONS".into());
+    }
+    all
 }
 
 /// The manifest: one NativeActivity, resizable (windowed on tablets and desktops),
@@ -225,8 +240,8 @@ pub fn package_app(
         files: vec![],
         trees: vec![],
         debuggable,
-        permissions: info.android.permissions.clone(),
-        dex: None,
+        permissions: app_permissions(&info.android.permissions),
+        dex: Some(PEROX_UI_DEX.to_vec()),
         providers: vec![],
         icon: info.icon.clone(),
         activities: vec![],
@@ -275,10 +290,8 @@ pub fn build(s: &ApkSpec, id: &apksig::Identity, out: &std::path::Path) -> Resul
         zip.write_all(&png).map_err(|e| e.to_string())?;
     }
     if let Some(dex) = &s.dex {
-        let bytes =
-            std::fs::read(dex).map_err(|e| format!("couldn't read {}: {e}", dex.display()))?;
         zip.start_file("classes.dex", deflate).map_err(err)?;
-        zip.write_all(&bytes).map_err(|e| e.to_string())?;
+        zip.write_all(dex).map_err(|e| e.to_string())?;
     }
     let mut entries: Vec<(String, &PathBuf)> = s
         .libs

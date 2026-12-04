@@ -29,6 +29,17 @@ tokio = { workspace = true, optional = true }
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
 
+# Notifications (notify.rs): Windows' notification centre, macOS Notification Center,
+# the freedesktop service on Linux.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+notify-rust = "=4.19.0"
+
+# Android's own message boxes, toasts and notifications (android_native.rs), through
+# perox-ui's Java class; ndk-context has the activity and the VM.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.21.1"
+ndk-context = "=0.1.1"
+
 [dev-dependencies]
 slint = { workspace = true, features = ["renderer-software"] }
 

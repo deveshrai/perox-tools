@@ -22,6 +22,8 @@ pub struct Prefs {
     pub refresh_every: i32,
     pub official_alerts: bool,
     pub radar_zoom: u8,
+    /// Official alerts already sent as notifications (`<place>|<title>`), newest last.
+    pub notified: Vec<String>,
 }
 
 impl Default for Prefs {
@@ -54,6 +56,7 @@ impl Default for Prefs {
             refresh_every: 1,
             official_alerts: true,
             radar_zoom: 6,
+            notified: Vec::new(),
         }
     }
 }

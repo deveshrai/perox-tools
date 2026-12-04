@@ -4,7 +4,9 @@
 use perox_ui::msgbox;
 ```
 
-The operating system's own message box: an alert sheet on macOS, a task dialog on Windows, a GTK dialog on Linux. It is truly modal and blocks until it's answered, so the answer is on the next line.
+The operating system's own message box: an alert sheet on macOS, a task dialog on Windows, a GTK dialog on Linux, an AlertDialog on Android. It is truly modal and blocks until it's answered, so the answer is on the next line.
+
+On Android the buttons follow Android's order: the answer that goes ahead (OK, Yes, Save) on the right, Cancel beside it, and with three buttons the middle answer (No, Don't Save) on the left. Back answers Cancel (No for Yes/No, OK when it's the only button), and so does the app leaving the screen while the box is open.
 
 ## The one-line functions
 

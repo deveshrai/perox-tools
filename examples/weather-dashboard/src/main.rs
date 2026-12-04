@@ -711,9 +711,32 @@ fn fetch_selected(ui: Weak<MainWindow>, sh: Sh, store: Store) {
                 }
             }
         }
+        // A notification for each official alert not sent before (once, ever).
+        let fresh = {
+            let mut guard = lock(&sh);
+            let s = &mut *guard;
+            let mut fresh = Vec::new();
+            for (title, text, _) in &s.official {
+                let k = format!("{}|{title}", key(&place));
+                if !s.prefs.notified.contains(&k) {
+                    s.prefs.notified.push(k);
+                    fresh.push((title.clone(), text.clone()));
+                }
+            }
+            let over = s.prefs.notified.len().saturating_sub(100);
+            s.prefs.notified.drain(..over);
+            if !fresh.is_empty() {
+                store.save(&s.prefs);
+            }
+            fresh
+        };
+        let name = place.name.clone();
         on_ui(&ui, move |ui| {
             ui.set_busy(false);
             render_overview(ui, &lock(&sh));
+            for (title, text) in fresh {
+                let _ = perox_ui::notify::show(&format!("{title} · {name}"), &text);
+            }
         });
     });
 }
@@ -950,13 +973,7 @@ impl App {
     }
 
     fn toast(&self, ui: &MainWindow, msg: &str) {
-        ui.set_toast(msg.into());
-        let weak = ui.as_weak();
-        slint::Timer::single_shot(Duration::from_secs(4), move || {
-            if let Some(ui) = weak.upgrade() {
-                ui.set_toast("".into());
-            }
-        });
+        perox_ui::toast::show_long(ui, msg);
     }
 }
 

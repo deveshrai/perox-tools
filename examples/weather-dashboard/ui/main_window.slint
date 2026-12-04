@@ -26,7 +26,6 @@ export component MainWindow inherits Window {
     in-out property <bool> searching: false;
     in-out property <string> status: "Updated just now";
     in-out property <bool> busy: false;
-    in-out property <string> toast: "";
     in-out property <string> city: "Lisbon";
     in-out property <string> region: "Portugal";
     in-out property <string> local_time: "Wednesday 18:45";
@@ -771,23 +770,6 @@ export component MainWindow inherits Window {
                     }
                 }
             }
-        }
-    }
-    if root.toast != "" : toast_box := Rectangle {
-        background: #020617ee;
-        border-color: #ffffff1f;
-        border-radius: 12px;
-        border-width: 1px;
-        height: 40px;
-        width: min(520px, parent.width - 48px);
-        x: (parent.width - self.width) / 2 + 150px;
-        y: parent.height - self.height - 24px - root.safe-area-insets.bottom;
-        Text {
-            color: #f8fafc;
-            font-size: 13px;
-            horizontal-alignment: center;
-            text: root.toast;
-            vertical-alignment: center;
         }
     }
 }

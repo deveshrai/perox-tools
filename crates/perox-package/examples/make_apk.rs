@@ -37,7 +37,7 @@ fn main() {
         permissions: vec!["INTERNET".into(), "REQUEST_INSTALL_PACKAGES".into()],
         // DEX=<classes.dex>: PeroxIDE's ApkProvider (android/java), which hands the APKs
         // it builds to Android's installer.
-        dex: std::env::var_os("DEX").map(Into::into),
+        dex: std::env::var_os("DEX").map(|p| std::fs::read(p).expect("DEX: couldn't read it")),
         icon: std::env::var_os("ICON").map(Into::into),
         // With ApkProvider: ExportActivity, which saves APKs where the person chooses
         // (Theme.Translucent.NoTitleBar: no window of its own).

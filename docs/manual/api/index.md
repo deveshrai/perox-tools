@@ -1,6 +1,6 @@
 # perox_ui
 
-`perox_ui` is the runtime every PeroxIDE window app uses, on top of [Slint](https://slint.dev). Slint draws the window and runs its event loop. `perox_ui` adds what desktop apps need around that: native message boxes, the system's Open and Save dialogs, dialogs designed in `.slint`, work on another thread with progress, drawing in Rust, and tables from SQLite.
+`perox_ui` is the runtime every PeroxIDE window app uses, on top of [Slint](https://slint.dev). Slint draws the window and runs its event loop. `perox_ui` adds what desktop apps need around that: native message boxes, toasts and notifications, the system's Open and Save dialogs, dialogs designed in `.slint`, work on another thread with progress, drawing in Rust, and tables from SQLite.
 
 It ships inside your app, under MIT or Apache-2.0, so your app can use any licence you choose.
 
@@ -10,6 +10,8 @@ It ships inside your app, under MIT or Apache-2.0, so your app can use any licen
 |---|---|---|
 | `include_ui!()` | Brings in the windows `build.rs` compiled, with a handlers trait for each | [Generated code](generated.md) |
 | `msgbox` | Native message boxes: information, warning, error, OK/Cancel, Yes/No, your own buttons | [msgbox](msgbox.md) |
+| `toast` | A short message that shows for a moment and goes | [toast](toast.md) |
+| `notify` | A notification in the system's notification area | [notify](notify.md) |
 | `files` | The system's Open, Save and folder dialogs | [files](files.md) |
 | `dialog` | `exec` for dialogs designed in `.slint`, and the button that closed them | [dialog](dialog.md) |
 | `background` | Slow work on another thread, with progress shown in the window | [background](background.md) |

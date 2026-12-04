@@ -46,6 +46,8 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [perox_ui](api/index.md)
 - [Generated code](api/generated.md)
 - [msgbox](api/msgbox.md)
+- [toast](api/toast.md)
+- [notify](api/notify.md)
 - [files](api/files.md)
 - [dialog](api/dialog.md)
 - [background](api/background.md)
