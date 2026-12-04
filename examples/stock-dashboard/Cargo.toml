@@ -9,6 +9,9 @@ publish = false
 [package.metadata.peroxide]
 category = "finance"
 
+[package.metadata.peroxide.android]
+permissions = ["INTERNET"]
+
 [dependencies]
 perox-ui.workspace = true
 slint = { version = "=1.19.0" }

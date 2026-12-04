@@ -33,6 +33,9 @@ How the apps PeroxIDE makes run on Android.
   a window be made smaller than the app's smallest layout, which cut the app off at the
   right and bottom. The app is drawn at a smaller scale until it fits (the width always;
   the height in a desktop-style window), never below half the density's scale.
+- `androidwindowadapter.rs` (`touched`): a field focused at start brought up the soft
+  keyboard as soon as the app opened, covering half a phone's screen. It now waits for
+  the first touch; tapping the field brings it up as before.
 
 ## winit 0.30.13
 

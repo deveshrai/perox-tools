@@ -47,6 +47,10 @@ pub struct AndroidWindowAdapter {
     /// DeX, Android's desktop windowing), in pixels. The app is drawn below it (`offset`),
     /// in a window that much shorter, as on a desktop system; 0 elsewhere.
     caption: Cell<i32>,
+    /// PeroxIDE patch: whether the user has touched the app yet. A field focused at
+    /// start (`forward-focus`, `init`) doesn't bring up the soft keyboard over an app
+    /// that was only opened; tapping the field does (Slint asks again on a tap).
+    touched: Cell<bool>,
     /// PeroxIDE patch: the app's smallest layout (its window's minimum size), from the
     /// window properties. A desktop-style window can be made smaller than that, which a
     /// desktop system doesn't allow; the app is then drawn smaller (`fit_scale`) rather
@@ -131,9 +135,11 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
                         self.show_cursor_handles.get(),
                     )
                     .unwrap_or_else(|e| print_jni_error(&self.app, e));
-                self.java_helper
-                    .show_or_hide_soft_input(true)
-                    .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                if self.touched.get() {
+                    self.java_helper
+                        .show_or_hide_soft_input(true)
+                        .unwrap_or_else(|e| print_jni_error(&self.app, e));
+                }
 
                 if let Some(focus_item) =
                     WindowInner::from_pub(&self.window).focus_item.borrow().upgrade()
@@ -172,7 +178,9 @@ impl i_slint_core::window::WindowAdapterInternal for AndroidWindowAdapter {
 
         let props = match request {
             InputMethodRequest::Enable(props) => {
-                self.app.show_soft_input(true);
+                if self.touched.get() {
+                    self.app.show_soft_input(true);
+                }
                 props
             }
             InputMethodRequest::Update(props) => props,
@@ -240,6 +248,7 @@ impl AndroidWindowAdapter {
             light_system_bars: Cell::new(None),
             offset: Default::default(),
             caption: Cell::new(0),
+            touched: Cell::new(false),
             min_size: Cell::new(None),
             show_cursor_handles: Cell::new(false),
             long_press: RefCell::default(),
@@ -405,6 +414,7 @@ impl AndroidWindowAdapter {
                             InputStatus::Handled
                         }
                         MotionAction::Down => {
+                            self.touched.set(true);
                             let position = position_for_event(motion_event, offset, scale);
 
                             // A tap dismisses the text selection menu, like in native text fields.

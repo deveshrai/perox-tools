@@ -10,6 +10,9 @@ publish = false
 display-name = "Pop Stencil"
 category = "graphics-design"
 
+[package.metadata.peroxide.android]
+permissions = ["INTERNET"]
+
 [dependencies]
 perox-ui.workspace = true
 slint = { version = "=1.19.0" }
