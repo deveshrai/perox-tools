@@ -19,8 +19,14 @@ cd "$(dirname "$0")/.."
 T="$PEROX_ANDROID_TOOLCHAIN"
 base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 version="$base$suffix"
-# a=1, b=2, ...: each preview installs over the one before.
-code=$(printf '%d' "'$suffix"); code=$((code - 96))
+# From the whole version, so every preview installs over the one before, across
+# versions too: major*1000000 + minor*10000 + patch*100 + the letter (a=1, b=2, ...).
+# 0.8.3a is 80301. (It was the letter alone: 0.8.3a, code 1, wouldn't replace 0.8.1n.)
+letter=$(printf '%d' "'$suffix"); letter=$((letter - 96))
+IFS=. read -r v_major v_minor v_patch <<EOF2
+$base
+EOF2
+code=$((v_major * 1000000 + v_minor * 10000 + v_patch * 100 + letter))
 out="target-android/PeroxIDE-$version.apk"
 
 cargo build --release -p peroxide --lib --target aarch64-linux-android
