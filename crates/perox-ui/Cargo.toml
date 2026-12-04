@@ -35,10 +35,9 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 notify-rust = "=4.19.0"
 
 # Android's own message boxes, toasts and notifications (android_native.rs), through
-# perox-ui's Java class; ndk-context has the activity and the VM.
+# perox-ui's Java class.
 [target.'cfg(target_os = "android")'.dependencies]
 jni = "=0.21.1"
-ndk-context = "=0.1.1"
 
 [dev-dependencies]
 slint = { workspace = true, features = ["renderer-software"] }

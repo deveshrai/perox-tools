@@ -75,12 +75,17 @@ macro_rules! include_ui {
         /// Slint with `backend-android-activity-06` there.)
         #[cfg(target_os = "android")]
         #[unsafe(no_mangle)]
+        #[allow(clippy::main_recursion)]
         fn android_main(app: slint::android::AndroidApp) {
             // Android drops stderr: panics and errors go to its log (adb logcat).
             $crate::android::log_panics();
             if let Some(dir) = app.internal_data_path() {
                 $crate::android::set_files_dir(dir);
             }
+            // The Java VM and the activity, for the system's message boxes, toasts and
+            // notifications (ndk-context only has the Application).
+            let for_ui = app.clone();
+            $crate::android::set_activity(move || (for_ui.vm_as_ptr(), for_ui.activity_as_ptr()));
             if let Err(e) = slint::android::init(app) {
                 $crate::android::log(&format!("couldn't start Slint on Android: {e}"));
                 return;
@@ -171,6 +176,22 @@ pub mod android {
 
     pub fn files_dir() -> Option<std::path::PathBuf> {
         FILES_DIR.get().cloned()
+    }
+
+    type Handles = Box<dyn Fn() -> (*mut std::ffi::c_void, *mut std::ffi::c_void) + Send + Sync>;
+    static ACTIVITY: std::sync::OnceLock<Handles> = std::sync::OnceLock::new();
+
+    /// How to get the Java VM and the app's activity (both JNI pointers), from
+    /// android-activity's `AndroidApp` ([`include_ui!`] sets it).
+    pub fn set_activity(
+        f: impl Fn() -> (*mut std::ffi::c_void, *mut std::ffi::c_void) + Send + Sync + 'static,
+    ) {
+        let _ = ACTIVITY.set(Box::new(f));
+    }
+
+    /// The Java VM and the activity, if the app was started by [`include_ui!`].
+    pub(crate) fn activity() -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
+        ACTIVITY.get().map(|f| f())
     }
 
     /// Panics go to the log too, with where they happened.

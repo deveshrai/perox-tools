@@ -44,7 +44,9 @@ pub struct Line {
 
 thread_local! {
     /// Where `console.*` writes while a script runs (Boa's native functions can't
-    /// capture Rust state that isn't traced, so this is per thread).
+    /// capture Rust state that isn't traced, so this is per thread). (It is const:
+    /// clippy says otherwise only when building for Android.)
+    #[allow(clippy::missing_const_for_thread_local)]
     static OUT: RefCell<Vec<Line>> = const { RefCell::new(Vec::new()) };
 }
 

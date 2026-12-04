@@ -1,7 +1,7 @@
 //! Android's own message boxes, toasts and notifications, through perox-ui's Java class
 //! (`crates/perox-ui/java`, `dev.perox.ui.Native`), which PeroxIDE's packager adds to
-//! every app's APK. The activity and the Java VM come from `ndk-context`, which
-//! android-activity sets when the app starts.
+//! every app's APK. The activity and the Java VM come from android-activity's
+//! `AndroidApp`, which `include_ui!` hands to [`crate::android::set_activity`].
 #![allow(unsafe_code)]
 
 use jni::objects::{GlobalRef, JClass, JObject, JValue};
@@ -14,12 +14,13 @@ static CLASS: OnceLock<GlobalRef> = OnceLock::new();
 fn with_native<R>(
     f: impl FnOnce(&mut JNIEnv, &JObject, &JClass) -> jni::errors::Result<R>,
 ) -> Result<R, String> {
-    let ctx = ndk_context::android_context();
-    // SAFETY: android-activity sets the VM and the activity (a global reference) before
-    // the app's code runs, and they live as long as the app.
-    let vm = unsafe { JavaVM::from_raw(ctx.vm().cast()) }.map_err(|e| e.to_string())?;
+    // The activity itself: a dialog needs one (ndk-context's object is the Application).
+    let (vm, activity) = crate::android::activity().ok_or("the app wasn't started by perox_ui")?;
+    // SAFETY: android-activity's VM and activity (a global reference) live as long as
+    // the app.
+    let vm = unsafe { JavaVM::from_raw(vm.cast()) }.map_err(|e| e.to_string())?;
     let mut env = vm.attach_current_thread().map_err(|e| e.to_string())?;
-    let activity = unsafe { JObject::from_raw(ctx.context().cast()) };
+    let activity = unsafe { JObject::from_raw(activity.cast()) };
     let result = (|| {
         let class = match CLASS.get() {
             Some(c) => c.clone(),

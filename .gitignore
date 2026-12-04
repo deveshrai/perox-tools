@@ -8,3 +8,6 @@
 
 # Android port build output
 /target-android
+
+# Android builds made from inside a sample (cargo with android/env.sh)
+**/target-android/
