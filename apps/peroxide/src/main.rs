@@ -204,15 +204,22 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
     std::process::exit(0);
 }
 
-// Public: the same file is also the Android library, where nothing calls it.
-pub fn main() -> eframe::Result {
-    // Before any thread starts (the environment is changed below).
-    #[cfg(target_os = "linux")]
+/// A `WAYLAND_DISPLAY` whose socket isn't there (WSLg under systemd): use X11 instead
+/// (see `perox_platform::wayland_is_stale`). Must run before any thread starts.
+#[cfg(target_os = "linux")]
+#[allow(unsafe_code)]
+fn x11_if_wayland_is_stale() {
     if perox_platform::wayland_is_stale() {
         eprintln!("PeroxIDE: WAYLAND_DISPLAY's socket isn't there; using X11 (DISPLAY).");
         // SAFETY: the first thing the process does, before any other thread starts.
         unsafe { std::env::remove_var("WAYLAND_DISPLAY") };
     }
+}
+
+// Public: the same file is also the Android library, where nothing calls it.
+pub fn main() -> eframe::Result {
+    #[cfg(target_os = "linux")]
+    x11_if_wayland_is_stale();
     perf::started();
     // `peroxide --new-app <folder> [--template <id>]`: makes an app and exits, without a
     // window (scripts, and the release check that an installed IDE builds new apps).
