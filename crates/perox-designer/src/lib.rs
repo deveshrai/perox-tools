@@ -216,9 +216,10 @@ pub struct DrawnLayout {
     pub window: Option<Rect>,
     /// The selected element's property rows in the inspector, by property name.
     pub props: Vec<(String, Rect)>,
-    /// The inspector's fields: a property's value editor (by its name) and its "use
-    /// from code" toggle (`expose.<name>`), the Name (`#id`), Repeat / if (`#header`),
-    /// Action (`#action`) and New action (`#new-action`) fields.
+    /// The inspector's fields: a property's value editor (by its name), its "use from
+    /// code" toggle (`expose.<name>`) and reset button (`reset.<name>`), the Name
+    /// (`#id`), Repeat / if (`#header`), Action (`#action`) and New action
+    /// (`#new-action`) fields.
     pub fields: Vec<(String, Rect)>,
     /// The panels: palette, objects, properties, and the canvas between them.
     pub panels: Vec<(&'static str, Rect)>,
@@ -535,9 +536,7 @@ impl Designer {
 
     fn palette(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.panels.retain(|(n, _)| *n != "palette");
-        self.layout
-            .panels
-            .push(("palette", ui.clip_rect().intersect(ui.max_rect())));
+        self.layout.panels.push(("palette", ui.clip_rect()));
         ui.add_space(4.0);
         ui.add(
             egui::TextEdit::singleline(&mut self.palette_filter)
@@ -2623,9 +2622,7 @@ impl Designer {
 
     fn object_tree(&mut self, ui: &mut egui::Ui) {
         self.layout.panels.retain(|(n, _)| *n != "objects");
-        self.layout
-            .panels
-            .push(("objects", ui.clip_rect().intersect(ui.max_rect())));
+        self.layout.panels.push(("objects", ui.clip_rect()));
         let Some(c) = self.current().cloned() else {
             ui.weak("No component");
             return;
@@ -2678,9 +2675,7 @@ impl Designer {
         self.layout.props.clear();
         self.layout.fields.clear();
         self.layout.panels.retain(|(n, _)| *n != "properties");
-        self.layout
-            .panels
-            .push(("properties", ui.clip_rect().intersect(ui.max_rect())));
+        self.layout.panels.push(("properties", ui.clip_rect()));
         let Some(path) = self.selected.clone() else {
             ui.weak("Select an element to edit it.");
             return;
@@ -3324,9 +3319,15 @@ impl Designer {
                         }
                     }
                 }
-                if value.is_some()
-                    && small_icon_button(ui, Icon::X, "Reset to the default").clicked()
-                {
+                let reset = value
+                    .is_some()
+                    .then(|| small_icon_button(ui, Icon::X, "Reset to the default"));
+                if let Some(r) = &reset {
+                    self.layout
+                        .fields
+                        .push((format!("reset.{}", spec.name), r.rect));
+                }
+                if reset.is_some_and(|r| r.clicked()) {
                     self.apply(
                         actions,
                         edit::remove_property(source, comp, path, &spec.name),
