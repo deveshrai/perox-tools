@@ -195,17 +195,26 @@ class CodeTyper:
             return len(extra)
         # A call: `word()` with the cursor after it (no arguments), or `word(` with the
         # cursor inside and `)` ahead.
-        # A call with arguments: `word(placeholder` with `)` ahead, the placeholder
-        # selected so what's typed next replaces it (rust-analyzer's snippet).
-        if got.startswith(word + "(") and tail == ")" + tail0 and rest.startswith("("):
+        # A call or a generic type: rust-analyzer's snippet, `count_words(text,
+        # skip_numbers)` with the first placeholder selected (typing replaces it, Tab
+        # goes to the next). What matters is that it's selected; the snippet is then
+        # undone and the code typed as written.
+        opener = got[len(word):len(word) + 1]
+        if got.startswith(word) and opener in ("(", "<") and rest.startswith(opener):
             placeholder = got[len(word) + 1:]
-            if self.selection() == placeholder:
-                return 1
-            if placeholder:
-                self.r.log("complete", f"accepting `{word}` left its placeholder `{placeholder}` unselected: "
-                                       f"what's typed next goes after it")
+            self.stats["snippets"] = self.stats.get("snippets", 0) + 1
+            if placeholder and self.selection() != placeholder:
+                self.r.log("complete", f"accepting `{word}` put in `{got}`, its placeholder `{placeholder}` "
+                                       f"not selected: what's typed next goes after it")
                 self.stats.setdefault("accept_wrong", []).append(word)
-        # (The `)` ahead is typed over later, as the editor's own closers are.)
+            self.s.press("z", "primary")
+            time.sleep(0.4)
+            cur, col = self.line_and_col()
+            if (cur, col) != (cur0, col0):
+                self.r.log("fail", f"Undo after accepting `{word}` left `{cur.strip()[:80]}` (col {col}), "
+                                   f"not `{cur0.strip()[:80]}` (col {col0})")
+            self.s.type_text(word[k:])
+            return 0
         for extra, closer in (("()", ""), ("(", ")"), ("!()", ""), ("!(", ")")):
             if got == word + extra and tail == closer + tail0 and rest.startswith(extra):
                 return len(extra)
@@ -326,7 +335,8 @@ class CodeTyper:
         self.r.log("info", f"typed {len(lines)} lines; completions checked {st['checked']}, offered "
                            f"{st['offered']} ({st['low']} ranked low), missed {len(st['missed'])}; "
                            f"accepted from the popup {st.get('accepted', 0)} "
-                           f"({len(st.get('accept_wrong', []))} put in something else){timing}; "
+                           f"({st.get('snippets', 0)} call snippets, {len(st.get('accept_wrong', []))} put in "
+                           f"something else){timing}; "
                            f"popup past the window's edge {st.get('cut_off', 0)} of {st.get('placed', 0)}; "
                            f"buffer is the target: {same}")
         slow = [x for x in secs if x > 1.5]
