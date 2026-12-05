@@ -3851,6 +3851,8 @@ impl Designer {
                     _ => String::new(),
                 };
                 let typed_unit = std::cell::RefCell::new(None::<String>);
+                // Whether a number was typed and entered (not only dragged).
+                let entered = std::cell::Cell::new(false);
                 let current = shown.and_then(Value::as_f64);
                 let unset = current.is_none();
                 let mut n = current.unwrap_or(0.0);
@@ -3861,6 +3863,13 @@ impl Designer {
                 });
                 if kind == PropKind::Int {
                     dv = dv.fixed_decimals(0);
+                }
+                if kind != PropKind::Length {
+                    dv = dv.custom_parser(|t| {
+                        let n = t.trim().parse().ok();
+                        entered.set(n.is_some());
+                        n
+                    });
                 }
                 if kind == PropKind::Length {
                     // Typed with a unit (`100%`), it takes that unit.
@@ -3876,7 +3885,9 @@ impl Designer {
                             }
                             *typed_unit.borrow_mut() = Some(u.to_owned());
                         }
-                        num.parse().ok()
+                        let n = num.parse().ok();
+                        entered.set(n.is_some());
+                        n
                     });
                 }
                 let suffix = format!(" {unit}");
@@ -3890,6 +3901,8 @@ impl Designer {
                 // Typed with another unit, the same number is still a change (100px to 100%).
                 let typed_unit = typed_unit.into_inner();
                 let new_unit = typed_unit.as_ref().is_some_and(|u| *u != unit);
+                // Unset ("auto"), its number is 0 underneath: typing 0 is still setting it.
+                let set_unset = unset && entered.get();
                 let unit = typed_unit.unwrap_or(unit);
                 // Dragged, a length goes in whole pixels; typed, it keeps its fraction
                 // (a 1.5px border), to the hundredth.
@@ -3910,7 +3923,7 @@ impl Designer {
                 } else if r.drag_stopped() {
                     self.live.clear();
                     Some(text(n, false))
-                } else if r.changed() || new_unit {
+                } else if r.changed() || new_unit || set_unset {
                     Some(text(n, true))
                 } else {
                     None

@@ -1167,3 +1167,83 @@ fn the_children_slot_drops_on_the_objects_tree() {
         h.src
     );
 }
+
+/// An unset number shows "auto", 0 underneath: typing 0 still sets it (a grid
+/// child's `col: 0` was never written); clicking in and out sets nothing.
+#[test]
+fn typing_0_sets_an_unset_number() {
+    const FORM: &str = "import { GridBox } from \"std-widgets.slint\";\nexport component W inherits Window {\n    width: 400px;\n    height: 300px;\n    GridBox {\n        Rectangle { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Rectangle's row");
+    h.click(row);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    assert_eq!(h.designer.selected, Some(vec![0, 0]));
+    let section = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "#section-closed.Size and layout")
+        .map(|(_, r)| r.center())
+        .expect("Size and layout, closed");
+    h.click(section);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    assert_eq!(h.designer.selected, Some(vec![0, 0]), "still the Rectangle");
+    let field = |h: &Harness| {
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| k == "col")
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| {
+                let keys: Vec<&str> = h
+                    .designer
+                    .layout
+                    .fields
+                    .iter()
+                    .map(|(k, _)| k.as_str())
+                    .collect();
+                panic!(
+                    "selected {:?}: no col field in {keys:?}",
+                    h.designer.selected
+                )
+            })
+    };
+    // In and out (Enter on its "auto"): nothing.
+    let at = field(&h);
+    h.click(at);
+    h.key(egui::Key::Enter);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    assert!(!h.src.contains("col:"), "{}", h.src);
+    let at = field(&h);
+    h.click(at);
+    h.frame(vec![
+        Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        },
+        Event::Text("0".into()),
+    ]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("col: 0;"), "{}", h.src);
+}
