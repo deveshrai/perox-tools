@@ -50,9 +50,22 @@ pub fn find_manifest(path: &Path) -> Option<PathBuf> {
         .find(|p| p.exists())
 }
 
+/// `path` with symlinks resolved (on macOS and Linux): a project opened through a link
+/// (macOS's /tmp, a linked projects folder) has the paths rust-analyzer and cargo see,
+/// else rust-analyzer doesn't know its open files as the project's and offers nothing.
+/// Windows paths stay as given (its real paths are `\\?\` ones).
+fn real(path: &Path) -> PathBuf {
+    if cfg!(unix) {
+        path.canonicalize().unwrap_or_else(|_| path.to_owned())
+    } else {
+        path.to_owned()
+    }
+}
+
 impl Project {
     /// Opens the project containing `path` (a folder or a file in it).
     pub fn open(path: &Path, cargo: &Path) -> Result<Self, String> {
+        let path = &real(path);
         let manifest = find_manifest(path)
             .ok_or_else(|| format!("No Cargo.toml in {} or above it.", path.display()))?;
         let out = perox_platform::command(cargo)
@@ -77,6 +90,7 @@ impl Project {
     /// it (no toolchain yet, a broken one, or a Cargo.toml with a mistake in it): its
     /// files can still be edited and designed, and the mistake fixed. No packages.
     pub fn open_without_cargo(path: &Path) -> Result<Self, String> {
+        let path = &real(path);
         let manifest = find_manifest(path)
             .ok_or_else(|| format!("No Cargo.toml in {} or above it.", path.display()))?;
         let root = manifest.parent().unwrap_or(Path::new(".")).to_path_buf();
@@ -225,6 +239,24 @@ fn build(dir: &Path, count: &mut usize, limit: usize, depth: usize) -> Node {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_project_opened_through_a_symlink_has_its_real_path() {
+        let base = std::env::temp_dir().join(format!("perox-link-{}", std::process::id()));
+        let real_dir = base.join("real");
+        std::fs::create_dir_all(real_dir.join("src")).unwrap();
+        std::fs::write(
+            real_dir.join("Cargo.toml"),
+            "[package]\nname = \"linked\"\nversion = \"0.1.0\"\n",
+        )
+        .unwrap();
+        let link = base.join("link");
+        std::os::unix::fs::symlink(&real_dir, &link).unwrap();
+        let p = Project::open_without_cargo(&link.join("src")).unwrap();
+        assert_eq!(p.root, real_dir.canonicalize().unwrap());
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn opens_a_real_project_and_lists_files() {
