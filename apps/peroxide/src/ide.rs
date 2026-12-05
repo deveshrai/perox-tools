@@ -186,8 +186,10 @@ pub fn resolve(s: &AppState, inv: &Invocation, name: &str) -> Result<PathBuf, Co
                 "No project is open. Agents can only use files inside the open project.",
             ));
         };
-        let normal = normalize(&path);
-        if !normal.starts_with(normalize(&root)) {
+        // Compared as real paths: the same folder reached through a symlink (macOS's
+        // /tmp, a linked home or projects folder) is inside, and a symlink in the
+        // project that leads out of it isn't.
+        if !real_path(&path).starts_with(real_path(&root)) {
             return Err(err(format!(
                 "{} is outside the project ({}).",
                 path.display(),
@@ -196,6 +198,26 @@ pub fn resolve(s: &AppState, inv: &Invocation, name: &str) -> Result<PathBuf, Co
         }
     }
     Ok(path)
+}
+
+/// `path` with `.`, `..` and symlinks resolved: its nearest existing ancestor's real
+/// path, and the rest (not made yet) as written.
+pub fn real_path(path: &Path) -> PathBuf {
+    let normal = normalize(path);
+    let mut existing = normal.as_path();
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(real) = existing.canonicalize() {
+            return rest.iter().rev().fold(real, |p, c| p.join(c));
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                existing = parent;
+            }
+            _ => return normal,
+        }
+    }
 }
 
 /// Removes `.` and `..` without touching the disk (the file may not exist yet).
@@ -872,7 +894,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("designer.tree", "Form Tree", Access::Read)
-                .description("A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks. Also lists syntax errors and the preview's compile errors.")
+                .description("A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks; which element is selected in the designer. Also lists syntax errors and the preview's compile errors.")
                 .params(path_schema(json!({ "component": { "type": "string", "description": "Default: the file's main window" } }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -892,9 +914,17 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     );
                 }
                 let callbacks: Vec<String> = c.callbacks.iter().map(|cb| s_slice(&text, &cb.span)).collect();
+                // What's selected in the designer, as a path (`#0.1`; `#` the root).
+                let selected = s
+                    .docs
+                    .get(id)
+                    .and_then(|d| d.designer.as_ref())
+                    .and_then(|d| d.selected.clone())
+                    .map(|p| path_key(&p));
                 Ok(json!({
                     "components": doc.components.iter().map(|c| &c.name).collect::<Vec<_>>(),
                     "component": comp,
+                    "selected": selected,
                     "callbacks": callbacks,
                     "root": form_json(&c.root, &mut Vec::new()),
                     "errors": errors,
@@ -3457,6 +3487,27 @@ pub fn close_doc(s: &mut AppState, id: DocId, discard: bool) -> Result<Value, Co
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn real_paths_see_through_symlinks() {
+        let base = std::env::temp_dir().join(format!("perox-real-{}", std::process::id()));
+        let project = base.join("project");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(project.join("ui")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let linked = base.join("linked");
+        std::os::unix::fs::symlink(&project, &linked).unwrap();
+        std::os::unix::fs::symlink(&outside, project.join("escape")).unwrap();
+        let root = real_path(&project);
+        // The project through a link to it, a file not made yet: inside.
+        assert!(real_path(&linked.join("ui/new.slint")).starts_with(&root));
+        assert!(real_path(&project.join("ui/../ui/x.slint")).starts_with(&root));
+        // Out through a link in the project, or by `..`: outside.
+        assert!(!real_path(&project.join("escape/secret.txt")).starts_with(&root));
+        assert!(!real_path(&project.join("../outside/x")).starts_with(&root));
+        let _ = std::fs::remove_dir_all(&base);
+    }
 
     #[test]
     fn a_documents_folder_in_onedrive_is_seen() {

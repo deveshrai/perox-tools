@@ -1909,7 +1909,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks. Also lists syntax errors and the preview's compile errors.",
+      "description": "A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks; which element is selected in the designer. Also lists syntax errors and the preview's compile errors.",
       "id": "designer.tree",
       "params": {
         "properties": {

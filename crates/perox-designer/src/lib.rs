@@ -535,7 +535,9 @@ impl Designer {
 
     fn palette(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.panels.retain(|(n, _)| *n != "palette");
-        self.layout.panels.push(("palette", ui.max_rect()));
+        self.layout
+            .panels
+            .push(("palette", ui.clip_rect().intersect(ui.max_rect())));
         ui.add_space(4.0);
         ui.add(
             egui::TextEdit::singleline(&mut self.palette_filter)
@@ -2621,7 +2623,9 @@ impl Designer {
 
     fn object_tree(&mut self, ui: &mut egui::Ui) {
         self.layout.panels.retain(|(n, _)| *n != "objects");
-        self.layout.panels.push(("objects", ui.max_rect()));
+        self.layout
+            .panels
+            .push(("objects", ui.clip_rect().intersect(ui.max_rect())));
         let Some(c) = self.current().cloned() else {
             ui.weak("No component");
             return;
@@ -2674,7 +2678,9 @@ impl Designer {
         self.layout.props.clear();
         self.layout.fields.clear();
         self.layout.panels.retain(|(n, _)| *n != "properties");
-        self.layout.panels.push(("properties", ui.max_rect()));
+        self.layout
+            .panels
+            .push(("properties", ui.clip_rect().intersect(ui.max_rect())));
         let Some(path) = self.selected.clone() else {
             ui.weak("Select an element to edit it.");
             return;
