@@ -1247,3 +1247,43 @@ fn typing_0_sets_an_unset_number() {
     }
     assert!(h.src.contains("col: 0;"), "{}", h.src);
 }
+
+/// A font installed on the computer is chosen by its name, in the font menu (it
+/// offered only the project's font files, and "Add a font file…").
+#[test]
+fn an_installed_font_is_chosen_by_name() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Text { text: \"a\"; }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Text's row");
+    h.click(row);
+    h.frame(vec![]);
+    let field = |h: &Harness, k: &str| {
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no {k}"))
+    };
+    let menu = field(&h, "font-family");
+    h.click(menu);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    let name = field(&h, "font-family.#installed");
+    h.click(name);
+    h.frame(vec![Event::Text("Menlo".into())]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("font-family: \"Menlo\";"), "{}", h.src);
+}

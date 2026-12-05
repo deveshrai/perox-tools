@@ -3739,26 +3739,56 @@ impl Designer {
                 egui::ComboBox::from_id_salt(&key)
                     .selected_text(current.clone().unwrap_or_else(|| "default".into()))
                     .width(150.0)
+                    // Open while a font's name is typed into it.
+                    .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                     .show_ui(ui, |ui| {
                         for (family, file) in &fonts {
-                            if ui
+                            let r = ui
                                 .selectable_label(
                                     current.as_deref() == Some(family.as_str()),
                                     family,
                                 )
-                                .on_hover_text(file.as_str())
-                                .clicked()
-                            {
+                                .on_hover_text(file.as_str());
+                            self.layout
+                                .choices
+                                .push((format!("{}.{family}", spec.name), r.rect));
+                            if r.clicked() {
                                 picked = Some(perox_slint::syntax::quote(family));
+                                ui.close();
                             }
                         }
                         if !fonts.is_empty() {
                             ui.separator();
                         }
-                        if ui.button("Add a font file…").clicked()
-                            && let Some(rel) = self.choose_resource("fonts", &key)
+                        // A font installed on the computer (Menlo, Segoe UI): by its name.
+                        let name_key = format!("{key}/installed-font");
+                        let mut name = self.buffers.get(&name_key).cloned().unwrap_or_default();
+                        let r = ui.add(
+                            egui::TextEdit::singleline(&mut name)
+                                .hint_text("Installed font, by name")
+                                .desired_width(150.0),
+                        );
+                        self.layout
+                            .choices
+                            .push((format!("{}.#installed", spec.name), r.rect));
+                        if r.lost_focus()
+                            && ui.input(|i| i.key_pressed(egui::Key::Enter))
+                            && !name.trim().is_empty()
                         {
-                            picked = self.use_font(rel);
+                            picked = Some(perox_slint::syntax::quote(name.trim()));
+                            name.clear();
+                            ui.close();
+                        }
+                        self.buffers.insert(name_key, name);
+                        let r = ui.button("Add a font file…");
+                        self.layout
+                            .choices
+                            .push((format!("{}.#add-file", spec.name), r.rect));
+                        if r.clicked() {
+                            ui.close();
+                            if let Some(rel) = self.choose_resource("fonts", &key) {
+                                picked = self.use_font(rel);
+                            }
                         }
                     });
                 if let Some(file) = self.answer_for(&key)

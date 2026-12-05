@@ -102,6 +102,22 @@ class FormReplay:
             self.log("gap", f"{pkey(path)} {kind}.{name}: no field in the inspector (value {value})")
             return False
         m = STRING.match(value)
+        if m and name == "font-family":
+            # A drop-down of the project's fonts, and a field for an installed one.
+            family = m.group(1)
+            self.s.click(f"designer.field.{name}", settle=0.5)
+            if f"{name}.{family}" in self.s.fields():
+                self.s.click(f"designer.field.{name}.{family}", settle=0.5)
+                return True
+            if f"{name}.#installed" not in self.s.fields():
+                self.s.press("escape")
+                self.log("gap", f"{pkey(path)} {kind}.{name}: no way to choose the font `{family}`")
+                return False
+            self.s.click(f"designer.field.{name}.#installed", settle=0.3)
+            self.s.type_text(family)
+            self.s.press("return")
+            self.s.pause(0.6)
+            return True
         if m:
             self.s.type_field(name, m.group(1).replace('\\"', '"').replace("\\\\", "\\"))
             return True
