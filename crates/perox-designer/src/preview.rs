@@ -245,7 +245,19 @@ impl Preview {
             .filter(|d| d.level() == slint_interpreter::DiagnosticLevel::Error)
             .map(|d| {
                 let (line, col) = d.line_column();
-                format!("{line}:{col}: {}", d.message())
+                // In another file (a part the form uses): which one, or the line number
+                // points into the wrong file.
+                match d.source_file().filter(|f| *f != path) {
+                    Some(f) => format!(
+                        "{}:{line}:{col}: {}",
+                        f.file_name().map_or_else(
+                            || f.display().to_string(),
+                            |n| n.to_string_lossy().into_owned()
+                        ),
+                        d.message()
+                    ),
+                    None => format!("{line}:{col}: {}", d.message()),
+                }
             })
             .collect();
         let Some(def) = result.component(component) else {

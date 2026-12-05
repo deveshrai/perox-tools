@@ -1115,3 +1115,27 @@ fn a_typed_length_keeps_its_unit() {
     type_into(&mut h, "width", "120px");
     assert!(h.src.contains("width: 120px;"), "{}", h.src);
 }
+
+/// An error in a part the form uses names that part's file: a bare "6:26" pointed
+/// into the form, where line 6 was blank.
+#[test]
+fn an_error_in_a_used_part_names_its_file() {
+    let dir = std::env::temp_dir().join(format!("perox-part-error-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("card.slint"),
+        "export component Card inherits Rectangle {\n    in property <string> title: \"\";\n    in property <string> title: \"Card\";\n}\n",
+    )
+    .unwrap();
+    let form = "import { Card } from \"card.slint\";\nexport component W inherits Window {\n    Card { }\n}\n";
+    let path = dir.join("main.slint");
+    std::fs::write(&path, form).unwrap();
+    let h = Harness::at(form, &path);
+    let diags = &h.designer.preview.diagnostics;
+    assert!(
+        diags.iter().any(|d| d.starts_with("card.slint:")),
+        "{diags:?}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
