@@ -213,7 +213,7 @@ class FormReplay:
         if not self.s.find("designer.palette.@children", "designer.panel.palette", tries=24):
             self.log("gap", f"{pkey(path)}: no Children entry in the palette for its @children")
             return
-        self.s.drag("designer.palette.@children", (f"designer.object.{pkey(path)}", 0.5, 0.5))
+        self.s.drag("designer.palette.@children", self.tree_target(path))
         self.s.pause(0.8)
         if "@children" not in open(self.form, encoding="utf-8").read() and not self._has_slot():
             self.log("fail", f"{pkey(path)}: the Children entry dropped on its row didn't add @children")
@@ -361,7 +361,7 @@ class FormReplay:
             # its row in the Objects tree takes the drop, as a person would use it.
             if self.s.find(f"designer.object.{pkey(parent_path)}", "designer.panel.objects"):
                 self.log("info", f"{pkey(parent_path)} isn't in sight on the canvas; dropped on its row in the Objects tree")
-                return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+                return self.tree_target(parent_path)
             raise
         seen = [i for i, k in enumerate(kids) if k not in NON_VISUAL]
         if not seen:
@@ -370,7 +370,7 @@ class FormReplay:
             # A project component (a Card): where its children go is its own (often a
             # layout, where the drop point picks the place in line). On its row in the
             # Objects tree, a drop goes last.
-            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+            return self.tree_target(parent_path)
         if parent_kind not in LAYOUTS:
             # Placed freely: anywhere in it that isn't inside a child it would go into.
             inside = []
@@ -386,7 +386,7 @@ class FormReplay:
                     return (parent, fx, fy)
             # No room on the canvas: on its row in the Objects tree instead.
             self.log("info", f"{pkey(parent_path)}: its children cover it; dropped on its row in the Objects tree")
-            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+            return self.tree_target(parent_path)
         kids = [kids[i] for i in seen]
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
@@ -398,13 +398,20 @@ class FormReplay:
             gap = (P["x"] + P["w"]) - (L["x"] + L["w"])
             if gap < 3:
                 self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
-                return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+                return self.tree_target(parent_path)
             return (parent, ((L["x"] + L["w"] + gap / 2) - P["x"]) / P["w"], 0.5)
         gap = (P["y"] + P["h"]) - (L["y"] + L["h"])
         if gap < 3:
             self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
-            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+            return self.tree_target(parent_path)
         return (parent, 0.5, ((L["y"] + L["h"] + gap / 2) - P["y"]) / P["h"])
+
+    def tree_target(self, path):
+        """The element's row in the Objects tree as a drop target, scrolled into sight."""
+        key = f"designer.object.{pkey(path)}"
+        if not self.s.find(key, "designer.panel.objects", tries=40):
+            raise NotOnScreen(f"`{key}` isn't in the Objects tree, even scrolled")
+        return (key, 0.5, 0.5)
 
     def add_children(self, parent_path, children, have=0, parent_kind="VerticalBox", kids=None):
         kids = list(kids or [])
