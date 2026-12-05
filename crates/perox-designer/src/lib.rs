@@ -452,7 +452,7 @@ impl Designer {
                         .auto_shrink([false, true])
                         .show(ui, |ui| {
                             let _s = prof::scope("object tree");
-                            self.object_tree(ui)
+                            self.object_tree(ui, source, &mut actions)
                         });
                     ui.separator();
                     egui::ScrollArea::vertical()
@@ -2638,7 +2638,7 @@ impl Designer {
 
     // ---- object tree ----
 
-    fn object_tree(&mut self, ui: &mut egui::Ui) {
+    fn object_tree(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.panels.retain(|(n, _)| *n != "objects");
         self.layout.panels.push(("objects", ui.clip_rect()));
         let Some(c) = self.current().cloned() else {
@@ -2684,6 +2684,104 @@ impl Designer {
         if let Some(p) = clicked {
             self.selected = Some(p);
             self.error = None;
+        }
+        self.tree_drop(ui, &c, source, actions);
+    }
+
+    /// A widget from the palette dropped on a row of the Objects tree: into that element
+    /// when it takes children, else after it in its parent. (On the canvas, a child
+    /// that fills its parent, like a layout in a card, leaves nowhere to drop into the
+    /// parent itself.)
+    fn tree_drop(
+        &mut self,
+        ui: &egui::Ui,
+        c: &perox_slint::syntax::Component,
+        source: &str,
+        actions: &mut Vec<Action>,
+    ) {
+        let Some(drag) = DragAndDrop::payload::<Drag>(ui.ctx()) else {
+            return;
+        };
+        let (kind, moving) = match &*drag {
+            Drag::New(k) => (k.clone(), None),
+            Drag::Move(p) => match c.at(p) {
+                Some(e) => (e.kind.clone(), Some(p.clone())),
+                None => return,
+            },
+        };
+        let kind = &kind;
+        if catalog::is_non_visual(kind) {
+            return; // the tray takes those
+        }
+        let Some(pos) = ui.ctx().pointer_hover_pos() else {
+            return;
+        };
+        let Some((path, row)) = self
+            .layout
+            .objects
+            .iter()
+            .find(|(_, r)| r.contains(pos))
+            .cloned()
+        else {
+            return;
+        };
+        let Some(el) = c.at(&path) else {
+            return;
+        };
+        let kind_of = |p: &[usize]| c.at(p).map(|e| e.kind.clone()).unwrap_or_default();
+        let target = if catalog::accepts(&el.kind, kind) {
+            Some((path.clone(), usize::MAX, true))
+        } else if let Some((last, parent)) = path.split_last()
+            && catalog::accepts(&kind_of(parent), kind)
+        {
+            Some((parent.to_vec(), last + 1, false))
+        } else {
+            None
+        };
+        let Some((parent, index, into)) = target else {
+            return;
+        };
+        // Not into itself or what's inside it.
+        if let Some(from) = &moving
+            && parent.starts_with(from)
+        {
+            return;
+        }
+        let accent = ui.visuals().selection.bg_fill;
+        let painter = ui.ctx().layer_painter(egui::LayerId::new(
+            egui::Order::Foreground,
+            Id::unique("designer_tree_drop"),
+        ));
+        if into {
+            painter.rect_stroke(row, 3.0, Stroke::new(2.0, accent), StrokeKind::Inside);
+        } else {
+            painter.hline(row.x_range(), row.bottom(), Stroke::new(2.0, accent));
+        }
+        if !ui.input(|i| i.pointer.any_released()) {
+            return;
+        }
+        let kind = kind.clone();
+        DragAndDrop::clear_payload(ui.ctx());
+        let Some(from) = moving else {
+            self.add(source, &kind, &parent, index, &[], actions);
+            return;
+        };
+        if drop::is_noop(&from, &parent, index) {
+            return;
+        }
+        let new_path = drop::moved_path(&from, &parent, index);
+        let comp = c.name.clone();
+        let mut work = source.to_owned();
+        let mut result = free::step(
+            &mut work,
+            edit::move_element(source, &comp, &from, &parent, index),
+        );
+        // Into a layout: a position means nothing there.
+        if catalog::is_layout(&kind_of(&parent)) {
+            result = result.and_then(|()| free::strip(&mut work, &comp, &new_path, free::GEOMETRY));
+        }
+        if self.apply_text(actions, source, result.map(|()| work)) {
+            self.selected = Some(new_path);
         }
     }
 
@@ -4383,10 +4481,14 @@ fn tree_node(
         Align::Center,
     );
     let mut row = |ui: &mut egui::Ui| {
-        let r = ui.add(egui::Button::selectable(
-            is_sel,
-            (catalog::icon(&el.kind).image(ui), text.clone()),
-        ));
+        let r = ui.add(
+            egui::Button::selectable(is_sel, (catalog::icon(&el.kind).image(ui), text.clone()))
+                .sense(Sense::click_and_drag()),
+        );
+        // Dragged to another row: moved there (the root stays).
+        if r.drag_started() && !path.is_empty() {
+            DragAndDrop::set_payload(ui.ctx(), Drag::Move(path.clone()));
+        }
         if reveal == Some(path.as_slice()) {
             r.scroll_to_me(None);
         }

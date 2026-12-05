@@ -979,3 +979,60 @@ fn a_dropped_paths_starting_values_can_be_reset() {
         );
     }
 }
+
+/// Where a child fills its parent (a layout in a card), the parent can still take a
+/// widget: dropped on its row in the Objects tree. Dropped on a row that can't hold
+/// children, it goes after that element.
+#[test]
+fn widgets_can_be_dropped_on_the_objects_tree() {
+    const PART: &str = "export component Tile inherits Rectangle {\n    min-width: 120px;\n    min-height: 150px;\n    VerticalLayout {\n        padding: 12px;\n        Text { text: \"a\"; }\n    }\n}\n";
+    let mut h = Harness::new(PART);
+    let row = |h: &Harness, p: &[usize]| {
+        h.designer
+            .layout
+            .objects
+            .iter()
+            .find(|(q, _)| q == p)
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no row {p:?}"))
+    };
+    let to = row(&h, &[]);
+    let from = h.palette("TouchArea").center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let doc = perox_slint::parse(&h.src);
+    let root = &doc.components[0].root;
+    assert_eq!(root.children.len(), 2, "{}", h.src);
+    assert_eq!(root.children[1].kind, "TouchArea", "{}", h.src);
+    assert!(
+        root.children[1].num_prop("x").is_none(),
+        "no drop point: {}",
+        h.src
+    );
+
+    let to = row(&h, &[0, 0]);
+    let from = h.palette("Text").center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let doc = perox_slint::parse(&h.src);
+    let layout = &doc.components[0].root.children[0];
+    assert_eq!(layout.children.len(), 2, "after the Text: {}", h.src);
+    assert_eq!(doc.components[0].root.children.len(), 2, "{}", h.src);
+
+    // A row dragged onto another moves its element there.
+    let from = row(&h, &[0, 0]);
+    let to = row(&h, &[]);
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let doc = perox_slint::parse(&h.src);
+    let root = &doc.components[0].root;
+    assert_eq!(root.children.len(), 3, "moved out of the layout: {}", h.src);
+    assert_eq!(root.children[0].children.len(), 1, "{}", h.src);
+    assert_eq!(root.children[2].kind, "Text", "{}", h.src);
+}

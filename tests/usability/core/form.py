@@ -295,27 +295,33 @@ class FormReplay:
             for i in seen:
                 if kids[i] in CONTAINERS:
                     try:
-                        inside.append(self.s.locate(f"designer.element.{pkey(parent_path + [i])}"))
+                        inside.append(self.s.rect(f"designer.element.{pkey(parent_path + [i])}"))
                     except Exception:
                         pass
             for fx, fy in ((0.5, 0.5), (0.1, 0.1), (0.9, 0.9), (0.1, 0.9), (0.9, 0.1), (0.5, 0.05), (0.5, 0.95)):
                 x, y = P["x"] + fx * P["w"], P["y"] + fy * P["h"]
                 if not any(r["x"] <= x <= r["x"] + r["w"] and r["y"] <= y <= r["y"] + r["h"] for r in inside):
                     return (parent, fx, fy)
-            self.log("warn", f"{pkey(parent_path)}: its children cover it; dropping on its middle")
-            return (parent, 0.5, 0.5)
+            # No room on the canvas: on its row in the Objects tree instead.
+            self.log("info", f"{pkey(parent_path)}: its children cover it; dropped on its row in the Objects tree")
+            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
         kids = [kids[i] for i in seen]
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
         horiz = parent_kind in HORIZONTAL
         if kids[-1] not in CONTAINERS:
             return (last, 0.92, 0.5) if horiz else (last, 0.5, 0.92)
+        # The room after the last child (points).
         if horiz:
             gap = (P["x"] + P["w"]) - (L["x"] + L["w"])
+            if gap < 3:
+                self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
+                return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
             return (parent, ((L["x"] + L["w"] + gap / 2) - P["x"]) / P["w"], 0.5)
         gap = (P["y"] + P["h"]) - (L["y"] + L["h"])
         if gap < 3:
-            self.log("warn", f"{pkey(parent_path)}: only {gap:.1f} pt after its last child to drop into")
+            self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
+            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
         return (parent, 0.5, ((L["y"] + L["h"] + gap / 2) - P["y"]) / P["h"])
 
     def add_children(self, parent_path, children, have=0, parent_kind="VerticalBox", kids=None):

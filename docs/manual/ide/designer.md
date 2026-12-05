@@ -11,7 +11,7 @@ A `.slint` file opens in the designer: the window as it will look, drawn by Slin
 | **Palette** (left) | Every element you can add, by group: layouts, containers, widgets, menus, and the project's own components. Drag one onto the canvas or into the object tree; double-click to add it to the selection. **Filter** finds one by name |
 | **Canvas** (middle) | The window, live. Click to select, drag to move, drag a handle to resize |
 | **Toolbar** (over the canvas) | Undo, redo, delete; align and distribute; lay out and break layout; tab order; the style to preview in; light or dark |
-| **Object tree** (right) | Every element, nested as in the file. Drag to reorder or move into another |
+| **Object tree** (right) | Every element, nested as in the file. Drag a row onto another to move it: into that element when it holds children, else after it. A widget from the palette dropped on a row goes there the same way: the way into a card or window whose layout fills it |
 | **Inspector** (right, under the tree) | The selected element's name (its id), properties and events |
 | **Component tray** (under the canvas) | What the window has but doesn't draw: its menu bar and timers |
 | **Design / Source** | Switches between the designer and the `.slint` text. Edits in either show in both |
