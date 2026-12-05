@@ -26,9 +26,12 @@ class Driver:
         """Moves and sizes the window, as dragging its title bar and edge would."""
         raise NotImplementedError
 
-    def content_origin(self, content):
-        """The screen point of the window content's top-left, given the content's size
-        as the IDE reports it ({"w", "h"} points)."""
+    zoom = 1.0  # the IDE's own interface size (scenario `zoom`)
+
+    def screen_point(self, loc, fx, fy):
+        """The screen point at (fx, fy) of a view.locate answer's rect. The answer has
+        the rect as fractions of the window's content (x, y, w, h) and in the IDE's
+        points; drivers map whichever suits their screen."""
         raise NotImplementedError
 
     # Safety
@@ -89,4 +92,7 @@ def get(platform):
     if platform == "mac":
         from drivers.mac import MacDriver
         return MacDriver()
+    if platform == "windows":
+        from drivers.windows import WindowsDriver
+        return WindowsDriver()
     raise SystemExit(f"no driver for {platform} yet (mac; windows and android are next)")

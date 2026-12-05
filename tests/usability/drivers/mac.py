@@ -162,10 +162,14 @@ class MacDriver(Driver):
         self._post(Quartz.kCGEventLeftMouseUp, x1, y1)
         time.sleep(0.2)
 
-    def content_origin(self, content):
+    def screen_point(self, loc, fx, fy):
+        """The IDE's points are macOS points times its zoom; the title bar is what's left
+        of the window's height above the content."""
         b = self.window_bounds()
-        title = b["h"] - content["h"]
-        return b["x"], b["y"] + title
+        z = self.zoom or 1.0
+        title = b["h"] - loc["window"]["h"] * z
+        r = loc["points"]
+        return b["x"] + (r["x"] + r["w"] * fx) * z, b["y"] + title + (r["y"] + r["h"] * fy) * z
 
     # Safety
 

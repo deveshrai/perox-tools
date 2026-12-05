@@ -103,6 +103,7 @@ def main():
                 status = "error"
                 try:
                     ide.start(pidfile)
+                    driver.zoom = scen.get("zoom") or 1.0
                     driver.attach(ide.pid)
                     s = Session(ide, driver, report, pace)
                     flow.run_sample(s, REPO, dump, sample, scen, work)

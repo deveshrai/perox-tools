@@ -36,11 +36,9 @@ class Session:
 
     def keys(self, prefix=""):
         """The locate keys on screen now that start with `prefix`."""
-        ok, v = self.ide.call("view.locate", {"what": "zz-none"})
-        text = str(v)
-        if "On screen now: " not in text:
-            return []
-        return [k for k in text.split("On screen now: ")[1].split(", ") if k.startswith(prefix)]
+        ok, v = self.ide.call("view.locate", {})
+        keys = v.get("keys", []) if ok and isinstance(v, dict) else []
+        return [k for k in keys if k.startswith(prefix)]
 
     def on_screen(self, key):
         return self.ide.call("view.locate", {"what": key})[0]
@@ -50,10 +48,7 @@ class Session:
 
     def point(self, key, fx=0.5, fy=0.5):
         """`key`'s point at (fx, fy) of its rect, on the screen."""
-        loc = self.locate(key)
-        r = loc["points"]
-        ox, oy = self.driver.content_origin(loc["window"])
-        return ox + r["x"] + r["w"] * fx, oy + r["y"] + r["h"] * fy
+        return self.driver.screen_point(self.locate(key), fx, fy)
 
     def settled(self, key, timeout=2.0):
         """`key`'s rect once it stops moving (scrolling is animated)."""
@@ -98,10 +93,7 @@ class Session:
         return None
 
     def scroll_at(self, within, lines):
-        p = self.rect(within)
-        loc = self.locate(within)
-        ox, oy = self.driver.content_origin(loc["window"])
-        cx, cy = ox + p["x"] + p["w"] / 2, oy + p["y"] + p["h"] / 2
+        cx, cy = self.point(within)
         self.driver.guard(cx, cy)
         self.driver.scroll(cx, cy, lines)
 
@@ -150,9 +142,7 @@ class Session:
         raise NotOnScreen(f"couldn't scroll {key} ({fx:.2f}, {fy:.2f}) into view in {within}")
 
     def _centre(self, within):
-        p = self.rect(within)
-        ox, oy = self.driver.content_origin(self.locate(within)["window"])
-        return ox + p["x"] + p["w"] / 2, oy + p["y"] + p["h"] / 2
+        return self.point(within)
 
     def find(self, key, within="designer.panel.properties", tries=16):
         """Whether `key` exists, scrolling `within` to look for it."""
