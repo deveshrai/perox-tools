@@ -14,7 +14,7 @@ class Report:
         self.shots = []
         self.t0 = time.time()
         os.makedirs(run_dir, exist_ok=True)
-        self._log = open(os.path.join(run_dir, "log.txt"), "a")
+        self._log = open(os.path.join(run_dir, "log.txt"), "a", encoding="utf-8")
 
     def log(self, kind, msg):
         t = time.time() - self.t0
@@ -55,6 +55,6 @@ class Report:
         out = dict(self.meta, took=round(time.time() - self.t0, 1), entries=self.entries,
                    screenshots=[os.path.basename(s) for s in self.shots if os.path.exists(s)],
                    counts={k: self.count(k) for k in KINDS}, **self.data)
-        with open(os.path.join(self.dir, "result.json"), "w") as f:
+        with open(os.path.join(self.dir, "result.json"), "w", encoding="utf-8") as f:
             json.dump(out, f, indent=1)
         return out

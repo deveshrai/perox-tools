@@ -52,6 +52,13 @@ def slintdump(path):
 
 
 def main():
+    # Findings can hold any character (a minus sign, a degree): never a crash on a console
+    # whose code page lacks it (Windows).
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--sample", action="append", help="a sample under examples/ (repeatable), or all")
     ap.add_argument("--scenario", action="append", help="from scenarios.json (repeatable); default: default")
