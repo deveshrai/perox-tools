@@ -16,6 +16,9 @@ NON_VISUAL = ("Timer", "MenuBar")
 # Parents that place their children themselves; anything else places them freely.
 LAYOUTS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
            "GridLayout")
+# Built-in parents that place children freely (by x and y).
+FREE = ("Rectangle", "Window", "Dialog", "PopupWindow", "TouchArea", "Flickable", "ContextMenuArea",
+        "Tab", "GroupBox", "ScrollView", "")
 CONTAINERS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
               "GridLayout", "Rectangle", "GroupBox", "ScrollView", "TabWidget", "Tab", "Flickable",
               "TouchArea")
@@ -359,6 +362,11 @@ class FormReplay:
         seen = [i for i, k in enumerate(kids) if k not in NON_VISUAL]
         if not seen:
             return (parent, 0.5, 0.5)
+        if parent_kind not in LAYOUTS and parent_kind not in FREE:
+            # A project component (a Card): where its children go is its own (often a
+            # layout, where the drop point picks the place in line). On its row in the
+            # Objects tree, a drop goes last.
+            return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
         if parent_kind not in LAYOUTS:
             # Placed freely: anywhere in it that isn't inside a child it would go into.
             inside = []
