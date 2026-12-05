@@ -116,6 +116,10 @@ def main():
                     raise
                 except Exception as e:
                     report.log("fail", f"stopped: {e}")
+                    try:
+                        report.screenshot(s, "stopped")
+                    except Exception:
+                        pass
                     report.data["traceback"] = traceback.format_exc()
                     driver.release_mods()
                 finally:
