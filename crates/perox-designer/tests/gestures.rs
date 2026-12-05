@@ -867,4 +867,7 @@ fn a_parts_root_has_its_size_in_the_inspector() {
     for want in ["min-height", "preferred-width", "horizontal-stretch"] {
         assert!(fields.contains(&want), "no {want} in {fields:?}");
     }
+    // Its sections' headers can be found (and which are closed).
+    assert!(fields.contains(&"#section.Size and layout"), "{fields:?}");
+    assert!(fields.contains(&"#section-closed.Animations"), "{fields:?}");
 }

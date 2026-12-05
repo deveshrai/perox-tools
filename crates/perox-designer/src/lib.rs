@@ -2807,18 +2807,20 @@ impl Designer {
             }
         }
         if perox_slint::data::target(&el.kind).is_some() {
-            egui::CollapsingHeader::new("Data")
+            let r = egui::CollapsingHeader::new("Data")
                 .default_open(true)
                 .show(ui, |ui| self.data_rows(ui, &c, &el, &path, source, actions));
+            self.note_section("Data", &r);
         }
         let known: Vec<PropSpec> = spec.map(|k| k.props.to_vec()).unwrap_or(custom);
         ui.add_space(4.0);
         if !known.is_empty() {
-            egui::CollapsingHeader::new("Properties")
+            let r = egui::CollapsingHeader::new("Properties")
                 .default_open(true)
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &known, source, actions)
                 });
+            self.note_section("Properties", &r);
         }
         let geometry = catalog::has_geometry(&el.kind);
         let free_child = geometry && self.in_free_parent(&path);
@@ -2839,11 +2841,12 @@ impl Designer {
             layout.extend_from_slice(catalog::GRID_CHILD);
         }
         if !layout.is_empty() {
-            egui::CollapsingHeader::new("Size and layout")
+            let r = egui::CollapsingHeader::new("Size and layout")
                 .default_open(free_child || part_root)
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &layout, source, actions)
                 });
+            self.note_section("Size and layout", &r);
         }
         // Properties in the file the catalog doesn't know (components, expressions).
         let other: Vec<PropSpec> = el
@@ -2862,11 +2865,12 @@ impl Designer {
             })
             .collect();
         if !other.is_empty() {
-            egui::CollapsingHeader::new("Other")
+            let r = egui::CollapsingHeader::new("Other")
                 .default_open(true)
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &other, source, actions)
                 });
+            self.note_section("Other", &r);
         }
 
         // Animations: properties that change smoothly instead of jumping.
@@ -2882,11 +2886,12 @@ impl Designer {
             .map(|p| p.name.to_string())
             .collect();
         if !animatable.is_empty() || !el.animations.is_empty() {
-            egui::CollapsingHeader::new("Animations")
+            let r = egui::CollapsingHeader::new("Animations")
                 .default_open(!el.animations.is_empty())
                 .show(ui, |ui| {
                     self.animation_rows(ui, &c.name, &el, &path, &animatable, source, actions)
                 });
+            self.note_section("Animations", &r);
         }
 
         if path.is_empty()
@@ -2912,11 +2917,12 @@ impl Designer {
         }
         let events = catalog::events(&el.kind);
         if !events.is_empty() {
-            egui::CollapsingHeader::new("Events")
+            let r = egui::CollapsingHeader::new("Events")
                 .default_open(true)
                 .show(ui, |ui| {
                     self.events(ui, &c, &el, &path, events, source, actions)
                 });
+            self.note_section("Events", &r);
         }
     }
 
@@ -3027,7 +3033,7 @@ impl Designer {
         };
         if path.is_empty() {
             self.declarations(ui, c, source, out);
-            egui::CollapsingHeader::new("Actions")
+            let r = egui::CollapsingHeader::new("Actions")
                 .default_open(true)
                 .show(ui, |ui| {
                     if list.is_empty() {
@@ -3065,6 +3071,7 @@ impl Designer {
                         }
                     });
                 });
+            self.note_section("Actions", &r);
             return;
         }
         // Built-in buttons and menu items, and project components with a parameterless
@@ -3154,7 +3161,7 @@ impl Designer {
         source: &str,
         out: &mut Vec<Action>,
     ) {
-        egui::CollapsingHeader::new("Declared properties")
+        let r = egui::CollapsingHeader::new("Declared properties")
             .default_open(!c.is_window())
             .show(ui, |ui| {
                 for p in c.properties.iter().filter(|p| p.alias.is_none()) {
@@ -3227,6 +3234,7 @@ impl Designer {
                     }
                 });
             });
+        self.note_section("Declared properties", &r);
     }
 
     /// Building menus: a menu bar takes menus; a menu takes items, separators and
@@ -3909,6 +3917,18 @@ impl Designer {
                 self.text_field(ui, &key, &current, false)
                     .filter(|t| !t.trim().is_empty())
             }
+        }
+    }
+
+    /// A section's header, for view.locate: `#section.<title>`, and `#section-closed.<title>`
+    /// while it's closed (its fields aren't drawn then).
+    fn note_section<R>(&mut self, title: &str, r: &egui::CollapsingResponse<R>) {
+        let rect = r.header_response.rect;
+        self.layout.fields.push((format!("#section.{title}"), rect));
+        if r.body_returned.is_none() {
+            self.layout
+                .fields
+                .push((format!("#section-closed.{title}"), rect));
         }
     }
 

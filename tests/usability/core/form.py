@@ -78,7 +78,15 @@ class FormReplay:
     # Properties
 
     def has_field(self, name):
-        return self.s.find(f"designer.field.{name}")
+        """Whether the inspector has `name`, scrolling to it and opening closed sections
+        (Size and layout, Animations…) to look for it."""
+        if self.s.find(f"designer.field.{name}"):
+            return True
+        for key in [k for k in self.s.fields_now() if k.startswith("#section-closed.")]:
+            self.s.click(f"designer.field.{key}", settle=0.5)
+            if self.s.find(f"designer.field.{name}"):
+                return True
+        return False
 
     def set_prop(self, path, name, value, kind):
         # Already so (a template's value): nothing to do.
