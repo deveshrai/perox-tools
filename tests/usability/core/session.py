@@ -133,8 +133,10 @@ class Session:
                 continue
             # Its middle well inside: where a click lands. A field scrolled out of sight
             # below is a line of no height just under the view: scrolled down to.
+            # A sliver at the edge (a row cut off by the panel's edge reports just its
+            # visible part, a point high) isn't in sight: its middle must be 6 points in.
             cy = r["y"] + r["h"] / 2
-            margin = min(r["h"] / 2, 6)
+            margin = 6
             if r["h"] > 0 and p["y"] + margin <= cy <= p["y"] + p["h"] - margin:
                 return
             if r["h"] <= 0:
