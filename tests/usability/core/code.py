@@ -294,6 +294,18 @@ class CodeTyper:
                    and buf[line].strip() == lines[n].strip() and lines[n].strip() in CLOSERS):
                 self.s.press("down")
                 time.sleep(0.08)
+                have, need = self.indent_of(buf[line]), self.indent_of(lines[n])
+                if have != need:
+                    # The editor put its closer at another depth: noted, and put right
+                    # by hand (Home goes to the text's start; Backspace or Tab there).
+                    self.r.log("warn", f"the editor's closer `{lines[n].strip()}` on line {line + 1} is "
+                                       f"indented {have}, the code wants {need} (after `{lines[n - 1].strip()[:50]}`)")
+                    self.s.press("home")
+                    time.sleep(0.08)
+                    key = "tab" if have < need else "delete"
+                    for _ in range((abs(need - have) + 3) // 4):
+                        self.s.press(key)
+                        time.sleep(0.08)
                 self.s.press("end")
                 time.sleep(0.1)
                 line += 1
