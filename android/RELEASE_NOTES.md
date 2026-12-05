@@ -18,6 +18,18 @@ One APK holds the whole kit; nothing is downloaded:
 
 ## New in this preview
 
+- **Every sample fits a phone.** Below 720 px wide the samples rearrange: card rows
+  stack, the page scrolls, side rails become a bottom tab bar or a menu, and
+  three-panel apps show one panel at a time with a switcher at the top. Wide windows
+  look as before. All of it was made in the form designer.
+- **Native message boxes, toasts and notifications** for the apps you build, on every
+  platform: `perox_ui::msgbox`, `perox_ui::toast` and `perox_ui::notify` use Android's
+  own dialogs, toasts and notification shade, and the desktop's on Windows, macOS and
+  Linux. Asking for notification permission is handled for you.
+- **No more "isn't responding"** when an app opens a message box from a tap or a
+  keyboard shortcut.
+- **Storage:** PeroxIDE and its build caches stay within 8 GB; the least recently used
+  builds go first.
 - **Targets Android 17 (API 37),** with no "built for an older version of Android"
   warning. Cargo still runs the build scripts it compiles.
 - **Collapsible sidebars,** on every platform: the Explorer, the designer's widgets
@@ -43,8 +55,6 @@ This pre-release also carries PeroxIDE for macOS (Apple silicon, `.dmg`) and Win
 
 - **Debugging GUI apps.** Each app is installed as its own Android app, which
   PeroxIDE can't attach to yet.
-- **Phone layouts for the samples.** Samples made for a desktop window are cut off on
-  the right on a phone held upright.
 - **Speed.** The first build of a Slint app takes a while (about 7 minutes on a Galaxy
   Fold); later builds reuse it.
 
