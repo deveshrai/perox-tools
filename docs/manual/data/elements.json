@@ -75,6 +75,14 @@
     {
       "choices": [],
       "enum": null,
+      "help": "0 (invisible) to 1",
+      "name": "opacity",
+      "rust": "f32",
+      "type": "float"
+    },
+    {
+      "choices": [],
+      "enum": null,
       "help": "(true) for widgets",
       "name": "enabled",
       "rust": "bool",
@@ -427,14 +435,6 @@
           "name": "clip",
           "rust": "bool",
           "type": "bool"
-        },
-        {
-          "choices": [],
-          "enum": null,
-          "help": "0 (invisible) to 1",
-          "name": "opacity",
-          "rust": "f32",
-          "type": "float"
         }
       ],
       "template_id": ""

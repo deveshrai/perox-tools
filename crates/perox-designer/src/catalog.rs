@@ -207,7 +207,6 @@ pub const KINDS: &[Kind] = &[
             p("drop-shadow-offset-x", Length, ""),
             p("drop-shadow-offset-y", Length, ""),
             p("clip", Bool, "Hide what children draw outside it"),
-            p("opacity", Float, "0 (invisible) to 1"),
         ],
         events: &[],
     },
@@ -729,6 +728,8 @@ pub const COMMON: &[PropSpec] = &[
     p("preferred-width", Length, ""),
     p("preferred-height", Length, ""),
     p("visible", Bool, "(true)"),
+    // Every element has one (a Path's steam, a Text that fades), not only rectangles.
+    p("opacity", Float, "0 (invisible) to 1"),
     p("enabled", Bool, "(true) for widgets"),
 ];
 
