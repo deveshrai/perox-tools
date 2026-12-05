@@ -55,6 +55,29 @@ class CodeTyper:
             time.sleep(0.25)
         return got
 
+    def focus(self, tries=3):
+        """Gives the editor the keyboard as a person does, by clicking its text, and
+        checks it has it: End moves the cursor. (Keys elsewhere could edit something
+        else: the designer deletes its selection on Backspace.)"""
+        for _ in range(tries):
+            ok, loc = self.s.ide.call("view.locate", {"line": 1})
+            if ok:
+                px, py = self.s.driver.screen_point(loc, 0.0, 0.5)
+                px += 4
+                self.s.driver.guard(px, py)
+                self.s.driver.click(px, py)
+                time.sleep(0.3)
+                start = self.cursor()
+                self.s.press("end")
+                time.sleep(0.2)
+                end = self.cursor()
+                line = self.buffer().split("\n")[0]
+                if end != start or (len(line) == 0 and end == (1, 1)):
+                    return True
+            time.sleep(0.6)
+        self.r.log("fail", f"the editor of {self.path} didn't take the keyboard")
+        return False
+
     # Typing
 
     @staticmethod
@@ -169,6 +192,8 @@ class CodeTyper:
 
     def insert_after(self, line, lines):
         """Types `lines` as new lines after `line` (0: at the top). Checks they're there."""
+        if not self.focus():
+            return False
         if line <= 0:
             self.goto(1)
             self.s.press("home")
@@ -190,6 +215,8 @@ class CodeTyper:
         """Replaces the file's text by typing `target`. Returns whether the buffer ends
         up as the target (trailing spaces aside)."""
         lines = target.rstrip("\n").split("\n")
+        if not self.focus():
+            return False
         self.s.press("a", "primary")
         self.s.press("delete")
         time.sleep(0.4)

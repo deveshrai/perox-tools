@@ -255,8 +255,10 @@ class FormReplay:
             path = parent_path + [have + i]
             try:
                 target = self.drop_point(parent_path, parent_kind, kids)
-            except NotOnScreen:
-                self.log("fail", f"{pkey(parent_path)} isn't drawn on the canvas: can't drop into it")
+            except NotOnScreen as e:
+                drawn = [k[len("designer.element."):] for k in self.s.keys("designer.element.")]
+                self.log("fail", f"no place to drop {c['kind']} into {pkey(parent_path)}: {str(e)[:120]} "
+                                 f"(drawn on the canvas: {drawn})")
                 return
             if c["kind"] in palette:
                 self.s.drag(f"designer.palette.{c['kind']}", target)
@@ -426,9 +428,10 @@ class FormReplay:
             self.select(pkey(p))
             self.element(p, want[i])
             if want[i]["children"] or have[i]["children"]:
-                self.reconcile(p, want[i]["children"], want[i]["kind"])
-                self.select(pkey(p))
+                # The template's own settings the original doesn't have (a column that
+                # packs at the top), before its children go in: they'd lay out wrong.
                 self.trim(p, want[i])
+                self.reconcile(p, want[i]["children"], want[i]["kind"])
             i += 1
         # The template's extra elements, last first (paths of the earlier stay put).
         for j in range(len(have) - 1, i - 1, -1):

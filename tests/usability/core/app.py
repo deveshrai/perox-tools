@@ -260,7 +260,6 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
         f.write(target)
     open_file(s, "src/main.rs")
     wait_analyzer(s)
-    s.click("panel.editor", 0.6, 0.5, settle=0.3)
     typer = CodeTyper(s, "src/main.rs")
     r.data["code_is_target"] = typer.type_file(target)
     r.data["completions"] = typer.stats
