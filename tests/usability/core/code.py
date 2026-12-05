@@ -181,6 +181,11 @@ class CodeTyper:
         self.stats["accepted"] = self.stats.get("accepted", 0) + 1
         if got == word and tail == tail0:
             return 0
+        # More than the name, which the code goes on with anyway (`struct ` for the
+        # keyword, `new()` for a call without arguments).
+        extra = got[len(word):]
+        if got.startswith(word) and tail == tail0 and rest.startswith(extra):
+            return len(extra)
         # A call: `word()` with the cursor after it (no arguments), or `word(` with the
         # cursor inside and `)` ahead.
         # (The `)` ahead is typed over later, as the editor's own closers are.)
@@ -191,10 +196,10 @@ class CodeTyper:
         self.stats.setdefault("accept_wrong", []).append(word)
         # Back to how it was: the inserted text, and what it added after the cursor.
         for _ in range(len(got) - (col0 - 1 - start)):
-            self.s.press("backspace")
+            self.s.press("delete")  # Backspace (the drivers' name)
             time.sleep(0.03)
         for _ in range(max(0, len(tail) - len(tail0))):
-            self.s.press("delete")
+            self.s.press("fdelete")
             time.sleep(0.03)
         cur, col = self.line_and_col()
         if cur[start:col - 1] != word[:k]:
