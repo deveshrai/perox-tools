@@ -2353,15 +2353,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.collapse", "Collapse Sidebar", Access::Edit)
-                .description("Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) or `objects` (the designer's Objects and properties). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.")
+                .description("Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) `objects` (the designer's Objects and properties) or `panel` (Problems, Output and the rest, below the editors). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.")
                 .params(json!({ "type": "object", "required": ["sidebar"], "properties": {
-                    "sidebar": { "description": "`explorer`, `widgets` or `objects`", "type": "string", "enum": ["explorer", "widgets", "objects"] },
+                    "sidebar": { "description": "`explorer`, `widgets`, `objects` or `panel`", "type": "string", "enum": ["explorer", "widgets", "objects", "panel"] },
                     "collapsed": { "description": "true collapses, false opens; left out toggles", "type": "boolean" }
                 } })),
             |s, inv| {
                 use perox_designer::sidebar;
                 let name = inv.str_arg("sidebar")?;
-                let name = *sidebar::ALL.iter().find(|n| **n == name).ok_or_else(|| err(format!("No sidebar `{name}`: explorer, widgets or objects.")))?;
+                let name = *sidebar::ALL.iter().find(|n| **n == name).ok_or_else(|| err(format!("No sidebar `{name}`: explorer, widgets, objects or panel.")))?;
                 let now = sidebar::collapsed(&s.ctx, name);
                 let want = inv.bool_arg("collapsed")?.unwrap_or(!now);
                 sidebar::set_collapsed(&s.ctx, name, want);

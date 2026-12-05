@@ -96,6 +96,8 @@ icons! {
     PanelTop => "panel-top",
     PanelLeftClose => "panel-left-close",
     PanelLeftOpen => "panel-left-open",
+    PanelBottomClose => "panel-bottom-close",
+    PanelBottomOpen => "panel-bottom-open",
     PanelRightClose => "panel-right-close",
     PanelRightOpen => "panel-right-open",
     PencilRuler => "pencil-ruler",

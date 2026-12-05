@@ -91,6 +91,9 @@ impl Harness {
         self.frame(vec![Event::PointerMoved(at)]);
         self.frame(vec![Self::button(at, true)]);
         self.frame(vec![Self::button(at, false)]);
+        // Settled: a selection widens the properties (a frame later), which re-centres
+        // the form.
+        self.frame(vec![]);
         self.frame(vec![]);
     }
 
@@ -286,6 +289,9 @@ fn resize_handles_write_geometry() {
     let mut h = Harness::new(FREE);
     let a = h.rect(&[0]);
     h.click(a.center());
+    // Looked at again: the form is centred in the canvas, which a selection can narrow
+    // (the properties widen).
+    let a = h.rect(&[0]);
     let corner = a.right_bottom();
     h.drag(corner, corner + vec2(50.0, 20.0));
     let b = parse(&h.src).at(&[0]).unwrap().clone();
@@ -495,19 +501,21 @@ impl Harness {
             modifiers: m,
         }]);
         self.frame(vec![Event::ModifiersChanged(Modifiers::NONE)]);
+        self.frame(vec![]);
     }
 }
 
 #[test]
 fn shift_click_selects_several_and_they_align() {
     let mut h = Harness::new(THREE);
-    let (a, b, c) = (h.rect(&[0]), h.rect(&[1]), h.rect(&[2]));
-    h.click(a.center());
-    h.shift_click(b.center());
-    h.shift_click(c.center());
+    h.click(h.rect(&[0]).center());
+    // Each looked up after the last click: the form is centred in the canvas, which a
+    // selection can narrow (the properties widen).
+    h.shift_click(h.rect(&[1]).center());
+    h.shift_click(h.rect(&[2]).center());
     assert_eq!(h.designer.selection(), vec![vec![2], vec![1], vec![0]]);
     // Shift-click again takes one out.
-    h.shift_click(b.center());
+    h.shift_click(h.rect(&[1]).center());
     assert_eq!(h.designer.selection(), vec![vec![2], vec![0]]);
     let rects = h.designer.layout.elements.clone();
     h.src = perox_designer::free::arrange(

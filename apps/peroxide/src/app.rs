@@ -812,6 +812,14 @@ impl PeroxApp {
                 .exact_size(sidebar::STRIP)
                 .show(ui, |ui| sidebar::strip(ui, sidebar::EXPLORER, true));
         }
+        // A collapsed panel leaves a strip along the bottom with the button that opens it.
+        if crate::layout::sync_panel(&mut self.tree, ui.ctx()) {
+            use perox_designer::sidebar;
+            egui::Panel::bottom("panel-collapsed")
+                .resizable(false)
+                .exact_size(sidebar::STRIP)
+                .show(ui, sidebar::panel_strip);
+        }
         egui::CentralPanel::default().show(ui, |ui| {
             let s = &mut self.state;
             let mut panes = PaneUi {
@@ -1114,15 +1122,15 @@ impl PeroxApp {
                 LayoutRequest::CloseDoc(id) => {
                     layout::remove_pane(&mut self.tree, Pane::Editor(id))
                 }
-                LayoutRequest::ShowOutput => layout::show_pane(&mut self.tree, Pane::Output),
+                LayoutRequest::ShowOutput => layout::reveal(&mut self.tree, &ctx, Pane::Output),
                 LayoutRequest::ShowReferences => {
-                    layout::show_pane(&mut self.tree, Pane::References)
+                    layout::reveal(&mut self.tree, &ctx, Pane::References)
                 }
-                LayoutRequest::ShowTerminal => layout::show_pane(&mut self.tree, Pane::Terminal),
+                LayoutRequest::ShowTerminal => layout::reveal(&mut self.tree, &ctx, Pane::Terminal),
                 LayoutRequest::ShowSourceControl => {
                     layout::show_pane(&mut self.tree, Pane::SourceControl)
                 }
-                LayoutRequest::ShowPane(pane) => layout::show_pane(&mut self.tree, pane),
+                LayoutRequest::ShowPane(pane) => layout::reveal(&mut self.tree, &ctx, pane),
             }
         }
         if std::mem::take(&mut self.state.reset_layout) {

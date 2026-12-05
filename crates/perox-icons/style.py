@@ -117,6 +117,8 @@ ICONS = {
     "panel-top": (LB, {}, None),
     "panel-left-close": (LB, {}, None),
     "panel-left-open": (LB, {}, None),
+    "panel-bottom-close": (LB, {}, None),
+    "panel-bottom-open": (LB, {}, None),
     "panel-right-close": (LB, {}, None),
     "panel-right-open": (LB, {}, None),
     "pause": (Y, {}, None),

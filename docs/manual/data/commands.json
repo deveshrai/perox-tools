@@ -3796,7 +3796,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) or `objects` (the designer's Objects and properties). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.",
+      "description": "Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) `objects` (the designer's Objects and properties) or `panel` (Problems, Output and the rest, below the editors). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.",
       "id": "view.collapse",
       "params": {
         "properties": {
@@ -3805,11 +3805,12 @@
             "type": "boolean"
           },
           "sidebar": {
-            "description": "`explorer`, `widgets` or `objects`",
+            "description": "`explorer`, `widgets`, `objects` or `panel`",
             "enum": [
               "explorer",
               "widgets",
-              "objects"
+              "objects",
+              "panel"
             ],
             "type": "string"
           }

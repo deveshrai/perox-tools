@@ -71,6 +71,70 @@ pub fn sync_explorer(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {
     collapsed
 }
 
+/// The panes that live in the panel below the editors.
+fn in_panel(p: &Pane) -> bool {
+    matches!(
+        p,
+        Pane::Problems
+            | Pane::Output
+            | Pane::Activity
+            | Pane::References
+            | Pane::Terminal
+            | Pane::Tests
+            | Pane::DebugConsole
+    )
+}
+
+/// The panel's tab group: the one with Problems (or another panel pane), when it holds
+/// nothing else (moved next to the editors, it isn't a panel any more).
+fn panel_tabs(tiles: &Tiles<Pane>) -> Option<TileId> {
+    let pane = tiles
+        .iter()
+        .find(|(_, t)| matches!(t, Tile::Pane(Pane::Problems)))
+        .or_else(|| {
+            tiles
+                .iter()
+                .find(|(_, t)| matches!(t, Tile::Pane(p) if in_panel(p)))
+        })
+        .map(|(id, _)| *id)?;
+    let parent = tiles.parent_of(pane)?;
+    match tiles.get(parent) {
+        Some(Tile::Container(Container::Tabs(tabs)))
+            if tabs
+                .children
+                .iter()
+                .all(|c| matches!(tiles.get(*c), Some(Tile::Pane(p)) if in_panel(p))) =>
+        {
+            Some(parent)
+        }
+        _ => None,
+    }
+}
+
+/// Hides the panel below the editors while it's collapsed, so the editors (and the
+/// designer's canvas) get its room; true when it's collapsed.
+pub fn sync_panel(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {
+    let collapsed = perox_designer::sidebar::collapsed(ctx, perox_designer::sidebar::PANEL);
+    match panel_tabs(&tree.tiles) {
+        Some(id) => {
+            if tree.tiles.is_visible(id) == collapsed {
+                tree.tiles.set_visible(id, !collapsed);
+            }
+            collapsed
+        }
+        None => false,
+    }
+}
+
+/// Shows a pane, opening the panel first if it's there and collapsed (a build's output,
+/// the references found).
+pub fn reveal(tree: &mut Tree<Pane>, ctx: &egui::Context, pane: Pane) {
+    if in_panel(&pane) {
+        perox_designer::sidebar::set_collapsed(ctx, perox_designer::sidebar::PANEL, false);
+    }
+    show_pane(tree, pane);
+}
+
 fn find_pane(tree: &Tree<Pane>, want: impl Fn(&Pane) -> bool) -> Option<TileId> {
     tree.tiles
         .iter()
@@ -84,20 +148,8 @@ pub fn show_pane(tree: &mut Tree<Pane>, pane: Pane) {
         Some(t) => t,
         None => {
             // Editors go next to editors (or Welcome); panels next to the other panels.
-            let bottom = |p: &Pane| {
-                matches!(
-                    p,
-                    Pane::Problems
-                        | Pane::Output
-                        | Pane::Activity
-                        | Pane::References
-                        | Pane::Terminal
-                        | Pane::Tests
-                        | Pane::DebugConsole
-                )
-            };
-            let sibling = if bottom(&pane) {
-                find_pane(tree, bottom)
+            let sibling = if in_panel(&pane) {
+                find_pane(tree, in_panel)
             } else if matches!(pane, Pane::Debug | Pane::SourceControl) {
                 find_pane(tree, |p| *p == Pane::Explorer)
             } else {
@@ -335,7 +387,8 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
         UiResponse::None
     }
 
-    /// The Explorer's tab bar has the button that collapses it (perox_designer::sidebar).
+    /// The Explorer's tab bar, and the panel's, have the button that collapses it
+    /// (perox_designer::sidebar).
     fn top_bar_right_ui(
         &mut self,
         tiles: &Tiles<Pane>,
@@ -348,10 +401,17 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
             .active
             .and_then(|a| tiles.get(a))
             .is_some_and(|t| matches!(t, Tile::Pane(Pane::Explorer)));
+        use perox_designer::sidebar;
         if explorer {
-            use perox_designer::sidebar;
             ui.add_space(4.0);
             sidebar::collapse_button(ui, sidebar::EXPLORER, true);
+        } else if tabs
+            .children
+            .first()
+            .is_some_and(|c| panel_tabs(tiles) == tiles.parent_of(*c))
+        {
+            ui.add_space(4.0);
+            sidebar::collapse_button(ui, sidebar::PANEL, false);
         }
     }
 

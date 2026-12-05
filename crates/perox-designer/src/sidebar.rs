@@ -1,6 +1,6 @@
-//! Collapsible sidebars: the IDE's Explorer, and the designer's widgets library and its
-//! Objects and properties. A collapsed sidebar isn't closed: it leaves a thin strip with
-//! a button that opens it again. Which are collapsed is kept in egui's memory under
+//! Collapsible sidebars: the IDE's Explorer and its bottom panel (Problems, Output, …),
+//! and the designer's widgets library and its Objects and properties. A collapsed
+//! sidebar isn't closed: it leaves a thin strip with a button that opens it again. Which are collapsed is kept in egui's memory under
 //! [`id`]; the IDE saves it in its settings and sets it at start.
 use eframe::egui::{self, Id};
 use perox_icons::Icon;
@@ -9,9 +9,11 @@ use perox_icons::Icon;
 pub const EXPLORER: &str = "explorer";
 pub const WIDGETS: &str = "widgets";
 pub const OBJECTS: &str = "objects";
-pub const ALL: [&str; 3] = [EXPLORER, WIDGETS, OBJECTS];
+/// The panel below the editors: Problems, Output, Activity, Terminal, ….
+pub const PANEL: &str = "panel";
+pub const ALL: [&str; 4] = [EXPLORER, WIDGETS, OBJECTS, PANEL];
 
-/// How wide a collapsed sidebar's strip is, in points.
+/// How wide a collapsed sidebar's strip is (how tall, for the panel), in points.
 pub const STRIP: f32 = 28.0;
 
 pub fn id(name: &str) -> Id {
@@ -33,6 +35,7 @@ pub fn label(name: &str) -> &'static str {
         EXPLORER => "Explorer",
         WIDGETS => "Widgets",
         OBJECTS => "Objects and properties",
+        PANEL => "Panel (Problems, Output, …)",
         _ => "sidebar",
     }
 }
@@ -40,7 +43,9 @@ pub fn label(name: &str) -> &'static str {
 /// The small button at the top of an open sidebar that collapses it (towards `left` or
 /// the right).
 pub fn collapse_button(ui: &mut egui::Ui, name: &str, left: bool) {
-    let icon = if left {
+    let icon = if name == PANEL {
+        Icon::PanelBottomClose
+    } else if left {
         Icon::PanelLeftClose
     } else {
         Icon::PanelRightClose
@@ -67,6 +72,25 @@ pub fn strip(ui: &mut egui::Ui, name: &str, left: bool) {
             .on_hover_text(format!("Show {}", label(name)));
         if r.clicked() {
             set_collapsed(ui.ctx(), name, false);
+        }
+    });
+}
+
+/// The collapsed panel: a strip along the bottom with the button that opens it.
+pub fn panel_strip(ui: &mut egui::Ui) {
+    ui.horizontal_centered(|ui| {
+        ui.add_space(4.0);
+        let r = ui
+            .add(
+                egui::Button::image_and_text(
+                    Icon::PanelBottomOpen.image(ui),
+                    "Problems, Output, …",
+                )
+                .frame(false),
+            )
+            .on_hover_text(format!("Show {}", label(PANEL)));
+        if r.clicked() {
+            set_collapsed(ui.ctx(), PANEL, false);
         }
     });
 }

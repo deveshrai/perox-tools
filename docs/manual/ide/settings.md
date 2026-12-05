@@ -10,7 +10,7 @@ Most settings are a menu item that switches between two states, so you can see w
 | The performance overlay | **View › Show / Hide Performance Overlay** | off |
 | Light or dark colours, or as the system is | **Settings… › Appearance** | as the system |
 | The interface's size | **Settings… › Appearance › Size** | 100 % |
-| Collapsed sidebars (Explorer, the designer's widgets and its Objects) | each sidebar's collapse button | all open |
+| Collapsed sidebars (Explorer, the panel below the editors, the designer's widgets and its Objects) | each sidebar's collapse button | all open |
 
 **Settings…** (<kbd>⌘,</kbd>, or **Tools › MCP Server Settings…**) opens Appearance (the IDE's theme: as the system, light or dark, and its size; agents use `view.theme` and `view.zoom`) and the MCP server's settings: whether it's on, who can connect, the port, what agents may do and the access token. They're explained in [Using the MCP server](../automation/mcp.md#the-settings-page).
 

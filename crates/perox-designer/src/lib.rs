@@ -137,6 +137,8 @@ pub struct Designer {
     /// The canvas's scale: below 1 when the form is shrunk to fit the room there (a
     /// form wider than the canvas showed only in part), above 1 for a small part enlarged. Screen = form units × zoom.
     pub view_zoom: f32,
+    /// How far the form is moved in from the canvas's top-left corner, to the middle.
+    canvas_spare: Vec2,
     /// An element being resized by its handles: path, which sides move, start rect
     /// (relative to its parent).
     widget_resize: Option<(Vec<usize>, [i8; 2], Rect)>,
@@ -1908,11 +1910,21 @@ impl Designer {
             .clamp(0.4, largest);
         self.view_zoom = zoom;
         let shown_size = size * zoom;
+        let total = shown_size + vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
+        // The form sits in the middle of the room it has (more of it when a sidebar is
+        // collapsed); in a corner, the room freed would all be on one side. Measured out
+        // here, so it doesn't change with the scroll bars. Kept while a button is down:
+        // the form doesn't move under a drag (a selection can widen the properties).
+        if !ui.input(|i| i.pointer.any_down() || i.pointer.any_released()) {
+            self.canvas_spare = ((ui.available_size() - total) / 2.0)
+                .max(Vec2::ZERO)
+                .floor();
+        }
+        let spare = self.canvas_spare;
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
-            let total = shown_size + vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
-            let (outer, _) = ui.allocate_exact_size(total, Sense::hover());
+            let (outer, _) = ui.allocate_exact_size(total + spare, Sense::hover());
             let window = Rect::from_min_size(
-                outer.min + Vec2::splat(CANVAS_MARGIN),
+                outer.min + Vec2::splat(CANVAS_MARGIN) + spare,
                 shown_size + vec2(0.0, bar),
             );
             let content = Rect::from_min_size(window.min + vec2(0.0, bar), shown_size);
