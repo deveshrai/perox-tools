@@ -411,7 +411,10 @@ class FormReplay:
             return self.tree_target(parent_path)
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
-        horiz = parent_kind in HORIZONTAL
+        # After the last child: past its far edge along the layout's direction; a grid
+        # reads left to right, so past its right edge (its bottom edge's middle counts as
+        # before it).
+        horiz = parent_kind in HORIZONTAL or parent_kind in ("GridBox", "GridLayout")
         if kids[-1] not in CONTAINERS:
             return (last, 0.92, 0.5) if horiz else (last, 0.5, 0.92)
         # The room after the last child (points).
