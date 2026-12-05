@@ -182,7 +182,7 @@ def make_module(s, repo, sample, app, name):
         return None
     wait_analyzer(s, least=5, most=300)
     typer = CodeTyper(s, f"src/{name}")
-    text = open(os.path.join(repo, "examples", sample, "src", name)).read()
+    text = open(os.path.join(repo, "examples", sample, "src", name), encoding="utf-8").read()
     ok = typer.type_file(text)
     s.press("s", "primary")
     time.sleep(1.0)
@@ -279,7 +279,7 @@ def problems(s):
 def target_code(repo, sample, form_result):
     """The sample's main.rs as the made app needs it: the names the designer gave the
     values code uses, and the sample's own adaptations (adapt/<sample>.py)."""
-    src = open(os.path.join(repo, "examples", sample, "src", "main.rs")).read()
+    src = open(os.path.join(repo, "examples", sample, "src", "main.rs"), encoding="utf-8").read()
     for orig, new in form_result["exposed"].items():
         if new:
             src = re.sub(rf"\b(get|set)_{orig.replace('-', '_')}\b", rf"\g<1>_{new}", src)
@@ -368,7 +368,7 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
 
     r.step("code")
     target = target_code(repo, sample, form_result)
-    with open(os.path.join(os.path.dirname(app), f"{name}.target.rs"), "w") as f:
+    with open(os.path.join(os.path.dirname(app), f"{name}.target.rs"), "w", encoding="utf-8") as f:
         f.write(target)
     open_file(s, "src/main.rs")
     wait_analyzer(s)

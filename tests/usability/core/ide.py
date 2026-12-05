@@ -35,7 +35,7 @@ class Ide:
         with open(os.path.join(self.cfg, "settings.json"), "w") as f:
             json.dump(s, f, indent=1)
         env = dict(os.environ, PEROXIDE_NO_INTRO="1", PEROXIDE_CONFIG_DIR=self.cfg, PEROXIDE_SDK=self.sdk)
-        self.log = open(self.log_path, "a")
+        self.log = open(self.log_path, "a", encoding="utf-8")
         self.proc = subprocess.Popen([self.exe], env=env, stdout=self.log, stderr=subprocess.STDOUT)
         with open(pidfile, "w") as f:
             json.dump({"pid": self.proc.pid, "exe": self.exe}, f)

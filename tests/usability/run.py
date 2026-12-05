@@ -72,7 +72,7 @@ def main():
     ap.add_argument("--list", action="store_true", help="list samples and scenarios")
     a = ap.parse_args()
 
-    scenarios = json.load(open(os.path.join(HERE, "scenarios.json")))
+    scenarios = json.load(open(os.path.join(HERE, "scenarios.json"), encoding="utf-8"))
     scenarios.pop("_doc", None)
     if a.list:
         print("samples:", ", ".join(SAMPLES))

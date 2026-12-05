@@ -613,7 +613,7 @@ class FormReplay:
             return "?"
 
     def file_lines(self):
-        return open(self.form).read().split("\n")
+        return open(self.form, encoding="utf-8").read().split("\n")
 
     # The whole form
 
