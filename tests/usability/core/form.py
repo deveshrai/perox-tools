@@ -49,6 +49,7 @@ class FormReplay:
         session.form = form_path
         self.actions = []
         self.typed = set()  # root properties declared by typing them (not exposed)
+        self.part = False   # rebuilding a part (its properties declared by name)
         self.ids_all, self.ids_made, self.deferred = set(), set(), []  # see set_prop
         self.loop_vars = set()  # a repeater's item and index names
         self.code_later = []  # (path, lines) typed into the Source view after the tree
@@ -520,7 +521,13 @@ class FormReplay:
             how = self.root.get(p["name"], ("",))[0]
             u = uses.get(p["name"], [])
             simple = how == "link" or (how == "value" and len(u) == 1 and u[0])
-            if not simple:
+            # A part's properties are what the forms using it set by name: declared as
+            # they are, the elements bound to them (an exposed one would be text1_text).
+            if self.part and how == "link":
+                # An alias names an element (`<=> field.text`): typed once it exists.
+                self.code_later.append(([], p["source"]))
+                self.typed.add(p["name"])
+            elif not simple or self.part:
                 lines.append(p["source"])
                 self.typed.add(p["name"])
         wired = set()
@@ -605,6 +612,7 @@ class FormReplay:
         orig = dump(self.slintdump, original_file)["components"]
         main = next(c for c in orig if (c["name"] == component if component else
                                          c["exported"] and c["root"]["kind"] in ("Window", "")))
+        self.part = component is not None
         self.read_root_props(main["properties"])
         # The project's components this form uses: what its imports name from its own files.
         self._components = {n for i in dump(self.slintdump, original_file)["imports"]
