@@ -101,6 +101,7 @@ class Session:
         """Scrolls `within` by the wheel until `key` is wholly inside it; a key that
         isn't drawn at all is looked for up, then down."""
         missing = 0
+        r = p = None
         for _ in range(tries):
             if not self.on_screen(within):
                 return
@@ -114,11 +115,14 @@ class Session:
                 self.scroll_at(within, 3 if missing <= tries // 2 else -3)
                 time.sleep(0.3)
                 continue
-            if r["y"] >= p["y"] - 0.5 and r["y"] + r["h"] <= p["y"] + p["h"] + 0.5:
+            # Its middle well inside: where a click lands.
+            cy = r["y"] + r["h"] / 2
+            margin = min(r["h"] / 2, 6)
+            if p["y"] + margin <= cy <= p["y"] + p["h"] - margin:
                 return
-            self.scroll_at(within, -2 if r["y"] + r["h"] > p["y"] + p["h"] else 2)
+            self.scroll_at(within, -2 if cy > p["y"] + p["h"] / 2 else 2)
             time.sleep(0.2)
-        raise NotOnScreen(f"couldn't scroll {key} into view in {within}")
+        raise NotOnScreen(f"couldn't scroll {key} into view in {within} (it's at {r}, the panel {p})")
 
     def visible_point(self, key, fx, fy, tries=30):
         """Scrolls `key`'s panel until its point (fx, fy) is inside it, with a margin:

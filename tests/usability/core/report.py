@@ -32,24 +32,28 @@ class Report:
     def screenshot(self, session, name):
         """The IDE's own window picture (view.screenshot: no other app, no desktop),
         saved by the IDE straight into the run's folder."""
-        dest = os.path.join(self.dir, f"{len(self.shots) + 1:02d}-{name}.png")
+        self.n_shots = getattr(self, "n_shots", 0) + 1
+        dest = os.path.join(self.dir, f"{self.n_shots:02d}-{name}.png")
         try:
             session.ide.x("view.screenshot", {"path": dest})
         except Exception as e:
             self.log("warn", f"no screenshot {name}: {e}")
             return
-        for _ in range(50):
+        # Written with the window's next frame: a moment, or longer while it's busy.
+        self.shots.append(dest)
+        for _ in range(100):
             if os.path.exists(dest) and os.path.getsize(dest) > 0:
                 time.sleep(0.3)
-                self.shots.append(dest)
                 return
             time.sleep(0.2)
-        self.log("warn", f"no screenshot {name}: the IDE didn't write it")
 
     def save(self, **extra):
         self.data.update(extra)
+        missing = [os.path.basename(s) for s in self.shots if not os.path.exists(s)]
+        for m in missing:
+            self.log("warn", f"no screenshot {m}: the IDE didn't write it")
         out = dict(self.meta, took=round(time.time() - self.t0, 1), entries=self.entries,
-                   screenshots=[os.path.basename(s) for s in self.shots],
+                   screenshots=[os.path.basename(s) for s in self.shots if os.path.exists(s)],
                    counts={k: self.count(k) for k in KINDS}, **self.data)
         with open(os.path.join(self.dir, "result.json"), "w") as f:
             json.dump(out, f, indent=1)
