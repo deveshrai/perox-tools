@@ -10,7 +10,6 @@ import re, time
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A name being declared can't be offered: after these, or before `:` (a parameter).
 DECLARES = re.compile(r"(\b(let|fn|mod|struct|enum|impl|use|for|mut|as|const|static|type|trait)\s+|\|)$")
-CLOSERS = ("}", ");", "})", "});", "]", "};", "),", "},")
 
 
 class CodeTyper:
@@ -240,6 +239,12 @@ class CodeTyper:
         return 0
 
     @staticmethod
+    def closes_with(have, want):
+        """Whether the line the editor added (`}`, `)`, `]`, or a run of them) is the
+        start of the line the code wants there (`}`, `};`, `});`)."""
+        return bool(have) and all(c in ")]}" for c in have) and want.startswith(have)
+
+    @staticmethod
     def indent_of(s):
         return len(s) - len(s.lstrip(" "))
 
@@ -304,7 +309,7 @@ class CodeTyper:
                 break
             # The next lines may be there already: closers the editor added after `{`.
             while (n < len(lines) and line < len(buf) and buf[line].strip()
-                   and buf[line].strip() == lines[n].strip() and lines[n].strip() in CLOSERS):
+                   and self.closes_with(buf[line].strip(), lines[n].strip())):
                 self.s.press("down")
                 time.sleep(0.08)
                 have, need = self.indent_of(buf[line]), self.indent_of(lines[n])
@@ -321,6 +326,10 @@ class CodeTyper:
                         time.sleep(0.08)
                 self.s.press("end")
                 time.sleep(0.1)
+                # The rest of the line after the editor's closer (`;` of `};`).
+                rest = lines[n].strip()[len(buf[line].strip()):]
+                if rest:
+                    self.type_line(rest)
                 line += 1
                 n += 1
             if n >= len(lines):
