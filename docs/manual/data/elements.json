@@ -661,6 +661,14 @@
         {
           "choices": [],
           "enum": null,
+          "help": "Extra space between letters",
+          "name": "letter-spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
           "help": "",
           "name": "color",
           "rust": "slint::Brush",

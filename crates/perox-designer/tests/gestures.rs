@@ -871,3 +871,78 @@ fn a_parts_root_has_its_size_in_the_inspector() {
     assert!(fields.contains(&"#section.Size and layout"), "{fields:?}");
     assert!(fields.contains(&"#section-closed.Animations"), "{fields:?}");
 }
+
+/// Dropped where it's placed freely (inside a Rectangle), a layout with nothing in it
+/// yet has a size: else it's out of sight, and nothing can be dropped into it.
+#[test]
+fn an_empty_layout_dropped_into_a_rectangle_can_be_seen() {
+    const PART: &str =
+        "export component Card inherits Rectangle {\n    width: 300px;\n    height: 200px;\n}\n";
+    for kind in [
+        "VerticalLayout",
+        "HorizontalLayout",
+        "GridLayout",
+        "Flickable",
+        "ListView",
+    ] {
+        let mut h = Harness::new(PART);
+        let root = h
+            .designer
+            .layout
+            .elements
+            .iter()
+            .find(|(p, _)| p.is_empty())
+            .map(|(_, r)| *r)
+            .unwrap();
+        let from = h.palette(kind).center();
+        h.drag(from, root.center());
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        let r = h
+            .designer
+            .layout
+            .elements
+            .iter()
+            .find(|(p, _)| p == &vec![0])
+            .map(|(_, r)| *r);
+        assert!(
+            r.is_some_and(|r| r.width() >= 40.0 && r.height() >= 40.0),
+            "{kind}: {r:?}\n{}",
+            h.src
+        );
+    }
+}
+
+/// A length typed with a fraction keeps it (a 1.5px border was saved as 2px).
+#[test]
+fn a_typed_length_keeps_its_fraction() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    Rectangle {\n        width: 100px;\n        height: 80px;\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let r = h.rect(&[0]).center();
+    h.click(r);
+    let field = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "border-width")
+        .map(|(_, r)| r.center())
+        .expect("a border-width field");
+    h.click(field);
+    h.frame(vec![
+        Event::Key {
+            key: egui::Key::A,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::COMMAND,
+        },
+        Event::Text("1.5".into()),
+    ]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("border-width: 1.5px;"), "{}", h.src);
+}

@@ -121,6 +121,7 @@ const FONT: &[PropSpec] = &[
     ),
     p("font-size", Length, ""),
     p("font-weight", Int, "100–900 (400 normal, 700 bold)"),
+    p("letter-spacing", Length, "Extra space between letters"),
     p("color", Color, ""),
     p(
         "horizontal-alignment",

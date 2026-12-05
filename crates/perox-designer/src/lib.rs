@@ -3743,22 +3743,27 @@ impl Designer {
                     dv = dv.suffix(" px");
                 }
                 let r = ui.add(dv);
-                let text = |n: f64| {
-                    if kind == PropKind::Float {
+                // Dragged, a length goes in whole pixels; typed, it keeps its fraction
+                // (a 1.5px border), to the hundredth.
+                let text = |n: f64, typed: bool| match kind {
+                    PropKind::Float => {
                         let s = format!("{n:.3}");
                         s.trim_end_matches('0').trim_end_matches('.').to_owned()
-                    } else {
-                        format!("{}{unit}", n.round() as i64)
                     }
+                    PropKind::Length if typed => {
+                        let s = format!("{n:.2}");
+                        format!("{}{unit}", s.trim_end_matches('0').trim_end_matches('.'))
+                    }
+                    _ => format!("{}{unit}", n.round() as i64),
                 };
                 if r.dragged() && r.changed() {
-                    self.live = vec![(path.to_vec(), spec.name.to_string(), text(n))];
+                    self.live = vec![(path.to_vec(), spec.name.to_string(), text(n, false))];
                     None
                 } else if r.drag_stopped() {
                     self.live.clear();
-                    Some(text(n))
+                    Some(text(n, false))
                 } else if r.changed() {
-                    Some(text(n))
+                    Some(text(n, true))
                 } else {
                     None
                 }

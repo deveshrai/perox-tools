@@ -43,6 +43,7 @@ class FormReplay:
         session.form = form_path
         self.actions = []
         self.typed = set()  # root properties declared by typing them (not exposed)
+        self.ids_all, self.ids_made, self.deferred = set(), set(), []  # see set_prop
         self.code_later = []  # (path, lines) typed into the Source view after the tree
         self.root = {}     # the original's root properties: name -> ("link", "id.prop") | ("value", default)
         self.exposed = {}  # original root property -> the name the designer gave it
@@ -118,6 +119,15 @@ class FormReplay:
             self.s.press("escape")
             self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
             return False
+        # An expression naming an element that isn't made yet waits for it, as a person
+        # adds the TouchArea before writing `area.has-hover` (until then the form doesn't
+        # compile, and the canvas keeps its last picture).
+        missing = [i for i in re.findall(r"\b([a-z_][\w-]*)\.", value)
+                   if i in self.ids_all and i not in self.ids_made]
+        if missing:
+            self.deferred.append((list(path), name, value, kind))
+            self.log("info", f"{pkey(path)} {kind}.{name}: `{value[:50]}` set after {', '.join(sorted(set(missing)))} is made")
+            return True
         return self.bind(path, name, value, kind)
 
     def bind(self, path, name, value, kind):
@@ -209,6 +219,7 @@ class FormReplay:
     def element(self, path, e):
         if e["id"]:
             self.s.type_field("#id", e["id"])
+            self.ids_made.add(e["id"])
         if e["header"]:
             self.s.type_field("#header", e["header"])
         later = []
@@ -423,6 +434,14 @@ class FormReplay:
         main = next(c for c in orig if (c["name"] == component if component else
                                          c["exported"] and c["root"]["kind"] in ("Window", "")))
         self.read_root_props(main["properties"])
+        self.ids_all, self.ids_made, self.deferred = set(), set(), []
+
+        def ids(e):
+            if e.get("id"):
+                self.ids_all.add(e["id"])
+            for c in e["children"]:
+                ids(c)
+        ids(main["root"])
         decls = self.plan_declarations(main)
         name = main["name"] if component else self.made_name()
         top = dump(self.slintdump, original_file)["top_level"] if component else []
@@ -433,6 +452,9 @@ class FormReplay:
         for n, v in main["root"]["props"]:
             self.set_prop([], n, v, main["root"]["kind"] or "Window")
         self.reconcile([], main["root"]["children"], main["root"]["kind"] or "Window")
+        for path, name, value, kind in self.deferred:
+            self.select(pkey(path))
+            self.bind(path, name, value, kind)
         for o in main["root"].get("others", []):
             if not re.match(r"^(in-out |in |out |private )?property\b|^callback\b", o):
                 self.code_later.append(([], o))
