@@ -304,6 +304,18 @@ def build(s, button, timeout=1800):
     return st
 
 
+def build_output(s, name):
+    """The last build's output, kept in the run's folder (for a failure)."""
+    ok, out = s.ide.call("build.output", {})
+    text = out.get("text", out) if ok and isinstance(out, dict) else out
+    path = os.path.join(s.report.dir, f"{name}.txt")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(str(text))
+    errors = [l for l in str(text).splitlines() if l.startswith("error")][:5]
+    for e in errors:
+        s.report.log("info", f"{name}: {e[:200]}")
+
+
 def run_sample(s, repo, slintdump, sample, scenario, work):
     r = s.report
     name = sample.replace("-", "_")
@@ -375,6 +387,8 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     st = build(s, "test")
     ok = bool(st and st.get("last", {}).get("success"))
     r.log("info" if ok else "fail", f"cargo test from the toolbar: {'passed' if ok else st}")
+    if not ok:
+        build_output(s, "test-output")
     r.data["test"] = st
     r.screenshot(s, "tested")
 
@@ -394,6 +408,7 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
             r.log("info", "the app ran; its window is app.png")
         else:
             r.log("fail", f"the app didn't make a picture of its window: {st}")
+            build_output(s, "run-output")
     else:
         r.log("fail", f"couldn't run the app: {snap}")
     return r

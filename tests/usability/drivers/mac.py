@@ -41,6 +41,11 @@ for _code, _ch in _ROWS.items():
         US[_SHIFTED[_ch]] = (_code, True)
 US["\n"] = (36, False)
 US["\t"] = (48, False)
+# Typed with Option on a US keyboard: (key code, shift).
+OPTION = {"€": (19, True), "°": (28, True), "·": (25, True), "–": (27, False), "—": (27, True),
+          "“": (33, False), "”": (33, True), "‘": (30, False), "’": (30, True), "…": (41, False),
+          "≥": (47, False), "≤": (43, False), "±": (24, True), "÷": (44, False), "µ": (46, False),
+          "π": (35, False), "√": (9, False), "∞": (23, False), "≠": (24, False), "•": (28, False)}
 
 
 def attr(e, a):
@@ -327,16 +332,44 @@ class MacDriver(Driver):
         for i, ch in enumerate(text):
             if i % 12 == 11:
                 self._keys_ok()
-            code, shift = US[ch]
-            flags = SHIFT if shift else 0
-            if shift:
-                self._flags_changed(56, SHIFT)
-            self._key(code, True, flags)
-            time.sleep(0.01)
-            self._key(code, False, flags)
-            if shift:
-                self._flags_changed(56, 0)
+            if ch in US:
+                code, shift = US[ch]
+                flags = SHIFT if shift else 0
+                if shift:
+                    self._flags_changed(56, SHIFT)
+                self._key(code, True, flags)
+                time.sleep(0.01)
+                self._key(code, False, flags)
+                if shift:
+                    self._flags_changed(56, 0)
+            elif ch in OPTION:
+                code, shift = OPTION[ch]
+                flags = ALT | (SHIFT if shift else 0)
+                self._flags_changed(58, ALT)
+                if shift:
+                    self._flags_changed(56, flags)
+                self._key(code, True, flags)
+                time.sleep(0.01)
+                self._key(code, False, flags)
+                if shift:
+                    self._flags_changed(56, ALT)
+                self._flags_changed(58, 0)
+            else:
+                self._paste(ch)
             time.sleep(delay)
+
+    def _paste(self, text):
+        """A character no key types: pasted, as a person copying it from elsewhere does.
+        The clipboard is put back afterwards."""
+        pb = AppKit.NSPasteboard.generalPasteboard()
+        old = pb.stringForType_(AppKit.NSPasteboardTypeString)
+        pb.clearContents()
+        pb.setString_forType_(text, AppKit.NSPasteboardTypeString)
+        self.press("v", ("primary",))
+        time.sleep(0.15)
+        pb.clearContents()
+        if old is not None:
+            pb.setString_forType_(old, AppKit.NSPasteboardTypeString)
 
     def release_mods(self):
         for k in MOD_KEYS.values():

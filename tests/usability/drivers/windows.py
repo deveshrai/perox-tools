@@ -343,7 +343,12 @@ class WindowsDriver(Driver):
             else:
                 k = user32.VkKeyScanW(ord(ch))
                 vk, shift = k & 0xFF, (k >> 8) & 0xFF
-                if k == -1 or vk == 0xFF or shift & 0x6:
+                # The backtick key types nothing in the IDE on this PC (English (India)
+                # keyboard) when sent as a key: as a character until that's understood.
+                if ch == "`" and not getattr(self, "warned_backtick", False):
+                    self.warned_backtick = True
+                    print("[warn] the ` key types nothing in the IDE here; typed as a character", flush=True)
+                if k == -1 or vk == 0xFF or shift & 0x6 or ch == "`":
                     # Not on this keyboard as a plain or shifted key: as a character.
                     code = ord(ch)
                     _send(_key_input(0, scan=code, flags=UNICODE), _key_input(0, up=True, scan=code, flags=UNICODE))
