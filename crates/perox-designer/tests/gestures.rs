@@ -946,3 +946,36 @@ fn a_typed_length_keeps_its_fraction() {
     }
     assert!(h.src.contains("border-width: 1.5px;"), "{}", h.src);
 }
+
+/// What a dropped Path starts with can be reset, one property at a time.
+#[test]
+fn a_dropped_paths_starting_values_can_be_reset() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    Rectangle { }\n}\n";
+    let mut h = Harness::new(FORM);
+    let to = h.rect(&[0]).center();
+    let from = h.palette("Path").center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("stroke: #3b82f6;"), "{}", h.src);
+    for prop in ["stroke", "stroke-width"] {
+        let at = h
+            .designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| *k == format!("reset.{prop}"))
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no reset.{prop}"));
+        h.click(at);
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        assert!(
+            !h.src.contains(&format!("    {prop}:")),
+            "{prop} stays:\n{}",
+            h.src
+        );
+    }
+}

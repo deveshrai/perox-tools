@@ -150,6 +150,22 @@ class FormReplay:
             return False
         return True
 
+    def unplace(self, path, e):
+        """Dropped where children are placed freely, it got the drop point's `x`, `y`
+        (and a starting size): reset those the original doesn't have, as a person who
+        wants it to fill its parent does, before anything goes into it."""
+        want = dict(e["props"])
+        have = self.tree_at(path)["props"]
+        for name in ("x", "y", "width", "height"):
+            if name in have and name not in want:
+                if self.has_field(f"reset.{name}"):
+                    self.s.click(f"designer.field.reset.{name}", settle=0.6)
+                    if name in self.tree_at(path)["props"]:
+                        self.log("fail", f"{pkey(path)} {e['kind']}.{name}: its reset button didn't remove it")
+                    self.r.screenshot(self.s, f"reset-missed-{name}")
+                else:
+                    self.log("gap", f"{pkey(path)} {e['kind']}.{name}: set on drop (`{have[name]}`), and no reset button")
+
     def trim(self, path, e):
         """Resets, with each property's reset button, what the palette or the template
         set that the original doesn't."""
@@ -161,6 +177,7 @@ class FormReplay:
                 self.s.click(f"designer.field.reset.{name}", settle=0.6)
                 if name in self.tree_at(path)["props"]:
                     self.log("fail", f"{pkey(path)} {e['kind']}.{name}: its reset button didn't remove it")
+                    self.r.screenshot(self.s, f"reset-missed-{name}")
             else:
                 self.log("gap", f"{pkey(path)} {e['kind']}.{name}: set on drop (`{value}`), and no reset button")
 
@@ -320,6 +337,8 @@ class FormReplay:
             if got != c["kind"]:
                 self.log("fail", f"{pkey(path)}: dropped {c['kind']}, the form has {got} there")
             self.select(pkey(path))
+            if parent_kind not in LAYOUTS:
+                self.unplace(path, c)
             kids.append(c["kind"])
             self.element(path, c)
             if c["children"]:
