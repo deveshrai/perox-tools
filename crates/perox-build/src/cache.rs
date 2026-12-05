@@ -174,10 +174,18 @@ fn groups(profile: &Path) -> Vec<(bool, Vec<Unit>)> {
     out
 }
 
+/// How long a build folder is left alone after it was last written: cargo locks the
+/// project's own `target` folder, not the shared one, so a build going on can't be
+/// seen there, except by its folders being written.
+pub const MIN_AGE: std::time::Duration = std::time::Duration::from_secs(600);
+
 /// Removes each package's builds beyond its [`KEEP_UNITS`] newest, and each crate's
-/// incremental data beyond its [`KEEP_INCREMENTAL`] newest.
+/// incremental data beyond its [`KEEP_INCREMENTAL`] newest, that haven't been written in
+/// [`MIN_AGE`].
 pub fn prune_stale(root: &Path) -> Trimmed {
     let mut t = Trimmed::default();
+    let now = SystemTime::now();
+    let idle = |u: &Unit| now.duration_since(u.used).is_ok_and(|d| d >= MIN_AGE);
     for p in profiles(root) {
         for (incremental, mut units) in groups(&p.dir) {
             let keep = if incremental {
@@ -186,7 +194,7 @@ pub fn prune_stale(root: &Path) -> Trimmed {
                 KEEP_UNITS
             };
             units.sort_by_key(|a| std::cmp::Reverse(a.used));
-            for u in units.iter().skip(keep) {
+            for u in units.iter().skip(keep).filter(|u| idle(u)) {
                 t.add(remove(&u.path));
             }
         }
@@ -265,11 +273,11 @@ mod tests {
     fn stale_builds_go_newest_stay() {
         let root = temp("stale");
         let build = root.join("peroxide-apps/debug/build/app");
-        for (i, age) in [10, 20, 30, 40, 50, 60].into_iter().enumerate() {
+        for (i, age) in [610, 620, 630, 640, 650, 660].into_iter().enumerate() {
             unit(&build.join(format!("h{i}")), 100, age);
         }
         let inc = root.join("peroxide-apps/debug/incremental");
-        for (i, age) in [5, 15, 25].into_iter().enumerate() {
+        for (i, age) in [605, 615, 625].into_iter().enumerate() {
             unit(&inc.join(format!("my_app-{i}abc")), 50, age);
         }
         let t = prune_stale(&root);
@@ -283,6 +291,23 @@ mod tests {
         }
         assert!(!build.join("h4").exists() && !build.join("h5").exists());
         assert!(inc.join("my_app-0abc").exists() && !inc.join("my_app-2abc").exists());
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    /// A build going on writes into its folders: however many newer ones there are,
+    /// they stay until they've been left alone a while (the Windows Run failure: the tidy
+    /// after Test removed what the Run's build was writing).
+    #[test]
+    fn folders_written_lately_stay() {
+        let root = temp("recent");
+        let build = root.join("peroxide-apps/debug/build/app");
+        for (i, age) in [10, 20, 30, 40, 50, 60, 700].into_iter().enumerate() {
+            unit(&build.join(format!("h{i}")), 100, age);
+        }
+        let t = prune_stale(&root);
+        assert_eq!(t.folders, 1, "only the one left alone long enough: {t:?}");
+        assert!(build.join("h4").exists() && build.join("h5").exists());
+        assert!(!build.join("h6").exists());
         let _ = fs::remove_dir_all(&root);
     }
 
@@ -308,7 +333,7 @@ mod tests {
     fn a_profile_that_is_building_is_left_alone() {
         let root = temp("locked");
         let profile = root.join("peroxide-apps/debug");
-        for (i, age) in [10, 20, 30, 40, 50, 60].into_iter().enumerate() {
+        for (i, age) in [610, 620, 630, 640, 650, 660].into_iter().enumerate() {
             unit(&profile.join(format!("build/app/h{i}")), 10, age);
         }
         let held = File::options()

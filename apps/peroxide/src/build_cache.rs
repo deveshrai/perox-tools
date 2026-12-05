@@ -21,6 +21,17 @@ pub fn tidy_in_background() {
         });
 }
 
+/// Waits (a little) for a tidy going on to finish: a build started meanwhile would write
+/// into folders it may be removing.
+pub fn wait_idle() {
+    for _ in 0..300 {
+        if !BUSY.load(Ordering::SeqCst) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// What the IDE and its caches take now, and the limit (Android), in bytes.
 pub fn usage() -> (u64, Option<u64>) {
     let root = cache::root().map(|r| cache::size(&r)).unwrap_or(0);

@@ -412,6 +412,8 @@ pub fn start_build_env(
         job.stop();
     }
     s.build.tests.finish(); // a test run that was going on has ended
+    // Not while the shared build folder is being tidied (after the last build).
+    crate::build_cache::wait_idle();
     let ctx = s.ctx.clone();
     let job = Job::start_env(&cargo, &root, kind, args, env, move || {
         ctx.request_repaint_after(crate::perf::WAKE)
