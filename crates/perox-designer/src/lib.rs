@@ -402,6 +402,10 @@ impl Designer {
         // The widgets library and the Objects/properties sidebar each collapse to a
         // strip (sidebar.rs); their open widths are kept under their own ids.
         let ctx = ui.ctx().clone();
+        // A side panel can be dragged wider, but not over the canvas: a row wider than
+        // the panel (a long value, a field sized to the room left) would widen it a
+        // little every frame until the form was squeezed out.
+        let widest = (ui.available_width() * 0.55).max(sidebar::STRIP + 120.0);
         if sidebar::collapsed(&ctx, sidebar::WIDGETS) {
             egui::Panel::left(base.with("palette-collapsed"))
                 .resizable(false)
@@ -411,6 +415,7 @@ impl Designer {
             egui::Panel::left(base.with("palette"))
                 .resizable(true)
                 .default_size(160.0)
+                .max_size(widest)
                 .show(ui, |ui| {
                     let _s = prof::scope("palette");
                     ui.horizontal(|ui| {
@@ -431,6 +436,7 @@ impl Designer {
             egui::Panel::right(base.with("inspector"))
                 .resizable(true)
                 .default_size(300.0)
+                .max_size(widest)
                 .show(ui, |ui| {
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
@@ -4026,9 +4032,9 @@ impl Designer {
         } else {
             egui::TextEdit::singleline(buf)
         };
-        // What's left of the row, less room for the buttons after it (translate, reset):
-        // a row wider than the panel would widen the panel, every frame.
-        let width = (ui.available_width() - 52.0).max(60.0);
+        // What's left of the row, less room for the buttons after it (translate, bind,
+        // reset): a row wider than the panel would widen the panel, every frame.
+        let width = (ui.available_width() - 78.0).max(60.0);
         let r = ui.add(edit.desired_width(width).id_salt(key));
         if self.focus_next.as_deref() == Some(key) {
             self.focus_next = None;

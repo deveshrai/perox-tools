@@ -807,3 +807,37 @@ fn every_objects_row_is_located_at_a_fractional_scale() {
         }
     }
 }
+
+/// The inspector (and the widgets list) can be dragged wider, but never over the
+/// canvas: there's always room for the form.
+#[test]
+fn a_side_panel_never_takes_the_canvas() {
+    let mut h = Harness::new(FORM);
+    let panel = |h: &Harness, name: &str| {
+        h.designer
+            .layout
+            .panels
+            .iter()
+            .find(|(n, _)| *n == name)
+            .map(|(_, r)| *r)
+            .unwrap()
+    };
+    let props = panel(&h, "properties");
+    // Its resize handle: the left edge, dragged to the window's left.
+    let edge = egui::pos2(props.left() - 1.0, props.center().y);
+    h.drag(edge, egui::pos2(5.0, edge.y));
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let (props, canvas) = (panel(&h, "properties"), panel(&h, "canvas"));
+    assert!(
+        props.width() <= 1400.0 * 0.6,
+        "the inspector is {} wide",
+        props.width()
+    );
+    assert!(
+        canvas.width() >= 300.0,
+        "the canvas is {} wide",
+        canvas.width()
+    );
+}
