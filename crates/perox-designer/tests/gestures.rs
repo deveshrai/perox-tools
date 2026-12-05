@@ -1073,3 +1073,45 @@ fn a_drop_downs_choices_are_located() {
     }
     assert!(h.src.contains("horizontal-alignment: center;"), "{}", h.src);
 }
+
+/// A length typed with a unit keeps it (100% was saved as 100px, so a ScrollView meant
+/// to fill its window was 100 points square); typed without one, it keeps the unit it
+/// has.
+#[test]
+fn a_typed_length_keeps_its_unit() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    Rectangle {\n        width: 100px;\n        height: 80px;\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let r = h.rect(&[0]).center();
+    h.click(r);
+    let type_into = |h: &mut Harness, field: &str, text: &str| {
+        let at = h
+            .designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| k == field)
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no {field}"));
+        h.click(at);
+        h.frame(vec![
+            Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            },
+            Event::Text(text.into()),
+        ]);
+        h.key(egui::Key::Enter);
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+    };
+    type_into(&mut h, "width", "100%");
+    assert!(h.src.contains("width: 100%;"), "{}", h.src);
+    type_into(&mut h, "width", "50");
+    assert!(h.src.contains("width: 50%;"), "keeps its unit: {}", h.src);
+    type_into(&mut h, "width", "120px");
+    assert!(h.src.contains("width: 120px;"), "{}", h.src);
+}

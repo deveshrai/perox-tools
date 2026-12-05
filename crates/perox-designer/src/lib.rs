@@ -69,6 +69,8 @@ const DEFAULT_SIZE: Vec2 = Vec2::new(480.0, 320.0);
 const MAX_PART_ZOOM: f32 = 3.0;
 const CANVAS_MARGIN: f32 = 24.0;
 const LABEL_WIDTH: f32 = 112.0;
+/// The units a length can be written in.
+const LENGTH_UNITS: &[&str] = &["px", "%", "phx", "rem", "cm", "mm", "in", "pt"];
 
 /// What the IDE should do after a frame.
 #[derive(Debug, Clone, PartialEq)]
@@ -3832,16 +3834,24 @@ impl Designer {
                 out
             }
             PropKind::Length | PropKind::Int | PropKind::Float => {
-                let unit = match kind {
-                    PropKind::Length => "px",
-                    _ => "",
-                };
                 let live = self
                     .live
                     .iter()
                     .find(|(p, n, _)| p == path && *n == spec.name)
-                    .and_then(|(_, _, v)| Value::parse(v).as_f64());
-                let current = live.or(value.and_then(Value::as_f64));
+                    .map(|(_, _, v)| Value::parse(v));
+                let shown = live.as_ref().or(value);
+                // A length keeps its own unit (100%, 2rem, 10phx); px when it has none.
+                let unit: String = match (kind, shown) {
+                    (PropKind::Length, Some(Value::Num(_, u)))
+                        if LENGTH_UNITS.contains(&u.as_str()) =>
+                    {
+                        u.clone()
+                    }
+                    (PropKind::Length, _) => "px".into(),
+                    _ => String::new(),
+                };
+                let typed_unit = std::cell::RefCell::new(None::<String>);
+                let current = shown.and_then(Value::as_f64);
                 let unset = current.is_none();
                 let mut n = current.unwrap_or(0.0);
                 let mut dv = egui::DragValue::new(&mut n).speed(if kind == PropKind::Float {
@@ -3852,13 +3862,35 @@ impl Designer {
                 if kind == PropKind::Int {
                     dv = dv.fixed_decimals(0);
                 }
+                if kind == PropKind::Length {
+                    // Typed with a unit (`100%`), it takes that unit.
+                    dv = dv.custom_parser(|t| {
+                        let t = t.trim();
+                        let at = t
+                            .find(|c: char| !(c.is_ascii_digit() || matches!(c, '.' | '-' | '+')))
+                            .unwrap_or(t.len());
+                        let (num, u) = (t[..at].trim(), t[at..].trim());
+                        if !u.is_empty() {
+                            if !LENGTH_UNITS.contains(&u) {
+                                return None;
+                            }
+                            *typed_unit.borrow_mut() = Some(u.to_owned());
+                        }
+                        num.parse().ok()
+                    });
+                }
+                let suffix = format!(" {unit}");
                 if unset {
                     // Not set in the file: Slint decides (layout, style default).
                     dv = dv.custom_formatter(|_, _| "auto".to_owned());
                 } else if !unit.is_empty() {
-                    dv = dv.suffix(" px");
+                    dv = dv.suffix(suffix);
                 }
                 let r = ui.add(dv);
+                // Typed with another unit, the same number is still a change (100px to 100%).
+                let typed_unit = typed_unit.into_inner();
+                let new_unit = typed_unit.as_ref().is_some_and(|u| *u != unit);
+                let unit = typed_unit.unwrap_or(unit);
                 // Dragged, a length goes in whole pixels; typed, it keeps its fraction
                 // (a 1.5px border), to the hundredth.
                 let text = |n: f64, typed: bool| match kind {
@@ -3878,7 +3910,7 @@ impl Designer {
                 } else if r.drag_stopped() {
                     self.live.clear();
                     Some(text(n, false))
-                } else if r.changed() {
+                } else if r.changed() || new_unit {
                     Some(text(n, true))
                 } else {
                     None
