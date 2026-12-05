@@ -2826,10 +2826,13 @@ impl Designer {
         if free_child {
             layout.extend_from_slice(catalog::FREE_CHILD);
         }
-        if !path.is_empty() && geometry {
+        // A part's own root (a component that isn't a window) sizes the part: how big it
+        // wants to be, and how it stretches in the layouts it's placed in.
+        let part_root = path.is_empty() && !c.is_window();
+        if (!path.is_empty() || part_root) && geometry {
             layout.extend_from_slice(catalog::COMMON);
         }
-        if geometry && parent_kind.as_deref().is_some_and(catalog::is_layout) {
+        if geometry && (part_root || parent_kind.as_deref().is_some_and(catalog::is_layout)) {
             layout.extend_from_slice(catalog::LAYOUT_CHILD);
         }
         if geometry && parent_kind.as_deref().is_some_and(catalog::is_grid) {
@@ -2837,7 +2840,7 @@ impl Designer {
         }
         if !layout.is_empty() {
             egui::CollapsingHeader::new("Size and layout")
-                .default_open(free_child)
+                .default_open(free_child || part_root)
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &layout, source, actions)
                 });

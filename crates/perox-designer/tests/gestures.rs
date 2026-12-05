@@ -841,3 +841,30 @@ fn a_side_panel_never_takes_the_canvas() {
         canvas.width()
     );
 }
+
+/// A part (a component that isn't a window) is sized from its root in the inspector:
+/// how big it wants to be, and how it stretches where it's placed.
+#[test]
+fn a_parts_root_has_its_size_in_the_inspector() {
+    const PART: &str = "import { VerticalBox } from \"std-widgets.slint\";\nexport component Card inherits Rectangle {\n    VerticalBox {\n        Text { text: \"a\"; }\n    }\n}\n";
+    let mut h = Harness::new(PART);
+    let root = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p.is_empty())
+        .map(|(_, r)| r.center())
+        .expect("the root's row");
+    h.click(root);
+    let fields: Vec<&str> = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .map(|(k, _)| k.as_str())
+        .collect();
+    for want in ["min-height", "preferred-width", "horizontal-stretch"] {
+        assert!(fields.contains(&want), "no {want} in {fields:?}");
+    }
+}
