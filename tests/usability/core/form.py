@@ -249,7 +249,6 @@ class FormReplay:
         return (parent, 0.5, ((L["y"] + L["h"] + gap / 2) - P["y"]) / P["h"])
 
     def add_children(self, parent_path, children, have=0, parent_kind="VerticalBox", kids=None):
-        palette = {k.split(".", 2)[2] for k in self.s.keys("designer.palette.")}
         kids = list(kids or [])
         for i, c in enumerate(children):
             path = parent_path + [have + i]
@@ -260,14 +259,14 @@ class FormReplay:
                 self.log("fail", f"no place to drop {c['kind']} into {pkey(parent_path)}: {str(e)[:120]} "
                                  f"(drawn on the canvas: {drawn})")
                 return
-            if c["kind"] in palette:
+            # In the palette (scrolled to), else the project's components.
+            if self.s.find(f"designer.palette.{c['kind']}", "designer.panel.palette", tries=24):
                 self.s.drag(f"designer.palette.{c['kind']}", target)
-            else:
-                comps = [k.split(".", 2)[2] for k in self.s.keys("designer.component.")]
-                if c["kind"] not in comps:
-                    self.log("gap", f"{pkey(path)}: `{c['kind']}` isn't in the widgets palette or the components")
-                    continue
+            elif self.s.find(f"designer.component.{c['kind']}", "designer.panel.palette", tries=24):
                 self.s.drag(f"designer.component.{c['kind']}", target)
+            else:
+                self.log("gap", f"{pkey(path)}: `{c['kind']}` isn't in the widgets palette or the components")
+                continue
             if not self.s.find(f"designer.object.{pkey(path)}", "designer.panel.objects"):
                 self.log("fail", f"{pkey(path)}: the dropped {c['kind']} isn't in the Objects tree")
                 continue

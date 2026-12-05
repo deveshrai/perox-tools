@@ -80,7 +80,7 @@ class Session:
     @staticmethod
     def panel_of(key):
         """The scrolling panel `key` is drawn in; None for popups and the rest."""
-        if key.startswith("designer.palette."):
+        if key.startswith(("designer.palette.", "designer.component.")):
             return "designer.panel.palette"
         if key.startswith("designer.object."):
             return "designer.panel.objects"
