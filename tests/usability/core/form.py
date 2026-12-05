@@ -118,12 +118,15 @@ class FormReplay:
         if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in self.ids_all) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
             choice = value.rsplit(".", 1)[-1]
             self.s.click(f"designer.field.{name}", settle=0.5)
-            if f"{name}.{choice}" in self.s.fields():
+            opened = self.s.fields()
+            if f"{name}.{choice}" in opened:
                 self.s.click(f"designer.field.{name}.{choice}", settle=0.5)
                 return True
             self.s.press("escape")
-            self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
-            return False
+            if any(k.startswith(f"{name}.") for k in opened):
+                self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
+                return False
+            # Not a menu: a name (a repeater's `item`), bound as an expression.
         # An expression naming an element that isn't made yet waits for it, as a person
         # adds the TouchArea before writing `area.has-hover` (until then the form doesn't
         # compile, and the canvas keeps its last picture).

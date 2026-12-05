@@ -179,12 +179,24 @@ class MacDriver(Driver):
     # Safety
 
     def is_front(self):
-        err, v = AS.AXUIElementCopyAttributeValue(self.app, "AXFrontmost", None)
-        return not err and bool(v)
+        """Whether the IDE is the frontmost app, as the system sees it (asking the IDE
+        through Accessibility fails while its main thread is busy)."""
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        return app is not None and app.processIdentifier() == self.pid
+
+    def who_is_front(self):
+        """For a report: the frontmost app, and whether the IDE answers Accessibility."""
+        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        name = app.localizedName() if app is not None else None
+        err, _ = AS.AXUIElementCopyAttributeValue(self.app, "AXFrontmost", None)
+        return f"frontmost: {name}; the IDE {'answers' if not err else f'does not answer (AX error {err})'}"
 
     def front(self):
         if not self.is_front():
             AS.AXUIElementSetAttributeValue(self.app, "AXFrontmost", True)
+            app = AppKit.NSRunningApplication.runningApplicationWithProcessIdentifier_(self.pid)
+            if app is not None:
+                app.activateWithOptions_(0)
             for _ in range(20):
                 if self.is_front():
                     break
@@ -223,7 +235,7 @@ class MacDriver(Driver):
         if not self.is_front():
             self.front()
         if not self.is_front():
-            raise RuntimeError("not typing: the IDE isn't the frontmost app")
+            raise RuntimeError(f"not typing: the IDE isn't the frontmost app ({self.who_is_front()})")
 
     # Input
 
