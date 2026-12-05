@@ -2,7 +2,7 @@
 own MCP port, and its own process, stopped by PID at the end. MCP is only used to read
 the IDE's state (where things are, what the form and buffer hold); every edit is made
 with the OS's mouse and keyboard by a driver."""
-import hashlib, json, os, shutil, subprocess, sys, time, urllib.request
+import hashlib, json, os, re, shutil, subprocess, sys, time, urllib.request
 
 
 class IdeError(RuntimeError):
@@ -44,12 +44,33 @@ class Ide:
                 self._post({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
                     "protocolVersion": "2025-06-18", "capabilities": {},
                     "clientInfo": {"name": "perox-usability", "version": "1"}}}, 5)
-                return self
+                break
             except Exception:
                 if self.proc.poll() is not None:
                     raise IdeError(f"the IDE exited at start ({self.proc.returncode}); see {self.log_path}")
                 time.sleep(0.5)
-        raise IdeError("the IDE didn't answer on MCP")
+        else:
+            raise IdeError("the IDE didn't answer on MCP")
+        self.check_version()
+        return self
+
+    def expected_version(self):
+        """The checkout's version and build letter (the workspace Cargo.toml), `0.8.5p`."""
+        text = open(os.path.join(self.repo, "Cargo.toml"), encoding="utf-8").read()
+        m = re.search(r'^version = "([^"]+)"', text, re.M)
+        b = re.search(r'^\[workspace\.metadata\.peroxide\][^\[]*?^build = "([^"]*)"', text, re.M | re.S)
+        return (m.group(1) if m else "?") + (b.group(1) if b else "")
+
+    def check_version(self):
+        """The IDE must be the checkout's build: an older binary (a rebuild that failed
+        quietly) would report fixed bugs and miss new ones."""
+        got = self.x("app.info").get("version")
+        want = self.expected_version()
+        self.version = got
+        if got != want:
+            self.stop()
+            raise IdeError(f"the IDE is {got}, the checkout is {want}: rebuild it "
+                           f"(cargo build --release -p peroxide)")
 
     def stop(self):
         if self.proc and self.proc.poll() is None:

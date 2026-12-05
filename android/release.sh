@@ -2,8 +2,11 @@
 # PeroxIDE for Android previews: builds the self-contained APK and (with --publish)
 # puts it on GitHub as a pre-release tagged android-<version> on the android-port branch.
 #
-#   android/release.sh a            # builds PeroxIDE-<workspace version>a.apk
-#   android/release.sh a --publish  # and publishes it
+#   android/release.sh              # builds PeroxIDE-<version><build letter>.apk
+#   android/release.sh --publish    # and publishes it
+#   android/release.sh p            # the same, checking the build letter is p
+# The version and build letter are the workspace Cargo.toml's (`version`, and `build`
+# under [workspace.metadata.peroxide]): the IDE's title bar shows the same.
 #
 # Needs (see README.md): android/env.sh's NDK, and
 #   PEROX_ANDROID_TOOLCHAIN  folder with rustc-*/build/dist (x.py dist for Android hosts),
@@ -13,11 +16,19 @@
 # Tags start with android-, never v: v* tags start the desktop release workflow, and
 # the website skips android-* releases.
 set -eu
-suffix="$1"; publish="${2:-}"
+suffix="${1:-}"; publish="${2:-}"
 cd "$(dirname "$0")/.."
 . android/env.sh
 T="$PEROX_ANDROID_TOOLCHAIN"
 base=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+# The build letter is the one in Cargo.toml (the IDE shows it in its title): a letter
+# given here must be that one.
+build=$(sed -n '/^\[workspace.metadata.peroxide\]/,/^\[/s/^build = "\(.*\)"/\1/p' Cargo.toml)
+if [ -n "$suffix" ] && [ "$suffix" != "--publish" ] && [ "$suffix" != "$build" ]; then
+    echo "Cargo.toml's build letter is $build, not $suffix: change it there first" >&2; exit 1
+fi
+[ "$suffix" = "--publish" ] && publish="--publish"
+suffix="$build"
 version="$base$suffix"
 # From the whole version, so every preview installs over the one before, across
 # versions too: major*1000000 + minor*10000 + patch*100 + the letter (a=1, b=2, ...).

@@ -25,6 +25,9 @@ uv run tests/usability/run.py --sample word-counter --scenario video --keep   # 
 uv run tests/usability/run.py --list                               # samples and scenarios
 ```
 
+Each run checks the IDE is the checkout's build (the version and build letter in the
+workspace Cargo.toml, also in the IDE's title bar) and stops if it isn't.
+
 It builds `target/release/peroxide` first if you haven't (`cargo build --release -p
 peroxide`) — it drives that binary — and `slintdump` (tools/slintdump) on first use.
 

@@ -256,7 +256,7 @@ pub fn main() -> eframe::Result {
         .map(|p| perox_build::canonical(&p));
     let options = eframe::NativeOptions {
         viewport: eframe::egui::ViewportBuilder::default()
-            .with_title("PeroxIDE")
+            .with_title(concat!("PeroxIDE ", env!("PEROX_VERSION")))
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 400.0])
             .with_icon(std::sync::Arc::new(app_icon())),

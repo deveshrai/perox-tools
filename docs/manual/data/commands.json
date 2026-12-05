@@ -2106,7 +2106,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.",
+      "description": "What the active editor's completion popup offers right now, best first (empty if closed), and which one is selected (Enter or Tab takes it). Completions arrive a moment after typing.",
       "id": "editor.completions",
       "params": {
         "properties": {

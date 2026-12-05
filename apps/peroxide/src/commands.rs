@@ -327,7 +327,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             |s, _| {
                 Ok(json!({
                     "name": "PeroxIDE",
-                    "version": env!("CARGO_PKG_VERSION"),
+                    "version": env!("PEROX_VERSION"),
                     "project": s.project.as_ref().map(|p| p.root.display().to_string()),
                     "toolchain": toolchain_state(),
                 }))

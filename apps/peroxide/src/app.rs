@@ -964,7 +964,7 @@ impl PeroxApp {
                         )
                     });
                     ui.add(egui::Image::new((icon.id(), egui::vec2(96.0, 96.0))));
-                    ui.label(format!("PeroxIDE {}", env!("CARGO_PKG_VERSION")));
+                    ui.label(concat!("PeroxIDE ", env!("PEROX_VERSION")));
                     ui.label("GPL-3.0-or-later");
                 });
         }
