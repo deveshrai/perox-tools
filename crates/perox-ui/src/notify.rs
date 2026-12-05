@@ -5,7 +5,7 @@
 //! perox_ui::notify::show("Download finished", "report.pdf is in Downloads.")?;
 //! ```
 //!
-//! - Windows: the notification centre (a toast in the corner).
+//! - Windows: the notification centre (a toast in the corner), under the program's name.
 //! - macOS: Notification Center. The first one asks the user to allow them.
 //! - Linux: the desktop's notification service (freedesktop, over D-Bus).
 //! - Android: the notification shade; the first one asks the user to allow them
@@ -30,6 +30,8 @@ pub fn show(title: &str, text: &str) -> Result<(), String> {
         n.summary(title).body(text).appname(&app_name());
         #[cfg(target_os = "macos")]
         macos_app();
+        #[cfg(windows)]
+        n.app_id(&windows_app_id());
         n.show().map(|_| ()).map_err(|e| e.to_string())
     }
 }
@@ -41,6 +43,53 @@ fn app_name() -> String {
         .ok()
         .and_then(|p| p.file_stem().map(|s| s.to_string_lossy().into_owned()))
         .unwrap_or_else(|| "App".into())
+}
+
+/// Windows shows a notification as coming from an app ID with a registered name (else
+/// it's PowerShell's, notify-rust's default). The app registers its own, for this user,
+/// under `HKCU\Software\Classes\AppUserModelId`, as unpackaged apps do.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn windows_app_id() -> String {
+    use std::sync::OnceLock;
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, REG_SZ, RegCloseKey, RegCreateKeyW, RegSetValueExW,
+    };
+    static ID: OnceLock<String> = OnceLock::new();
+    ID.get_or_init(|| {
+        let name = app_name();
+        let id: String = format!("PeroxIDE.App.{name}")
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || c == '.' {
+                    c
+                } else {
+                    '_'
+                }
+            })
+            .collect();
+        let wide = |s: &str| s.encode_utf16().chain([0]).collect::<Vec<u16>>();
+        let path = wide(&format!("Software\\Classes\\AppUserModelId\\{id}"));
+        let mut key: HKEY = std::ptr::null_mut();
+        // SAFETY: NUL-terminated UTF-16 strings, and the key is closed after use.
+        unsafe {
+            if RegCreateKeyW(HKEY_CURRENT_USER, path.as_ptr(), &mut key) == 0 {
+                let value = wide(&name);
+                let label = wide("DisplayName");
+                RegSetValueExW(
+                    key,
+                    label.as_ptr(),
+                    0,
+                    REG_SZ,
+                    value.as_ptr().cast(),
+                    (value.len() * 2) as u32,
+                );
+                RegCloseKey(key);
+            }
+        }
+        id
+    })
+    .clone()
 }
 
 /// macOS shows a notification as coming from an app bundle: the app's own when it runs
