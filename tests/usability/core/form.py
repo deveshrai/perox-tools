@@ -47,6 +47,7 @@ class FormReplay:
         self.actions = []
         self.typed = set()  # root properties declared by typing them (not exposed)
         self.ids_all, self.ids_made, self.deferred = set(), set(), []  # see set_prop
+        self.loop_vars = set()  # a repeater's item and index names
         self.code_later = []  # (path, lines) typed into the Source view after the tree
         self.root = {}     # the original's root properties: name -> ("link", "id.prop") | ("value", default)
         self.exposed = {}  # original root property -> the name the designer gave it
@@ -115,7 +116,8 @@ class FormReplay:
             return True
         # A choice: `center`, `TextHorizontalAlignment.center`; not `root.cup` or
         # `parent.width`, which are expressions.
-        if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in self.ids_all) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
+        names = self.ids_all | self.loop_vars
+        if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in names) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
             choice = value.rsplit(".", 1)[-1]
             self.s.click(f"designer.field.{name}", settle=0.5)
             opened = self.s.fields()
@@ -142,6 +144,9 @@ class FormReplay:
         """An expression, with the property's bind button: click it, type, Enter."""
         if not self.has_field(f"bind.{name}"):
             self.log("gap", f"{pkey(path)} {kind}.{name}: no way to bind it to `{value[:60]}` in the inspector")
+            if not getattr(self, "shot_bind", False):
+                self.shot_bind = True
+                self.r.screenshot(self.s, f"no-bind-{name}")
             return False
         self.s.click(f"designer.field.bind.{name}", settle=0.4)
         self.s.type_text(value)
@@ -252,6 +257,9 @@ class FormReplay:
     # Elements
 
     def element(self, path, e):
+        m = re.match(r"^for\s+(\w+)(?:\s*\[\s*(\w+)\s*\])?\s+in\b", e.get("header") or "")
+        if m:
+            self.loop_vars.update(v for v in m.groups() if v)
         if e["id"]:
             self.s.type_field("#id", e["id"])
             self.ids_made.add(e["id"])
