@@ -54,9 +54,11 @@ export component MainWindow inherits Window {
     out property <length> scroll_y: -scroll.content-y;
     out property <length> view_h: scroll.visible-height;
     in property <bool> handled: false;
+    out property <bool> compact: self.width < 720px;
     background: #15171c;
     forward-focus: code;
     icon: @image-url("images/app-icon.svg");
+    min-width: 320px;
 
     MenuBar {
         Menu {
@@ -159,7 +161,7 @@ export component MainWindow inherits Window {
                 }
                 example_pick := ComboBox {
                     model: root.examples;
-                    width: 170px;
+                    width: root.compact ? 128px : 170px;
                     current-index: 0;
                     selected(value) => { root.example_picked(value); }
                 }
@@ -259,7 +261,7 @@ export component MainWindow inherits Window {
             border-color: #ffffff10;
             border-width: 1px;
             clip: true;
-            height: root.console_open ? 230px : 0px;
+            height: root.console_open ? (root.compact ? 190px : 230px) : 0px;
             animate height { duration: 220ms; easing: ease-out; }
             console_col := VerticalLayout {
                 padding: 0px;
@@ -325,7 +327,7 @@ export component MainWindow inherits Window {
             status_row := HorizontalLayout {
                 padding-left: 14px;
                 padding-right: 14px;
-                spacing: 22px;
+                spacing: root.compact ? 14px : 22px;
                 Text {
                     color: #e8eeff;
                     font-size: 12px;
@@ -339,13 +341,13 @@ export component MainWindow inherits Window {
                     text: root.position;
                     vertical-alignment: center;
                 }
-                Text {
+                if !root.compact : Text {
                     color: #e8eeff;
                     font-size: 12px;
                     text: "Spaces: 2";
                     vertical-alignment: center;
                 }
-                Text {
+                if !root.compact : Text {
                     color: #e8eeff;
                     font-size: 12px;
                     text: "UTF-8";
