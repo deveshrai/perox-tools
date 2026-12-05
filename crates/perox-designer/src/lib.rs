@@ -547,7 +547,6 @@ impl Designer {
 
     fn palette(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.panels.retain(|(n, _)| *n != "palette");
-        self.layout.panels.push(("palette", ui.clip_rect()));
         ui.add_space(4.0);
         ui.add(
             egui::TextEdit::singleline(&mut self.palette_filter)
@@ -560,6 +559,9 @@ impl Designer {
         egui::ScrollArea::vertical()
             .auto_shrink(false)
             .show(ui, |ui| {
+                // The list's visible part (not the filter above it), for view.locate.
+                let seen = ui.clip_rect();
+                self.layout.panels.push(("palette", seen));
                 for (title, group) in [
                     ("Layouts", catalog::Group::Layout),
                     ("Containers", catalog::Group::Container),
@@ -574,7 +576,11 @@ impl Designer {
                             continue;
                         }
                         let r = palette_row(ui, k.icon, k.name);
-                        self.layout.palette.push((k.name, r.rect));
+                        // Where it can be grabbed: its part in sight, when that's most.
+                        let shown = seen.intersect(r.rect);
+                        if shown.is_positive() && shown.height() >= r.rect.height() * 0.5 {
+                            self.layout.palette.push((k.name, shown));
+                        }
                         if r.drag_started() {
                             DragAndDrop::set_payload(ui.ctx(), Drag::New(k.name.to_owned()));
                         }

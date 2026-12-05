@@ -63,6 +63,10 @@ def _send(*inputs):
 
 
 def _key_input(vk, up=False, scan=0, flags=0):
+    """A key as a keyboard sends it: its virtual key and its scan code (winit works text
+    out from the scan code: without one, keys like ` type nothing)."""
+    if vk and not scan and not flags & UNICODE:
+        scan = user32.MapVirtualKeyW(vk, 0)  # MAPVK_VK_TO_VSC
     i = INPUT(type=1)
     i.u.ki = KEYBDINPUT(vk, scan, flags | (KEYUP if up else 0) | (EXTENDED if vk in EXTENDED_KEYS else 0), 0, 0)
     return i
