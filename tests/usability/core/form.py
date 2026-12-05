@@ -138,17 +138,25 @@ class FormReplay:
             self.s.click(f"designer.field.{name}", settle=0.3)
             # Its choices once the drop-down is drawn (a moment on a busy machine).
             opened = self.s.fields()
-            t = time.time()
-            while not any(k.startswith(f"{name}.") for k in opened) and time.time() - t < 2:
-                time.sleep(0.2)
+            for attempt in range(2):
+                t = time.time()
+                while not any(k.startswith(f"{name}.") for k in opened) and time.time() - t < 2:
+                    time.sleep(0.2)
+                    opened = self.s.fields()
+                if any(k.startswith(f"{name}.") for k in opened) or attempt:
+                    break
+                # Not open yet: once more, as a person clicks again.
+                self.s.click(f"designer.field.{name}", settle=0.3)
                 opened = self.s.fields()
             if f"{name}.{choice}" in opened:
                 self.s.click(f"designer.field.{name}.{choice}", settle=0.5)
                 return True
-            self.s.press("escape")
             if any(k.startswith(f"{name}.") for k in opened):
+                # Open, without it: closed with Escape (it only closes a drop-down).
+                self.s.press("escape")
                 self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
                 return False
+            # Nothing opened (no Escape then: in the designer it selects the parent).
             # Not a menu: a name (a repeater's `item`), bound as an expression.
         # An expression naming an element that isn't made yet waits for it, as a person
         # adds the TouchArea before writing `area.has-hover` (until then the form doesn't
