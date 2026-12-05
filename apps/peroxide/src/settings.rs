@@ -15,6 +15,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Most recent first.
     pub recent_projects: Vec<PathBuf>,
+    /// Where the last new app was made: New App's folder dialog starts there.
+    pub new_app_folder: Option<PathBuf>,
     /// Run rustfmt (through rust-analyzer) when saving Rust files.
     pub format_on_save: bool,
     /// rust-analyzer runs plain `cargo check` on save instead of clippy (off: clippy).

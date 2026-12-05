@@ -468,6 +468,7 @@ impl PaneUi<'_> {
         // Where the designer drew things, for view.locate (the video narrator points at
         // them, an agent reads a screenshot with them): designer.palette.Button,
         // designer.element.#0.1 (a path, as designer.tree gives it), designer.prop.text,
+        // designer.field.text (its value editor; also expose.text, #id, #header, #action),
         // designer.window, designer.component.<Name>, designer.object.#0.1 (its row in
         // the Objects tree), designer.add.Menu (the inspector's Add menu, Add item…).
         {
@@ -485,6 +486,9 @@ impl PaneUi<'_> {
             }
             for (name, r) in &l.props {
                 crate::locate::note(ctx, format!("designer.prop.{name}"), *r);
+            }
+            for (name, r) in &l.fields {
+                crate::locate::note(ctx, format!("designer.field.{name}"), *r);
             }
             for (name, r) in &l.panels {
                 crate::locate::note(ctx, format!("designer.panel.{name}"), *r);

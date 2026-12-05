@@ -216,6 +216,10 @@ pub struct DrawnLayout {
     pub window: Option<Rect>,
     /// The selected element's property rows in the inspector, by property name.
     pub props: Vec<(String, Rect)>,
+    /// The inspector's fields: a property's value editor (by its name) and its "use
+    /// from code" toggle (`expose.<name>`), the Name (`#id`), Repeat / if (`#header`),
+    /// Action (`#action`) and New action (`#new-action`) fields.
+    pub fields: Vec<(String, Rect)>,
     /// The panels: palette, objects, properties, and the canvas between them.
     pub panels: Vec<(&'static str, Rect)>,
     /// The Objects tree's rows that are showing, by element path.
@@ -2652,6 +2656,7 @@ impl Designer {
 
     fn inspector(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.props.clear();
+        self.layout.fields.clear();
         self.layout.panels.retain(|(n, _)| *n != "properties");
         self.layout.panels.push(("properties", ui.max_rect()));
         let Some(path) = self.selected.clone() else {
@@ -3042,7 +3047,7 @@ impl Designer {
             ui.horizontal(|ui| {
                 label_cell(ui, RichText::new("Action"))
                     .on_hover_text("Run one of the form's actions (and follow its enabled flag)");
-                egui::ComboBox::from_id_salt(format!("{path:?}/action"))
+                let r = egui::ComboBox::from_id_salt(format!("{path:?}/action"))
                     .selected_text(current.clone().unwrap_or_else(|| "none".into()))
                     .show_ui(ui, |ui| {
                         for a in &list {
@@ -3067,6 +3072,7 @@ impl Designer {
                             }
                         }
                     });
+                self.layout.fields.push(("#action".into(), r.response.rect));
             });
         }
         let entry = match el.kind.as_str() {
@@ -3250,8 +3256,19 @@ impl Designer {
                 if !spec.help.is_empty() {
                     r.on_hover_text(spec.help);
                 }
+                let start = ui.cursor().min;
                 self.expose_toggle(ui, comp, el, path, spec, source, actions);
-                if let Some(mut v) = self.value_editor(ui, path, spec, value.as_ref()) {
+                let mid = ui.cursor().min;
+                self.layout.fields.push((
+                    format!("expose.{}", spec.name),
+                    Rect::from_min_max(start, egui::pos2(mid.x, ui.min_rect().max.y)),
+                ));
+                let edited = self.value_editor(ui, path, spec, value.as_ref());
+                self.layout.fields.push((
+                    spec.name.to_string(),
+                    Rect::from_min_max(mid, ui.min_rect().max),
+                ));
+                if let Some(mut v) = edited {
                     // `password` would name an element called `password`: qualify it.
                     if matches!(spec.kind, PropKind::Choice(_))
                         && let Some(ty) = catalog::enum_type(&spec.name)
@@ -3934,6 +3951,9 @@ impl Designer {
         // a row wider than the panel would widen the panel, every frame.
         let width = (ui.available_width() - 52.0).max(60.0);
         let r = ui.add(edit.desired_width(width).id_salt(key));
+        if let Some(name) = key.rsplit('/').next() {
+            self.layout.fields.push((name.to_owned(), r.rect));
+        }
         if r.has_focus() {
             return None;
         }

@@ -1198,6 +1198,7 @@ impl PeroxApp {
                                 })
                                 .response
                                 .interact(egui::Sense::click());
+                            crate::locate::note(ctx, format!("newapp.{}", t.id), r.rect);
                             if r.clicked() {
                                 picked = i;
                             }
@@ -1208,7 +1209,9 @@ impl PeroxApp {
                     });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
-                    if ui.button("Choose Folder and Create…").clicked() {
+                    let r = ui.button("Choose Folder and Create…");
+                    crate::locate::note(ctx, "newapp.create", r.rect);
+                    if r.clicked() {
                         create = true;
                     }
                 });
@@ -1218,14 +1221,21 @@ impl PeroxApp {
             self.new_app = None;
             let t = &templates[picked];
             let id = t.id;
-            self.pick(
-                Request::new(
-                    Kind::Save,
-                    format!("New {} app: its folder name and location", t.title),
-                )
-                .file_name("my_app"),
-                Picked::NewApp(id),
-            );
+            let mut req = Request::new(
+                Kind::Save,
+                format!("New {} app: its folder name and location", t.title),
+            )
+            .file_name("my_app");
+            if let Some(dir) = self
+                .state
+                .settings
+                .new_app_folder
+                .clone()
+                .filter(|d| d.is_dir())
+            {
+                req = req.dir(dir);
+            }
+            self.pick(req, Picked::NewApp(id));
         }
     }
 }
@@ -1266,6 +1276,10 @@ impl PeroxApp {
                 self.run_user("project.open", json!({ "path": path }));
             }
             Picked::NewApp(template) => {
+                if let Some(dir) = path.parent() {
+                    self.state.settings.new_app_folder = Some(dir.to_owned());
+                    self.state.settings.save();
+                }
                 self.run_user("project.new", json!({ "path": path, "template": template }));
             }
             Picked::Export(file) => {
