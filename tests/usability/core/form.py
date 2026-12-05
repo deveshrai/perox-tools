@@ -79,6 +79,10 @@ class FormReplay:
         return self.s.find(f"designer.field.{name}")
 
     def set_prop(self, path, name, value, kind):
+        # Already so (a template's value): nothing to do.
+        have = self.tree_at(path)["props"].get(name)
+        if have is not None and have.replace(" ", "") == value.replace(" ", ""):
+            return True
         if not self.has_field(name):
             self.log("gap", f"{pkey(path)} {kind}.{name}: no field in the inspector (value {value})")
             return False
