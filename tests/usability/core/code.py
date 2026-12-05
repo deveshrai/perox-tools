@@ -344,8 +344,18 @@ class CodeTyper:
             # The next lines may be there already: closers the editor added after `{`.
             while (n < len(lines) and line < len(buf) and buf[line].strip()
                    and self.closes_with(buf[line].strip(), lines[n].strip())):
-                self.s.press("down")
-                time.sleep(0.08)
+                # Down onto the editor's closer, checked: a lost Down (seen on Windows)
+                # typed the rest of the file above the closer, leaving it at the end.
+                for attempt in range(3):
+                    self.s.press("down")
+                    time.sleep(0.08 + 0.15 * attempt)
+                    got, _ = self.cursor()
+                    if got == line + 1:
+                        break
+                    if got > line + 1:
+                        self.r.log("fail", f"Down went from line {line} to {got}, not onto the closer")
+                        break
+                    self.r.log("warn", f"Down didn't move the cursor onto the closer on line {line + 1} (try {attempt + 1})")
                 have, need = self.indent_of(buf[line]), self.indent_of(lines[n])
                 if have != need:
                     # The editor put its closer at another depth: noted, and put right
