@@ -6727,6 +6727,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "perox-slintdump"
+version = "0.8.4"
+dependencies = [
+ "perox-slint",
+ "serde_json",
+]
+
+[[package]]
 name = "perox-terminal"
 version = "0.8.4"
 dependencies = [
