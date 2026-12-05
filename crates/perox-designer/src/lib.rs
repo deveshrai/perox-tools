@@ -120,6 +120,8 @@ pub struct Designer {
     pub dark: Option<bool>,
     /// The selected element's path (`[]` is the root): the primary selection.
     pub selected: Option<Vec<usize>>,
+    /// A popup (a drop-down's list, a menu) was open as this frame started.
+    popup_open: bool,
     /// More selected elements (Shift- or Cmd-click), besides `selected`.
     pub multi: Vec<Vec<usize>>,
     /// `selected` as of the last frame: a change not made by a modifier-click starts a
@@ -378,6 +380,8 @@ impl Designer {
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, path: &Path) -> Vec<Action> {
         let _whole = prof::scope("designer (all)");
         self.last_shown = Some(std::time::Instant::now());
+        // As the frame starts: a drop-down open now closes on this frame's Escape.
+        self.popup_open = ui.ctx().any_popup_open() || egui::Popup::is_any_open(ui.ctx());
         if let Some((key, _, b)) = &mut self.resource_pick
             && let Some(answer) = b.show(ui.ctx())
         {
@@ -1219,8 +1223,9 @@ impl Designer {
     }
 
     fn keyboard(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
-        // Only when no text field has the keyboard.
-        if ui.memory(|m| m.focused().is_some()) {
+        // Only when no text field has the keyboard, and no drop-down is open (its
+        // Escape closes it, and mustn't also select the parent).
+        if ui.memory(|m| m.focused().is_some()) || self.popup_open {
             return;
         }
         // Clipboard: egui turns Cmd+C/X/V into these events.

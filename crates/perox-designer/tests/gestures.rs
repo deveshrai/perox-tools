@@ -1287,3 +1287,48 @@ fn an_installed_font_is_chosen_by_name() {
     }
     assert!(h.src.contains("font-family: \"Menlo\";"), "{}", h.src);
 }
+
+/// Escape closes an open drop-down and does nothing else: it also moved the
+/// selection to the parent, so the next properties went to the wrong element.
+#[test]
+fn escape_on_an_open_drop_down_keeps_the_selection() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Text { text: \"a\"; }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Text's row");
+    h.click(row);
+    h.frame(vec![]);
+    let menu = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "horizontal-alignment")
+        .map(|(_, r)| r.center())
+        .expect("the field");
+    h.click(menu);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    assert!(h.ctx.any_popup_open(), "the drop-down opened");
+    h.key(egui::Key::Escape);
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    assert!(!h.ctx.any_popup_open(), "Escape closed it");
+    assert_eq!(
+        h.designer.selected,
+        Some(vec![0, 0]),
+        "and kept the selection"
+    );
+    // With nothing open, Escape still selects the parent.
+    h.key(egui::Key::Escape);
+    h.frame(vec![]);
+    assert_eq!(h.designer.selected, Some(vec![0]));
+}
