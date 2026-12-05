@@ -137,6 +137,10 @@ pub struct Lsp {
     /// Work in progress ($/progress tokens) and its titles.
     progress: BTreeMap<String, String>,
     quiescent: bool,
+    /// rust-analyzer's own health when it isn't fine: `error` when it couldn't load the
+    /// project (a broken Cargo.toml, a missing path dependency), `warning` when part of
+    /// it failed (a build script). Its message is also shown under Problems.
+    health: Option<(Severity, String)>,
     /// Recent completion round-trip times (ms), for the quality bar.
     pub completion_ms: Vec<f32>,
     /// The project rust-analyzer is for. It runs only while a Rust file is open: it
@@ -330,6 +334,9 @@ fn light_setup(
     })
 }
 
+/// The `source` of the problem that shows rust-analyzer's own health.
+const HEALTH_SOURCE: &str = "rust-analyzer (project)";
+
 impl Lsp {
     pub fn new(ctx: egui::Context) -> Self {
         Self {
@@ -347,6 +354,7 @@ impl Lsp {
             log: Vec::new(),
             progress: BTreeMap::new(),
             quiescent: false,
+            health: None,
             completion_ms: Vec::new(),
             root: None,
             no_rust_since: None,
@@ -417,6 +425,7 @@ impl Lsp {
         self.busy = false;
         self.progress.clear();
         self.quiescent = false;
+        self.health = None;
     }
 
     fn ra(&self) -> Option<&RustAnalyzer> {
@@ -926,11 +935,16 @@ impl Lsp {
                         self.semantic_due.insert(*id, now);
                     }
                 }
-                if params["health"].as_str() == Some("error")
-                    && let Some(m) = params["message"].as_str()
-                {
-                    self.log.push(m.to_owned());
+                let health = match params["health"].as_str() {
+                    Some("error") => Some(Severity::Error),
+                    Some("warning") => Some(Severity::Warning),
+                    _ => None,
+                };
+                let message = params["message"].as_str().unwrap_or_default().trim();
+                if health.is_some() && !message.is_empty() {
+                    self.log.push(message.to_owned());
                 }
+                self.set_health(health.map(|h| (h, message.to_owned())));
                 self.update_status();
             }
             "$/progress" => {
@@ -961,11 +975,61 @@ impl Lsp {
 
     fn update_status(&mut self) {
         self.busy = !self.progress.is_empty() || !self.quiescent;
-        self.status = match self.progress.values().next_back() {
-            Some(t) => format!("rust-analyzer: {t}"),
-            None if self.quiescent => "rust-analyzer: ready".into(),
-            None => "rust-analyzer: loading".into(),
+        self.status = match (self.progress.values().next_back(), &self.health) {
+            (Some(t), _) => format!("rust-analyzer: {t}"),
+            (None, Some((Severity::Error, _))) if self.quiescent => {
+                "rust-analyzer: couldn't load the project (see Problems)".into()
+            }
+            (None, Some(_)) if self.quiescent => {
+                "rust-analyzer: ready, with problems (see Problems)".into()
+            }
+            (None, _) if self.quiescent => "rust-analyzer: ready".into(),
+            (None, _) => "rust-analyzer: loading".into(),
         };
+    }
+
+    /// Shows (or clears) rust-analyzer's health under Problems, on the project's
+    /// Cargo.toml: without it a project rust-analyzer couldn't load looks fine, only
+    /// with no completions or errors for anything outside the standard library.
+    fn set_health(&mut self, health: Option<(Severity, String)>) {
+        if self.health == health {
+            return;
+        }
+        let Some(root) = &self.root else {
+            return;
+        };
+        let manifest = root.join("Cargo.toml");
+        self.diagnostics
+            .entry(manifest.clone())
+            .or_default()
+            .retain(|p| p.source != HEALTH_SOURCE);
+        if let Some((severity, message)) = &health {
+            let message = message
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let message: String = message.chars().take(1200).collect();
+            self.diagnostics
+                .entry(manifest.clone())
+                .or_default()
+                .push(Problem {
+                    path: manifest.clone(),
+                    line: 0,
+                    col: 0,
+                    end_line: 0,
+                    end_col: 0,
+                    severity: *severity,
+                    message: format!("rust-analyzer couldn't fully load the project: {message}"),
+                    source: HEALTH_SOURCE.into(),
+                    raw: Value::Null,
+                });
+        }
+        if self.diagnostics.get(&manifest).is_some_and(Vec::is_empty) {
+            self.diagnostics.remove(&manifest);
+        }
+        self.health = health;
     }
 
     fn answer(
@@ -1429,6 +1493,36 @@ fn newest(dirs: &[PathBuf]) -> Option<std::time::SystemTime> {
 mod tests {
     use super::*;
     use perox_editor::syntax::Lang;
+
+    #[test]
+    fn a_project_rust_analyzer_couldnt_load_shows_under_problems() {
+        let mut lsp = Lsp::new(egui::Context::default());
+        let mut docs = Docs::default();
+        lsp.start(Path::new("/p"));
+        let manifest = PathBuf::from("/p/Cargo.toml");
+        let status = |health: &str, message: &str| json!({ "health": health, "quiescent": true, "message": message });
+        lsp.notification(
+            "experimental/serverStatus",
+            &status(
+                "error",
+                "Failed to load workspaces.\n\ncargo metadata exited with an error",
+            ),
+            &mut docs,
+        );
+        let shown = &lsp.diagnostics[&manifest];
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].severity, Severity::Error);
+        assert!(
+            shown[0]
+                .message
+                .contains("Failed to load workspaces. cargo metadata")
+        );
+        assert!(lsp.status.contains("couldn't load the project"));
+        // Fixed (the Cargo.toml reloaded): gone again.
+        lsp.notification("experimental/serverStatus", &status("ok", ""), &mut docs);
+        assert!(!lsp.diagnostics.contains_key(&manifest));
+        assert_eq!(lsp.status, "rust-analyzer: ready");
+    }
 
     #[test]
     fn insertion_suggestions_say_add() {

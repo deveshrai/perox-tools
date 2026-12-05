@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::selection::{Selection, Selections};
 use crate::snippet::{Snippet, SnippetSession};
-use crate::text::{Change, Document, EditKind, Edited};
+use crate::text::{Change, Document, EditKind, Edited, Pos};
 
 pub const INDENT: &str = "    ";
 const INDENT_WIDTH: usize = 4;
@@ -176,12 +176,19 @@ impl EditorCore {
     }
 
     /// Enter: keeps the indentation; after an opening bracket, indents one more level
-    /// and, if the closer follows, puts it on its own line.
+    /// and, if the closer follows, puts it on its own line. A line left blank keeps no
+    /// indentation (no trailing spaces): it moves to the new line.
     pub fn newline(&mut self) {
         self.edit_each(EditKind::Other, |doc, sel| {
-            let r = sel.range();
+            let mut r = sel.range();
             let line = doc.pos_of(r.start).line;
             let line_text = doc.line_text(line);
+            if sel.is_empty() && line_text.chars().all(|c| c == ' ' || c == '\t') {
+                r = doc.char_of(Pos { line, col: 0 })..doc.char_of(Pos {
+                    line,
+                    col: usize::MAX,
+                });
+            }
             let indent: String = line_text
                 .chars()
                 .take_while(|c| *c == ' ' || *c == '\t')
@@ -913,6 +920,12 @@ mod tests {
         let mut e = ed("    let x = 1;|");
         e.newline();
         assert_eq!(show(&e), "    let x = 1;\n    |");
+        // Enter again: the blank line between keeps no spaces.
+        e.newline();
+        assert_eq!(show(&e), "    let x = 1;\n\n    |");
+        let mut e = ed("    a\n  |  \n    b");
+        e.newline();
+        assert_eq!(show(&e), "    a\n\n    |\n    b");
     }
 
     #[test]
