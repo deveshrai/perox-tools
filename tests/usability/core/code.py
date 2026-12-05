@@ -63,7 +63,15 @@ class CodeTyper:
         checks it has it: End moves the cursor. (Keys elsewhere could edit something
         else: the designer deletes its selection on Backspace.)"""
         for _ in range(tries):
-            ok, loc = self.s.ide.call("view.locate", {"line": 1})
+            # A line that's in sight: the cursor's, else the first.
+            try:
+                line, _ = self.cursor()
+            except Exception:
+                line = 1
+            ok, loc = self.s.ide.call("view.locate", {"line": line})
+            if not ok:
+                line = 1
+                ok, loc = self.s.ide.call("view.locate", {"line": 1})
             if ok:
                 px, py = self.s.driver.screen_point(loc, 0.0, 0.5)
                 px += 4
@@ -74,8 +82,9 @@ class CodeTyper:
                 self.s.press("end")
                 time.sleep(0.2)
                 end = self.cursor()
-                line = self.buffer().split("\n")[0]
-                if end != start or (len(line) == 0 and end == (1, 1)):
+                text = self.buffer().split("\n")[line - 1]
+                # End moved it, or the line is empty and the click put it there.
+                if end != start or (len(text) == 0 and end == (line, 1)):
                     return True
             time.sleep(0.6)
         self.r.log("fail", f"the editor of {self.path} didn't take the keyboard")
