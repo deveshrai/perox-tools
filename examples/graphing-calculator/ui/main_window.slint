@@ -1,4 +1,4 @@
-import { Button, HorizontalBox, LineEdit, VerticalBox, StandardListView } from "std-widgets.slint";
+import { Button, HorizontalBox, LineEdit, VerticalBox, StandardListView, GridBox } from "std-widgets.slint";
 import { Card } from "parts/card.slint";
 import { Segmented } from "parts/segmented.slint";
 import { Key } from "parts/key.slint";
@@ -40,191 +40,214 @@ export component MainWindow inherits Window {
     in property <[PlotLabel]> plot_labels: [];
     in property <string> plot_hint: "Drag to pan · scroll to zoom · double-click to reset";
     in property <[bool]> fn_errors: [false, false, false, false];
-    in-out property <string> expression <=> expr.text;
     in-out property <string> fn1: "sin(x)";
     in-out property <string> fn2: "x^2/4 - 2";
     in-out property <string> fn3: "";
     in-out property <string> fn_z: "sin(sqrt(x^2 + y^2))";
     in property <image> plot_image;
-    out property <length> plot_width: plot.width;
-    out property <length> plot_height: plot.height;
     in property <string> surface_info: "";
     in property <image> surface_image;
     in-out property <length> surface_width;
     in-out property <length> surface_height;
+    out property <length> plot_width;
+    out property <length> plot_height;
+    in-out property <string> expression: "";
+    out property <bool> compact: self.width < 720px;
+    in-out property <int> pane;
     background: #0b0e13;
-    forward-focus: expr;
     icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
 
-    horizontal_layout1 := HorizontalLayout {
-        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
-        padding-top: self.padding + root.safe-area-insets.top;
-        padding-bottom: self.padding + root.safe-area-insets.bottom;
-        padding-left: self.padding + root.safe-area-insets.left;
-        padding-right: self.padding + root.safe-area-insets.right;
-        padding: 18px;
-        spacing: 18px;
-        calc := Card {
-            width: 400px;
-            display := Rectangle {
-                background: @linear-gradient(180deg, #0e1219 0%, #0a0d12 100%);
-                border-color: #ffffff0d;
-                border-radius: 12px;
-                border-width: 1px;
-                min-height: 150px;
-                vertical_layout1 := VerticalLayout {
-                    padding: 14px;
-                    spacing: 8px;
-                    horizontal_layout2 := HorizontalLayout {
+    frame := VerticalLayout {
+        x: 0px;
+        y: 0px;
+        width: 100%;
+        height: 100%;
+        spacing: 8px;
+        padding-top: root.compact ? root.safe-area-insets.top + 8px : 0px;
+        padding-left: root.compact ? 8px : 0px;
+        padding-right: root.compact ? 8px : 0px;
+        if root.compact : pane_bar := Segmented { items: ["Calculator", "Graph"]; current: root.pane; picked(index) => { root.pane = index; } }
+        horizontal_layout1 := HorizontalLayout {
+            // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+            padding-top: self.padding + root.safe-area-insets.top;
+            padding-bottom: root.compact ? 8px + root.safe-area-insets.bottom : 18px;
+            padding-left: self.padding + root.safe-area-insets.left;
+            padding-right: self.padding + root.safe-area-insets.right;
+            padding: root.compact ? 0px : 18px;
+            spacing: 18px;
+            if !root.compact || root.pane == 0 : calc := Card {
+                width: root.compact ? root.width - 16px : 400px;
+                display := Rectangle {
+                    background: @linear-gradient(180deg, #0e1219 0%, #0a0d12 100%);
+                    border-color: #ffffff0d;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    min-height: 150px;
+                    vertical_layout1 := VerticalLayout {
+                        padding: 14px;
                         spacing: 8px;
-                        angle := Segmented { items: ["DEG", "RAD"]; picked(index) => { root.angle_picked(index); } }
-                        Text {
-                            color: #6f7b90;
-                            font-size: 13px;
+                        horizontal_layout2 := HorizontalLayout {
+                            spacing: 8px;
+                            angle := Segmented { items: ["DEG", "RAD"]; picked(index) => { root.angle_picked(index); } }
+                            Text {
+                                color: #6f7b90;
+                                font-size: 13px;
+                                horizontal-alignment: right;
+                                horizontal-stretch: 1;
+                                text: root.memo;
+                                vertical-alignment: center;
+                            }
+                        }
+                        expr := LineEdit {
+                            font-size: 18px;
+                            placeholder-text: "Type an expression, e.g. 2sin(45)+√2";
+                            accepted(t) => { root.evaluate(); }
+                            text <=> root.expression;
+                            init => { if !root.compact { self.focus(); } }
+                        }
+                        answer := Text {
+                            color: root.result_error ? #ff8a8a : #ffffff;
+                            font-size: 36px;
+                            font-weight: 700;
                             horizontal-alignment: right;
-                            horizontal-stretch: 1;
-                            text: root.memo;
-                            vertical-alignment: center;
+                            overflow: elide;
+                            text: root.result;
                         }
                     }
-                    expr := LineEdit {
-                        font-size: 18px;
-                        placeholder-text: "Type an expression, e.g. 2sin(45)+√2";
-                        accepted(t) => { root.evaluate(); }
-                    }
-                    answer := Text {
-                        color: root.result_error ? #ff8a8a : #ffffff;
-                        font-size: 36px;
-                        font-weight: 700;
-                        horizontal-alignment: right;
-                        overflow: elide;
-                        text: root.result;
-                    }
                 }
-            }
-            keypad := VerticalLayout {
-                spacing: 8px;
-                for row in root.keys : key_row := HorizontalLayout {
+                keypad := VerticalLayout {
                     spacing: 8px;
-                    for k in row : key := Key {
-                        horizontal-stretch: 1;
-                        label: k.label;
-                        role: k.role;
-                        clicked => { root.key_pressed(k.label); }
+                    for row in root.keys : key_row := HorizontalLayout {
+                        spacing: 8px;
+                        for k in row : key := Key {
+                            horizontal-stretch: 1;
+                            label: k.label;
+                            role: k.role;
+                            clicked => { root.key_pressed(k.label); if k.label == "Plot" && !root.result_error { root.pane = 1; } }
+                        }
                     }
-                }
-            }
-            Text {
-                color: #7f8aa0;
-                font-size: 12px;
-                font-weight: 600;
-                letter-spacing: 1px;
-                text: "HISTORY";
-            }
-            history_list := StandardListView {
-                min-height: 80px;
-                model: root.history;
-                vertical-stretch: 1;
-                item-pointer-event(index, event, pos) => { if event.kind == PointerEventKind.down { root.history_picked(index); } }
-            }
-        }
-        graph := Card {
-            horizontal-stretch: 1;
-            graph_bar := HorizontalLayout {
-                spacing: 12px;
-                mode_pick := Segmented {
-                    current: root.mode;
-                    items: ["2D graph", "3D surface"];
-                    picked(index) => { root.mode_picked(index); }
                 }
                 Text {
-                    color: #6f7b90;
-                    font-size: 13px;
-                    horizontal-alignment: right;
-                    horizontal-stretch: 1;
-                    text: root.plot_hint;
-                    vertical-alignment: center;
-                }
-                reset := Button { text: "Reset view"; clicked => { root.reset_view(); } }
-                about := Button { text: "About"; clicked => { root.about_clicked(); } }
-            }
-            if root.mode == 0 : fns_2d := HorizontalLayout {
-                spacing: 10px;
-                f1 := FnField {
-                    dot: #4c8dff;
-                    error: root.fn_errors[0];
-                    text <=> root.fn1;
-                    edited => { root.functions_edited(); }
-                }
-                f2 := FnField {
-                    dot: #ff9f43;
-                    error: root.fn_errors[1];
-                    text <=> root.fn2;
-                    edited => { root.functions_edited(); }
-                }
-                f3 := FnField {
-                    dot: #2ed47a;
-                    error: root.fn_errors[2];
-                    text <=> root.fn3;
-                    label: "y =";
-                    edited => { root.functions_edited(); }
-                }
-            }
-            if root.mode == 1 : fz := FnField {
-                dot: #b07cff;
-                error: root.fn_errors[3];
-                label: "z =";
-                text <=> root.fn_z;
-                edited => { root.functions_edited(); }
-            }
-            plot_area := Rectangle {
-                background: #0a0d12;
-                border-color: #ffffff0d;
-                border-radius: 12px;
-                border-width: 1px;
-                clip: true;
-                vertical-stretch: 1;
-                plot := Image {
-                    image-fit: fill;
-                    height: parent.height;
-                    width: parent.width;
-                    source: root.plot_image;
-                    changed width => { root.plot_resized(); }
-                    changed height => { root.plot_resized(); }
-                }
-                for l in root.plot_labels : axis_label := Text {
                     color: #7f8aa0;
-                    font-size: 11px;
-                    text: l.text;
-                    x: l.x;
-                    y: l.y;
+                    font-size: 12px;
+                    font-weight: 600;
+                    letter-spacing: 1px;
+                    text: "HISTORY";
                 }
-                plot_touch := TouchArea { mouse-cursor: move; pointer-event(event) => { if event.kind == PointerEventKind.down { root.plot_pressed(self.mouse-x / 1px, self.mouse-y / 1px); } } moved => { root.plot_dragged(self.mouse-x / 1px, self.mouse-y / 1px); } scroll-event(event) => { root.plot_scrolled(event.delta-y / 1px); return accept; } double-clicked => { root.reset_view(); } }
-                if root.mode == 1 : surface_box := Rectangle {
-                    height: parent.height;
-                    width: parent.width;
-                    surface := Image {
+                history_list := StandardListView {
+                    min-height: 80px;
+                    model: root.history;
+                    vertical-stretch: 1;
+                    item-pointer-event(index, event, pos) => { if event.kind == PointerEventKind.down { root.history_picked(index); } }
+                }
+            }
+            if !root.compact || root.pane == 1 : graph := Card {
+                horizontal-stretch: 1;
+                graph_bar := HorizontalLayout {
+                    spacing: 12px;
+                    mode_pick := Segmented {
+                        current: root.mode;
+                        items: ["2D graph", "3D surface"];
+                        picked(index) => { root.mode_picked(index); }
+                    }
+                    if !root.compact : Text {
+                        color: #6f7b90;
+                        font-size: 13px;
+                        horizontal-alignment: right;
+                        horizontal-stretch: 1;
+                        text: root.plot_hint;
+                        vertical-alignment: center;
+                    }
+                    reset := Button { text: "Reset view"; clicked => { root.reset_view(); } }
+                    about := Button { text: "About"; clicked => { root.about_clicked(); } }
+                }
+                if root.mode == 0 : fns_2d := GridBox {
+                    padding: 0px;
+                    spacing: root.compact ? 8px : 10px;
+                    f1 := FnField {
+                        dot: #4c8dff;
+                        error: root.fn_errors[0];
+                        text <=> root.fn1;
+                        row: root.compact ? 0 : 0;
+                        col: root.compact ? 0 : 0;
+                        edited => { root.functions_edited(); }
+                    }
+                    f2 := FnField {
+                        dot: #ff9f43;
+                        error: root.fn_errors[1];
+                        text <=> root.fn2;
+                        row: root.compact ? 1 : 0;
+                        col: root.compact ? 0 : 1;
+                        edited => { root.functions_edited(); }
+                    }
+                    f3 := FnField {
+                        dot: #2ed47a;
+                        error: root.fn_errors[2];
+                        text <=> root.fn3;
+                        label: "y =";
+                        row: root.compact ? 2 : 0;
+                        col: root.compact ? 0 : 2;
+                        edited => { root.functions_edited(); }
+                    }
+                }
+                if root.mode == 1 : fz := FnField {
+                    dot: #b07cff;
+                    error: root.fn_errors[3];
+                    label: "z =";
+                    text <=> root.fn_z;
+                    edited => { root.functions_edited(); }
+                }
+                plot_area := Rectangle {
+                    background: #0a0d12;
+                    border-color: #ffffff0d;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    clip: true;
+                    vertical-stretch: 1;
+                    plot := Image {
                         image-fit: fill;
                         height: parent.height;
                         width: parent.width;
-                        source: root.surface_image;
-                        changed width => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
-                        changed height => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
-                        init => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
-                        ScaleRotateGestureHandler {
-                            started => { root.surface_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
-                            updated => { root.surface_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
-                            ended => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
-                            cancelled => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
-                            TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.surface_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.surface_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.surface_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.surface_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.surface_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
-                        }
+                        source: root.plot_image;
+                        changed width => { root.plot_width = self.width; root.plot_height = self.height; root.plot_resized(); }
+                        changed height => { root.plot_width = self.width; root.plot_height = self.height; root.plot_resized(); }
+                        init => { root.plot_width = self.width; root.plot_height = self.height; root.plot_resized(); }
                     }
-                    Text {
+                    for l in root.plot_labels : axis_label := Text {
                         color: #7f8aa0;
                         font-size: 11px;
-                        text: root.surface_info;
-                        x: 14px;
-                        y: 12px;
+                        text: l.text;
+                        x: l.x;
+                        y: l.y;
+                    }
+                    plot_touch := TouchArea { mouse-cursor: move; pointer-event(event) => { if event.kind == PointerEventKind.down { root.plot_pressed(self.mouse-x / 1px, self.mouse-y / 1px); } } moved => { root.plot_dragged(self.mouse-x / 1px, self.mouse-y / 1px); } scroll-event(event) => { root.plot_scrolled(event.delta-y / 1px); return accept; } double-clicked => { root.reset_view(); } }
+                    if root.mode == 1 : surface_box := Rectangle {
+                        height: parent.height;
+                        width: parent.width;
+                        surface := Image {
+                            image-fit: fill;
+                            height: parent.height;
+                            width: parent.width;
+                            source: root.surface_image;
+                            changed width => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                            changed height => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                            init => { root.surface_width = self.width; root.surface_height = self.height; root.surface_resized(); }
+                            ScaleRotateGestureHandler {
+                                started => { root.surface_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                                updated => { root.surface_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                                ended => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
+                                cancelled => { root.surface_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
+                                TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.surface_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.surface_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.surface_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.surface_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.surface_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
+                            }
+                        }
+                        Text {
+                            color: #7f8aa0;
+                            font-size: 11px;
+                            text: root.surface_info;
+                            x: 14px;
+                            y: 12px;
+                        }
                     }
                 }
             }
