@@ -1332,3 +1332,46 @@ fn escape_on_an_open_drop_down_keeps_the_selection() {
     h.frame(vec![]);
     assert_eq!(h.designer.selected, Some(vec![0]));
 }
+
+/// A project component's callbacks are its events in the inspector (a DrinkTile's
+/// `clicked` had no field).
+#[test]
+fn a_components_callbacks_are_its_events() {
+    const FORM: &str = "component Tile inherits Rectangle {\n    callback clicked();\n}\nexport component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Tile { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Tile's row");
+    h.click(row);
+    h.frame(vec![]);
+    let at = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "on clicked")
+        .map(|(_, r)| r.center())
+        .unwrap_or_else(|| {
+            let keys: Vec<&str> = h
+                .designer
+                .layout
+                .fields
+                .iter()
+                .map(|(k, _)| k.as_str())
+                .collect();
+            panic!("no `on clicked` in {keys:?}")
+        });
+    h.click(at);
+    h.frame(vec![Event::Text("pick".into())]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("clicked =>"), "{}", h.src);
+    assert!(h.src.contains("pick"), "{}", h.src);
+}

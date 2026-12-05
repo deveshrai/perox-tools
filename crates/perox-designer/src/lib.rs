@@ -3038,7 +3038,13 @@ impl Designer {
                     });
             }
         }
-        let events = catalog::events(&el.kind);
+        // A project component's events are the callbacks it declares.
+        let events = if spec.is_none() && !path.is_empty() {
+            components::definition(&self.file, source, &el.kind)
+                .map_or(&[][..], |d| component_events(&el.kind, &d.callbacks))
+        } else {
+            catalog::events(&el.kind)
+        };
         if !events.is_empty() {
             let r = egui::CollapsingHeader::new("Events")
                 .default_open(true)
@@ -4622,6 +4628,53 @@ fn tree_node(
                 path.pop();
             }
         });
+}
+
+/// A project component's declared callbacks as events, kept for the run (the inspector
+/// lists them every frame; each distinct set is made once).
+fn component_events(
+    kind: &str,
+    callbacks: &[perox_slint::syntax::Callback],
+) -> &'static [catalog::Event] {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static MADE: OnceLock<Mutex<HashMap<String, &'static [catalog::Event]>>> = OnceLock::new();
+    let key = format!(
+        "{kind}:{}",
+        callbacks
+            .iter()
+            .map(|c| format!("{}{:?}", c.name, c.params))
+            .collect::<Vec<_>>()
+            .join(";")
+    );
+    let mut made = MADE.get_or_init(Default::default).lock().expect("events");
+    if let Some(e) = made.get(&key) {
+        return e;
+    }
+    let leak = |s: String| -> &'static str { Box::leak(s.into_boxed_str()) };
+    let events: Vec<catalog::Event> = callbacks
+        .iter()
+        .map(|c| {
+            let params: Vec<(&'static str, &'static str)> = c
+                .params
+                .iter()
+                .enumerate()
+                .map(|(i, (name, ty))| {
+                    (
+                        leak(name.clone().unwrap_or_else(|| format!("arg{i}"))),
+                        leak(ty.clone()),
+                    )
+                })
+                .collect();
+            catalog::Event {
+                name: leak(c.name.clone()),
+                params: Box::leak(params.into_boxed_slice()),
+            }
+        })
+        .collect();
+    let events: &'static [catalog::Event] = Box::leak(events.into_boxed_slice());
+    made.insert(key, events);
+    events
 }
 
 fn palette_row(ui: &mut egui::Ui, icon: Icon, name: &str) -> egui::Response {
