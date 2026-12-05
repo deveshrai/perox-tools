@@ -42,7 +42,7 @@ class Report:
                 break
             time.sleep(0.2)
         if not src or not os.path.exists(src):
-            self.log("warn", f"no screenshot {name}")
+            self.log("warn", f"no screenshot {name}: view.screenshot said {str(r)[:200]}")
             return
         time.sleep(0.3)
         dest = os.path.join(self.dir, f"{len(self.shots) + 1:02d}-{name}.png")

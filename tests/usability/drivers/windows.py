@@ -93,11 +93,27 @@ class WindowsDriver(Driver):
         user32.EnumWindows(EnumWindowsProc(cb), 0)
         return found
 
+    @staticmethod
+    def _class(hwnd):
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetClassNameW(hwnd, buf, 256)
+        return buf.value
+
+    @staticmethod
+    def _title(hwnd):
+        buf = ctypes.create_unicode_buffer(256)
+        user32.GetWindowTextW(hwnd, buf, 256)
+        return buf.value
+
+    def _dialogs(self):
+        """The system's dialogs the IDE has open (their window class is #32770)."""
+        return [h for h in self._windows() if self._class(h) == "#32770"]
+
     def _main(self):
         best, area = None, 0
         for h in self._windows():
             r = self._frame(h)
-            if r["w"] * r["h"] > area and user32.GetWindow(h, 4) == 0:  # no owner: not a dialog
+            if r["w"] * r["h"] > area and user32.GetWindow(h, 4) == 0 and self._class(h) != "#32770":
                 best, area = h, r["w"] * r["h"]
         if best is None:
             raise RuntimeError("the IDE's window isn't on screen")
@@ -346,12 +362,12 @@ class WindowsDriver(Driver):
         """The system's Save dialog opens with its file name field focused: select all,
         type the name, Enter."""
         for _ in range(60):
-            dialogs = [h for h in self._windows() if user32.GetWindow(h, 4) != 0]
-            if dialogs:
+            if self._dialogs():
                 break
             time.sleep(0.25)
         else:
-            raise RuntimeError("no Save dialog appeared")
+            seen = [(self._class(h), self._title(h)) for h in self._windows()]
+            raise RuntimeError(f"no Save dialog appeared; the IDE's windows: {seen}")
         time.sleep(0.8)
         self.press("a", ("ctrl",))
         self.type_text(name, 0.03)
