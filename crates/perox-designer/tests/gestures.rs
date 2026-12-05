@@ -710,3 +710,39 @@ fn project_images_drag_onto_the_form_as_image_elements() {
     h.drag(from, to);
     assert_eq!(h.src.matches("@image-url").count(), 1, "{}", h.src);
 }
+
+/// A new Empty Form's column packs widgets at the top: one with no size of its own (a
+/// text area, an image, an empty rectangle) dropped there gets one, so it can be seen
+/// and clicked.
+#[test]
+fn widgets_dropped_into_a_packed_column_can_be_seen() {
+    const PACKED: &str = "import { VerticalBox } from \"std-widgets.slint\";\nexport component Main inherits Window {\n    preferred-width: 640px;\n    preferred-height: 400px;\n    VerticalBox {\n        alignment: start;\n        Text { text: \"a\"; }\n    }\n}\n";
+    for kind in [
+        "TextEdit",
+        "Rectangle",
+        "TabWidget",
+        "Image",
+        "Canvas",
+        "TouchArea",
+    ] {
+        let mut h = Harness::new(PACKED);
+        let column = h.rect(&[0]);
+        let from = h.palette(kind).center();
+        h.drag(from, column.center_bottom() - vec2(0.0, 12.0));
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        let r = h
+            .designer
+            .layout
+            .elements
+            .iter()
+            .find(|(p, _)| p == &vec![0, 1])
+            .map(|(_, r)| *r);
+        assert!(
+            r.is_some_and(|r| r.height() >= 40.0 && r.width() >= 40.0),
+            "{kind}: {r:?}\n{}",
+            h.src
+        );
+    }
+}

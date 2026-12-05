@@ -793,6 +793,22 @@ impl Designer {
         if kind == "Image" {
             props.extend(self.drag_extra.iter().cloned());
         }
+        // Into a row or column, a widget with no size of its own starts at one, along the
+        // layout: else it's squeezed to nothing there, out of sight and out of reach.
+        if let Some(p) = c.at(parent)
+            && matches!(
+                p.kind.as_str(),
+                "VerticalBox" | "HorizontalBox" | "VerticalLayout" | "HorizontalLayout"
+            )
+            && !props.iter().any(|(k, _)| k == "source")
+            && let Some((w, h)) = catalog::layout_default_size(kind)
+        {
+            props.push(if catalog::is_horizontal(&p.kind) {
+                ("preferred-width".into(), format!("{w}px"))
+            } else {
+                ("preferred-height".into(), format!("{h}px"))
+            });
+        }
         let template_kind = kind;
         let (kind, id) = match catalog::template(kind) {
             Some((real, name)) => (
@@ -3051,13 +3067,14 @@ impl Designer {
                     .selected_text(current.clone().unwrap_or_else(|| "none".into()))
                     .show_ui(ui, |ui| {
                         for a in &list {
-                            if ui
-                                .selectable_label(
-                                    current.as_deref() == Some(a.name.as_str()),
-                                    &a.name,
-                                )
-                                .clicked()
-                            {
+                            let r = ui.selectable_label(
+                                current.as_deref() == Some(a.name.as_str()),
+                                &a.name,
+                            );
+                            self.layout
+                                .fields
+                                .push((format!("#action.{}", a.name), r.rect));
+                            if r.clicked() {
                                 apply(
                                     self,
                                     out,
@@ -3791,18 +3808,20 @@ impl Designer {
                     _ => None,
                 };
                 let mut picked = None;
+                let mut drawn = Vec::new();
                 egui::ComboBox::from_id_salt(&key)
                     .selected_text(current.clone().unwrap_or_else(|| "default".into()))
                     .show_ui(ui, |ui| {
                         for o in options {
-                            if ui
-                                .selectable_label(current.as_deref() == Some(o), *o)
-                                .clicked()
-                            {
+                            let r = ui.selectable_label(current.as_deref() == Some(o), *o);
+                            drawn.push((format!("{}.{o}", spec.name), r.rect));
+                            if r.clicked() {
                                 picked = Some((*o).to_owned());
                             }
                         }
                     });
+                // Its choices, while it's open: designer.field.<prop>.<choice>.
+                self.layout.fields.extend(drawn);
                 picked
             }
             PropKind::Source | PropKind::Data(_) => {

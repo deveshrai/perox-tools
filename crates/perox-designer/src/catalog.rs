@@ -877,6 +877,21 @@ pub fn free_default_size(kind: &str) -> Option<(f64, f64)> {
     }
 }
 
+/// Starting size for an element dropped into a row or column (a box or layout), when it
+/// has no natural size there: squeezed to nothing, it couldn't be seen or clicked. Only
+/// the size along the layout is set (`preferred-height` in a column).
+pub fn layout_default_size(kind: &str) -> Option<(f64, f64)> {
+    match kind {
+        "Rectangle" | "TouchArea" | "ContextMenuArea" => Some((200.0, 120.0)),
+        "TabWidget" => Some((280.0, 180.0)),
+        "TextEdit" => Some((160.0, 120.0)),
+        "Path" => Some((160.0, 100.0)),
+        "Image" | "Canvas" => Some((200.0, 150.0)),
+        "View3D" => Some((320.0, 240.0)),
+        _ => None,
+    }
+}
+
 /// Palette entries that are templates of a real element: `ToolBar` is a `HorizontalBox`
 /// with toolbar spacing, named `toolbar`.
 pub fn template(kind: &str) -> Option<(&'static str, &'static str)> {
