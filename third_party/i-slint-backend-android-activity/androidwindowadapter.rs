@@ -355,10 +355,25 @@ impl AndroidWindowAdapter {
     fn process_inputs(&self) -> Result<(), PlatformError> {
         let mut iter =
             self.app.input_events_iter().map_err(|e| PlatformError::Other(e.to_string()))?;
-        let mut motions = Vec::new();
+        let mut later = Vec::new();
         loop {
             let mut result = Ok(());
             let read_input = iter.next(|event| match event {
+                // PeroxIDE patch: Back and Escape are dispatched here, as Android needs
+                // to know whether the app took them (if not, Back leaves the app).
+                // Other keys are answered at once and dispatched after (see
+                // `process_motion` for why).
+                InputEvent::KeyEvent(key_event)
+                    if !matches!(key_event.key_code(), Keycode::Back | Keycode::Escape) =>
+                {
+                    match self.map_key_event(key_event) {
+                        Some(ev) => {
+                            later.push(Later::Key(ev));
+                            InputStatus::Handled
+                        }
+                        None => InputStatus::Unhandled,
+                    }
+                }
                 InputEvent::KeyEvent(key_event) => match self.map_key_event(key_event) {
                     Some(ev) => match self.window.dispatch_event_with_result(ev) {
                         Ok(WindowEventDispatchResult::Accepted) => {
@@ -379,7 +394,7 @@ impl AndroidWindowAdapter {
                 InputEvent::MotionEvent(motion_event) => {
                     let m = Motion::new(motion_event);
                     let status = m.status();
-                    motions.push(m);
+                    later.push(Later::Motion(m));
                     status
                 }
                 InputEvent::TextEvent(state) => {
@@ -424,8 +439,18 @@ impl AndroidWindowAdapter {
             });
 
             result?;
-            for m in motions.drain(..) {
-                self.process_motion(&m)?;
+            for event in later.drain(..) {
+                match event {
+                    Later::Motion(m) => self.process_motion(&m)?,
+                    Later::Key(ev) => {
+                        if self.window.dispatch_event_with_result(ev)?
+                            == WindowEventDispatchResult::Accepted
+                        {
+                            // Like an input method's edits, keys hide the handles.
+                            self.show_cursor_handles.set(false);
+                        }
+                    }
+                }
             }
 
             if !read_input {
@@ -1330,6 +1355,12 @@ impl raw_window_handle::HasDisplayHandle for DummyDisplayHandle {
     ) -> Result<raw_window_handle::DisplayHandle<'_>, raw_window_handle::HandleError> {
         Ok(raw_window_handle::DisplayHandle::android())
     }
+}
+
+/// PeroxIDE patch: an input event Android has had its answer for, still to dispatch.
+enum Later {
+    Motion(Motion),
+    Key(WindowEvent),
 }
 
 /// PeroxIDE patch: a copy of a motion event's data, kept after Android has its answer
