@@ -746,3 +746,37 @@ fn widgets_dropped_into_a_packed_column_can_be_seen() {
         );
     }
 }
+
+/// A property bound to an expression from the inspector: its bind button, the
+/// expression typed, Enter.
+#[test]
+fn a_property_is_bound_to_an_expression_in_the_inspector() {
+    const SRC: &str = "import { VerticalBox } from \"std-widgets.slint\";\nexport component Main inherits Window {\n    in property <string> result: \"0 words\";\n    VerticalBox {\n        Text { text: \"Label\"; }\n    }\n}\n";
+    let mut h = Harness::new(SRC);
+    let label = h.rect(&[0, 0]);
+    h.click(label.center());
+    let field = |h: &Harness, name: &str| {
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| k == name)
+            .map(|(_, r)| *r)
+            .unwrap_or_else(|| panic!("no field {name}"))
+    };
+    let bind = field(&h, "bind.text");
+    h.click(bind.center());
+    // The text field is now an expression field, with the keyboard.
+    h.frame(vec![Event::Text("root.result".into())]);
+    h.key(egui::Key::Enter);
+    h.frame(vec![]);
+    assert!(h.src.contains("Text { text: root.result; }"), "{}", h.src);
+    // An expression now: no bind button, and the field shows it.
+    assert!(
+        !h.designer
+            .layout
+            .fields
+            .iter()
+            .any(|(k, _)| k == "bind.text")
+    );
+}

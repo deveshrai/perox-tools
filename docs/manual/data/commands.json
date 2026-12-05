@@ -2380,6 +2380,40 @@
       "title": "Close Editor"
     },
     {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes a new, empty file in the project (its folder too, if needed) and opens it in the editor. Fails if the file is there already. For a window, dialog or component, use form.new: it writes the form and exports it.",
+      "id": "file.new",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New File"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "file.new_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New File…"
+    },
+    {
       "access": "read",
       "agents": true,
       "description": "Opens a file in an editor tab (or switches to it) and optionally moves the cursor to a line and column.",

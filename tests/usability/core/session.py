@@ -1,0 +1,229 @@
+"""What a person does in the IDE, by locate key: click it, drag it onto something, type
+into it, scroll it into view. Where things are comes from the IDE (view.locate, in
+points inside the window); the click itself is a real OS event from the driver, and
+only lands if the IDE is the topmost window there."""
+import time
+
+PACES = {
+    # Regression runs: as fast as the IDE keeps up.
+    "test": {"type_delay": 0.025, "glide": 0.0, "settle": 1.0, "pause": 0.0},
+    # Recorded videos: the pointer travels, typing reads, steps breathe.
+    "video": {"type_delay": 0.085, "glide": 0.45, "settle": 1.4, "pause": 0.5},
+}
+
+
+class NotOnScreen(RuntimeError):
+    pass
+
+
+class Session:
+    def __init__(self, ide, driver, report, pace="test"):
+        self.ide, self.driver, self.report = ide, driver, report
+        self.pace = PACES[pace]
+        self.pace_name = pace
+        self.form = None  # the form being designed (path), for designer.tree
+
+    # Reading
+
+    def x(self, command, args=None, timeout=120):
+        return self.ide.x(command, args, timeout)
+
+    def locate(self, key):
+        ok, v = self.ide.call("view.locate", {"what": key})
+        if not ok:
+            raise NotOnScreen(v)
+        return v
+
+    def keys(self, prefix=""):
+        """The locate keys on screen now that start with `prefix`."""
+        ok, v = self.ide.call("view.locate", {"what": "zz-none"})
+        text = str(v)
+        if "On screen now: " not in text:
+            return []
+        return [k for k in text.split("On screen now: ")[1].split(", ") if k.startswith(prefix)]
+
+    def on_screen(self, key):
+        return self.ide.call("view.locate", {"what": key})[0]
+
+    def rect(self, key):
+        return self.locate(key)["points"]
+
+    def point(self, key, fx=0.5, fy=0.5):
+        """`key`'s point at (fx, fy) of its rect, on the screen."""
+        loc = self.locate(key)
+        r = loc["points"]
+        ox, oy = self.driver.content_origin(loc["window"])
+        return ox + r["x"] + r["w"] * fx, oy + r["y"] + r["h"] * fy
+
+    def settled(self, key, timeout=2.0):
+        """`key`'s rect once it stops moving (scrolling is animated)."""
+        last, t = None, time.time()
+        while time.time() - t < timeout:
+            r = self.rect(key)
+            if r == last:
+                return r
+            last = r
+            time.sleep(0.12)
+        return last
+
+    def wait_for(self, key, wait=8.0):
+        """`key`'s rect once it's drawn (the preview rebuilds after each edit)."""
+        t = time.time()
+        while True:
+            try:
+                return self.rect(key)
+            except NotOnScreen:
+                if time.time() - t > wait:
+                    raise
+                time.sleep(0.3)
+
+    # Scrolling
+
+    @staticmethod
+    def panel_of(key):
+        """The scrolling panel `key` is drawn in; None for popups and the rest."""
+        if key.startswith("designer.palette."):
+            return "designer.panel.palette"
+        if key.startswith("designer.object."):
+            return "designer.panel.objects"
+        if key.startswith("designer.prop."):
+            return "designer.panel.properties"
+        if key.startswith("designer.element."):
+            return "designer.panel.canvas"
+        if key.startswith("designer.field."):
+            rest = key[len("designer.field."):]
+            if rest.startswith("#action.") or (not rest.startswith(("expose.", "reset.")) and "." in rest):
+                return None  # a menu's choice
+            return "designer.panel.properties"
+        return None
+
+    def scroll_at(self, within, lines):
+        p = self.rect(within)
+        loc = self.locate(within)
+        ox, oy = self.driver.content_origin(loc["window"])
+        cx, cy = ox + p["x"] + p["w"] / 2, oy + p["y"] + p["h"] / 2
+        self.driver.guard(cx, cy)
+        self.driver.scroll(cx, cy, lines)
+
+    def visible(self, key, within, tries=40):
+        """Scrolls `within` by the wheel until `key` is wholly inside it; a key that
+        isn't drawn at all is looked for up, then down."""
+        missing = 0
+        for _ in range(tries):
+            if not self.on_screen(within):
+                return
+            p = self.rect(within)
+            try:
+                r = self.settled(key)
+            except NotOnScreen:
+                missing += 1
+                if missing > tries:
+                    raise
+                self.scroll_at(within, 3 if missing <= tries // 2 else -3)
+                time.sleep(0.3)
+                continue
+            if r["y"] >= p["y"] - 0.5 and r["y"] + r["h"] <= p["y"] + p["h"] + 0.5:
+                return
+            self.scroll_at(within, -2 if r["y"] + r["h"] > p["y"] + p["h"] else 2)
+            time.sleep(0.2)
+        raise NotOnScreen(f"couldn't scroll {key} into view in {within}")
+
+    def visible_point(self, key, fx, fy, tries=30):
+        """Scrolls `key`'s panel until its point (fx, fy) is inside it, with a margin:
+        enough for dropping onto part of a big element."""
+        within = self.panel_of(key)
+        for _ in range(tries):
+            p, r = self.rect(within), self.settled(key)
+            y = r["y"] + r["h"] * fy
+            x = r["x"] + r["w"] * fx
+            margin = 12
+            if p["y"] + margin <= y <= p["y"] + p["h"] - margin and p["x"] + margin <= x <= p["x"] + p["w"] - margin:
+                return
+            if y > p["y"] + p["h"] - margin:
+                self.scroll_at(within, -2)
+            elif y < p["y"] + margin:
+                self.scroll_at(within, 2)
+            else:
+                # Sideways: shift + wheel.
+                self.driver.scroll_x(*self._centre(within), -2 if x > p["x"] + p["w"] - margin else 2)
+            time.sleep(0.25)
+        raise NotOnScreen(f"couldn't scroll {key} ({fx:.2f}, {fy:.2f}) into view in {within}")
+
+    def _centre(self, within):
+        p = self.rect(within)
+        ox, oy = self.driver.content_origin(self.locate(within)["window"])
+        return ox + p["x"] + p["w"] / 2, oy + p["y"] + p["h"] / 2
+
+    def find(self, key, within="designer.panel.properties", tries=16):
+        """Whether `key` exists, scrolling `within` to look for it."""
+        if self.on_screen(key):
+            return True
+        try:
+            self.visible(key, within, tries)
+        except NotOnScreen:
+            return False
+        return self.on_screen(key)
+
+    # Acting
+
+    def pause(self, base=0.0):
+        time.sleep(base * self.pace["settle"] + self.pace["pause"])
+
+    def click(self, key, fx=0.5, fy=0.5, settle=0.6):
+        within = self.panel_of(key)
+        if within:
+            self.visible(key, within)
+        px, py = self.point(key, fx, fy)
+        self.driver.guard(px, py)
+        self.driver.glide(px, py, self.pace["glide"])
+        self.driver.click(px, py)
+        self.pause(settle)
+
+    def drag(self, key, to, settle=0.8):
+        """Drags from `key`'s centre to `to`: a key, or (key, fx, fy)."""
+        target = to[0] if isinstance(to, tuple) else to
+        # The target first (scrolling the canvas), then the source: scrolling one panel
+        # doesn't move the other.
+        if self.panel_of(target):
+            self.visible_point(*(to if isinstance(to, tuple) else (to, 0.5, 0.5)))
+        within = self.panel_of(key)
+        if within:
+            self.visible(key, within)
+        x0, y0 = self.point(key)
+        x1, y1 = self.point(*to) if isinstance(to, tuple) else self.point(to)
+        self.driver.guard(x0, y0)
+        self.driver.guard(x1, y1)
+        self.driver.glide(x0, y0, self.pace["glide"])
+        self.driver.drag(x0, y0, x1, y1, duration=0.4 + self.pace["glide"])
+        self.pause(settle)
+
+    def press(self, name, *mods):
+        """A key with modifiers (`primary` is Command on macOS, Ctrl elsewhere)."""
+        self.driver.press(name, mods)
+        time.sleep(0.05)
+
+    def type_text(self, text):
+        self.driver.type_text(text, self.pace["type_delay"])
+
+    def type_field(self, name, text, commit="return"):
+        """Replaces an inspector field's text: click, select all, type, commit."""
+        self.click(f"designer.field.{name}", settle=0.25)
+        self.press("a", "primary")
+        self.type_text(text)
+        self.pause(0.15)
+        self.press(commit)
+        self.pause(0.6)
+
+    def fields(self):
+        return [k[len("designer.field."):] for k in self.keys("designer.field.")]
+
+    def fields_now(self, settle=0.4):
+        """The inspector's fields once they stop changing (it redraws after a selection)."""
+        last = None
+        for _ in range(10):
+            f = sorted(self.fields())
+            if f == last:
+                return f
+            last = f
+            time.sleep(settle)
+        return last

@@ -149,6 +149,11 @@ pub struct Designer {
     palette_filter: String,
     /// The inspector key of a shortcut field waiting for a key press.
     recording: Option<String>,
+    /// A property being bound to an expression (its row's bind button): its editor is
+    /// an expression field until one is written.
+    binding: Option<(Vec<usize>, String)>,
+    /// An inspector field to give the keyboard to when it's next drawn.
+    focus_next: Option<String>,
     /// The `.slint` file being designed (images and fonts are relative to its folder).
     file: PathBuf,
     /// Images in the form's folder, and when they were listed.
@@ -3282,6 +3287,7 @@ impl Designer {
                     Rect::from_min_max(start, egui::pos2(mid.x, ui.min_rect().max.y)),
                 ));
                 let edited = self.value_editor(ui, path, spec, value.as_ref());
+                let wrote = edited.is_some();
                 self.layout.fields.push((
                     spec.name.to_string(),
                     Rect::from_min_max(mid, ui.min_rect().max),
@@ -3316,6 +3322,48 @@ impl Designer {
                                 actions,
                                 edit::set_property(source, comp, path, &spec.name, &v),
                             );
+                        }
+                    }
+                }
+                // Bound to an expression instead of a value: something the window has
+                // (`root.total`) or a calculation. Values that are expressions already
+                // show as one.
+                let is_expr = matches!(value, Some(Value::Expr(_)) | Some(Value::Ident(_)));
+                let binding = self
+                    .binding
+                    .as_ref()
+                    .is_some_and(|(p, n)| p == path && *n == spec.name);
+                if wrote && binding {
+                    self.binding = None;
+                }
+                if !is_expr && !matches!(spec.kind, PropKind::Source | PropKind::Data(_)) {
+                    let b = ui
+                        .add(
+                            egui::Button::image(if binding {
+                                Icon::Variable.image(ui)
+                            } else {
+                                Icon::Variable.faded(ui)
+                            })
+                            .selected(binding)
+                            .frame(false),
+                        )
+                        .on_hover_text(if binding {
+                            "Type an expression and press Enter (click again for a plain value)"
+                        } else {
+                            "Bind to an expression: a value the window has (root.total) or a calculation"
+                        });
+                    self.layout
+                        .fields
+                        .push((format!("bind.{}", spec.name), b.rect));
+                    if b.clicked() {
+                        if binding {
+                            self.binding = None;
+                        } else {
+                            self.binding = Some((path.to_vec(), spec.name.to_string()));
+                            // An empty field for the expression, with the keyboard.
+                            let key = format!("{path:?}/{}", spec.name);
+                            self.buffers.insert(key.clone(), String::new());
+                            self.focus_next = Some(key);
                         }
                     }
                 }
@@ -3403,8 +3451,13 @@ impl Designer {
         value: Option<&Value>,
     ) -> Option<String> {
         let key = format!("{path:?}/{}", spec.name);
+        let binding = self
+            .binding
+            .as_ref()
+            .is_some_and(|(p, n)| p == path && *n == spec.name);
         // A value the editor can't show (an expression) is edited as source.
         let kind = match (spec.kind, value) {
+            _ if binding => PropKind::Source,
             (PropKind::Keys, Some(Value::Expr(e))) if keys::inner(e).is_some() => PropKind::Keys,
             (PropKind::Keys, None) => PropKind::Keys,
             (PropKind::Color, Some(Value::Expr(e))) if brush::Linear::parse(e).is_some() => {
@@ -3977,6 +4030,11 @@ impl Designer {
         // a row wider than the panel would widen the panel, every frame.
         let width = (ui.available_width() - 52.0).max(60.0);
         let r = ui.add(edit.desired_width(width).id_salt(key));
+        if self.focus_next.as_deref() == Some(key) {
+            self.focus_next = None;
+            r.request_focus();
+            return None;
+        }
         if let Some(name) = key.rsplit('/').next() {
             self.layout.fields.push((name.to_owned(), r.rect));
         }

@@ -85,6 +85,8 @@ pub struct AppState {
     pub terminal_cwd: Option<std::path::PathBuf>,
     /// File > New Window… / New Dialog…: ask where to save it.
     pub new_form_requested: Option<crate::templates::FormKind>,
+    /// File > New File…: ask where to save it.
+    pub new_file_requested: bool,
     /// New Inherited Form…: the forms to pick a base from, while the picker is open.
     pub inherit_picker: Option<Vec<(String, std::path::PathBuf)>>,
     pub ctx: egui::Context,
@@ -119,6 +121,7 @@ impl AppState {
             show_new_app: None,
             terminal_cwd: None,
             new_form_requested: None,
+            new_file_requested: false,
             inherit_picker: None,
             ctx,
             settings,

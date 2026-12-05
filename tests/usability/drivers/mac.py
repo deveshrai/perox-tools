@@ -1,0 +1,329 @@
+"""macOS: CGEvents posted at the HID tap, Accessibility for the window and dialogs.
+
+Lessons built in:
+- A background process can't activate an app (NSRunningApplication.activate is ignored,
+  synthetic clicks don't activate): set Accessibility's AXFrontmost; read it the same way
+  (NSWorkspace's frontmost app is stale).
+- Modifiers go as flags-changed events, and every event carries its flags explicitly (even
+  0): else a Command from the last shortcut sticks in winit and letters become shortcuts.
+- Text goes as real US key codes: Unicode-string key events don't make text in egui.
+- The system Save panel is modal: it's driven by Accessibility (its own field and button).
+- Other apps' windows can't be captured: pictures come from the IDE (view.screenshot).
+Needs Accessibility permission for the terminal that runs the suite."""
+import time
+import AppKit
+import ApplicationServices as AS
+import Quartz
+
+from drivers.base import Driver
+
+CMD, SHIFT, ALT, CTRL = (Quartz.kCGEventFlagMaskCommand, Quartz.kCGEventFlagMaskShift,
+                         Quartz.kCGEventFlagMaskAlternate, Quartz.kCGEventFlagMaskControl)
+MODS = {"primary": CMD, "cmd": CMD, "shift": SHIFT, "alt": ALT, "ctrl": CTRL}
+MOD_KEYS = {CMD: 55, SHIFT: 56, ALT: 58, CTRL: 59}
+KEYS = {"return": 36, "tab": 48, "space": 49, "delete": 51, "escape": 53, "left": 123,
+        "right": 124, "down": 125, "up": 126, "home": 115, "end": 119, "fdelete": 117,
+        "pageup": 116, "pagedown": 121}
+# US layout: character -> (key code, shift).
+_ROWS = {
+    0: "a", 1: "s", 2: "d", 3: "f", 4: "h", 5: "g", 6: "z", 7: "x", 8: "c", 9: "v", 11: "b",
+    12: "q", 13: "w", 14: "e", 15: "r", 16: "y", 17: "t", 18: "1", 19: "2", 20: "3", 21: "4",
+    22: "6", 23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "o",
+    32: "u", 33: "[", 34: "i", 35: "p", 37: "l", 38: "j", 39: "'", 40: "k", 41: ";", 42: "\\",
+    43: ",", 44: "/", 45: "n", 46: "m", 47: ".", 49: " ", 50: "`",
+}
+_SHIFTED = dict(zip("abcdefghijklmnopqrstuvwxyz1234567890-=[]\\;',./`",
+                    "ABCDEFGHIJKLMNOPQRSTUVWXYZ!@#$%^&*()_+{}|:\"<>?~"))
+US = {}
+for _code, _ch in _ROWS.items():
+    US[_ch] = (_code, False)
+    if _ch in _SHIFTED:
+        US[_SHIFTED[_ch]] = (_code, True)
+US["\n"] = (36, False)
+US["\t"] = (48, False)
+
+
+def attr(e, a):
+    err, v = AS.AXUIElementCopyAttributeValue(e, a, None)
+    return v if err == 0 else None
+
+
+def _walk(e, depth=0, limit=7):
+    yield e
+    if depth < limit:
+        for c in attr(e, "AXChildren") or []:
+            yield from _walk(c, depth + 1, limit)
+
+
+class MacDriver(Driver):
+    name = "mac"
+
+    def __init__(self):
+        if not AS.AXIsProcessTrusted():
+            raise SystemExit("Accessibility isn't allowed for this terminal "
+                             "(System Settings > Privacy & Security > Accessibility)")
+        self.pid = None
+
+    def attach(self, pid):
+        self.pid = pid
+        self.app = AS.AXUIElementCreateApplication(pid)
+        for _ in range(100):
+            if self._window() is not None:
+                return
+            time.sleep(0.2)
+        raise RuntimeError("the IDE has no window")
+
+    # Geometry
+
+    def displays(self):
+        screens = AppKit.NSScreen.screens()
+        top = screens[0].frame().size.height  # flip: AppKit's origin is bottom-left
+        out = []
+        for s in screens:
+            v = s.visibleFrame()
+            out.append({"x": v.origin.x, "y": top - (v.origin.y + v.size.height),
+                        "w": v.size.width, "h": v.size.height})
+        return out
+
+    def _window(self):
+        wins = attr(self.app, "AXWindows") or []
+        mains = [w for w in wins if attr(w, "AXMain")]
+        cands = mains or wins
+        best, area = None, 0
+        for w in cands:
+            if attr(w, "AXRole") != "AXWindow" or attr(w, "AXTitle") in ("Save", "Open"):
+                continue
+            s = self._size(w)
+            if s and s[0] * s[1] > area:
+                best, area = w, s[0] * s[1]
+        return best
+
+    @staticmethod
+    def _size(w):
+        v = attr(w, "AXSize")
+        if v is None:
+            return None
+        ok, sz = AS.AXValueGetValue(v, AS.kAXValueCGSizeType, None)
+        return (sz.width, sz.height) if ok else None
+
+    @staticmethod
+    def _pos(w):
+        v = attr(w, "AXPosition")
+        ok, pt = AS.AXValueGetValue(v, AS.kAXValueCGPointType, None)
+        return (pt.x, pt.y)
+
+    def window_bounds(self):
+        w = self._window()
+        (x, y), (ww, hh) = self._pos(w), self._size(w)
+        return {"x": x, "y": y, "w": ww, "h": hh}
+
+    def set_window_bounds(self, x, y, w, h):
+        win = self._window()
+        if attr(win, "AXFullScreen"):
+            AS.AXUIElementSetAttributeValue(win, "AXFullScreen", False)
+            time.sleep(1.5)
+        # Position, size, then position again: macOS keeps a window on its screen, so a
+        # size that didn't fit at the old place may have been cut.
+        for _ in range(2):
+            AS.AXUIElementSetAttributeValue(win, "AXPosition", AS.AXValueCreate(AS.kAXValueCGPointType, Quartz.CGPoint(x, y)))
+            time.sleep(0.2)
+            AS.AXUIElementSetAttributeValue(win, "AXSize", AS.AXValueCreate(AS.kAXValueCGSizeType, Quartz.CGSize(w, h)))
+            time.sleep(0.4)
+        return self.window_bounds()
+
+    def content_origin(self, content):
+        b = self.window_bounds()
+        title = b["h"] - content["h"]
+        return b["x"], b["y"] + title
+
+    # Safety
+
+    def is_front(self):
+        err, v = AS.AXUIElementCopyAttributeValue(self.app, "AXFrontmost", None)
+        return not err and bool(v)
+
+    def front(self):
+        if not self.is_front():
+            AS.AXUIElementSetAttributeValue(self.app, "AXFrontmost", True)
+            for _ in range(20):
+                if self.is_front():
+                    break
+                time.sleep(0.1)
+            time.sleep(0.2)
+
+    def _top_owner(self, px, py):
+        ws = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
+        for w in ws:
+            b = w["kCGWindowBounds"]
+            if w.get("kCGWindowLayer", 0) < 0 or w.get("kCGWindowAlpha", 1) == 0:
+                continue
+            if b["X"] <= px < b["X"] + b["Width"] and b["Y"] <= py < b["Y"] + b["Height"]:
+                if w.get("kCGWindowLayer") == 0 or w.get("kCGWindowOwnerPID") == self.pid:
+                    return w.get("kCGWindowOwnerPID")
+        return None
+
+    def guard(self, px, py):
+        self.front()
+        owner = self._top_owner(px, py)
+        if owner != self.pid:
+            raise RuntimeError(f"not clicking: ({px:.0f},{py:.0f}) is pid {owner}'s, not the IDE's")
+
+    def _keys_ok(self):
+        if not self.is_front():
+            self.front()
+        if not self.is_front():
+            raise RuntimeError("not typing: the IDE isn't the frontmost app")
+
+    # Input
+
+    @staticmethod
+    def _post(kind, x, y, clicks=1, flags=0):
+        e = Quartz.CGEventCreateMouseEvent(None, kind, (x, y), Quartz.kCGMouseButtonLeft)
+        Quartz.CGEventSetIntegerValueField(e, Quartz.kCGMouseEventClickState, clicks)
+        Quartz.CGEventSetFlags(e, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+
+    @staticmethod
+    def cursor():
+        p = Quartz.CGEventGetLocation(Quartz.CGEventCreate(None))
+        return p.x, p.y
+
+    def glide(self, px, py, seconds):
+        if seconds <= 0:
+            self._post(Quartz.kCGEventMouseMoved, px, py)
+            time.sleep(0.1)
+            return
+        x0, y0 = self.cursor()
+        steps = max(8, int(seconds * 60))
+        for i in range(1, steps + 1):
+            t = i / steps
+            t = t * t * (3 - 2 * t)  # ease in and out
+            self._post(Quartz.kCGEventMouseMoved, x0 + (px - x0) * t, y0 + (py - y0) * t)
+            time.sleep(seconds / steps)
+
+    def click(self, px, py):
+        self._post(Quartz.kCGEventMouseMoved, px, py)
+        time.sleep(0.12)
+        self._post(Quartz.kCGEventLeftMouseDown, px, py)
+        time.sleep(0.06)
+        self._post(Quartz.kCGEventLeftMouseUp, px, py)
+        time.sleep(0.12)
+
+    def drag(self, x0, y0, x1, y1, duration=0.4):
+        self._post(Quartz.kCGEventMouseMoved, x0, y0)
+        time.sleep(0.12)
+        self._post(Quartz.kCGEventLeftMouseDown, x0, y0)
+        time.sleep(0.15)
+        steps = max(20, int(duration * 60))
+        for i in range(1, steps + 1):
+            t = i / steps
+            t = t * t * (3 - 2 * t)
+            self._post(Quartz.kCGEventLeftMouseDragged, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+            time.sleep(duration / steps)
+        time.sleep(0.15)
+        self._post(Quartz.kCGEventLeftMouseUp, x1, y1)
+        time.sleep(0.15)
+
+    def scroll(self, px, py, lines):
+        self._post(Quartz.kCGEventMouseMoved, px, py)
+        time.sleep(0.05)
+        e = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 1, int(lines))
+        Quartz.CGEventSetFlags(e, 0)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+        time.sleep(0.12)
+
+    def scroll_x(self, px, py, columns):
+        """Sideways wheel: negative shows what's further right."""
+        self._post(Quartz.kCGEventMouseMoved, px, py)
+        time.sleep(0.05)
+        e = Quartz.CGEventCreateScrollWheelEvent(None, Quartz.kCGScrollEventUnitLine, 2, 0, int(columns))
+        Quartz.CGEventSetFlags(e, 0)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+        time.sleep(0.12)
+
+    @staticmethod
+    def _key(code, down, flags=0):
+        e = Quartz.CGEventCreateKeyboardEvent(None, code, down)
+        Quartz.CGEventSetFlags(e, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+
+    @staticmethod
+    def _flags_changed(code, flags):
+        e = Quartz.CGEventCreateKeyboardEvent(None, code, True)
+        Quartz.CGEventSetType(e, Quartz.kCGEventFlagsChanged)
+        Quartz.CGEventSetFlags(e, flags)
+        Quartz.CGEventPost(Quartz.kCGHIDEventTap, e)
+        time.sleep(0.02)
+
+    def press(self, name, mods=()):
+        self._keys_ok()
+        code = KEYS[name] if name in KEYS else US[name][0]
+        flags = 0
+        for m in mods:
+            flags |= MODS[m]
+        held = 0
+        for m, k in MOD_KEYS.items():
+            if flags & m:
+                held |= m
+                self._flags_changed(k, held)
+        self._key(code, True, flags)
+        time.sleep(0.03)
+        self._key(code, False, flags)
+        time.sleep(0.02)
+        for m, k in MOD_KEYS.items():
+            if flags & m:
+                held &= ~m
+                self._flags_changed(k, held)
+        time.sleep(0.05)
+
+    def type_text(self, text, delay):
+        self._keys_ok()
+        for i, ch in enumerate(text):
+            if i % 12 == 11:
+                self._keys_ok()
+            code, shift = US[ch]
+            flags = SHIFT if shift else 0
+            if shift:
+                self._flags_changed(56, SHIFT)
+            self._key(code, True, flags)
+            time.sleep(0.01)
+            self._key(code, False, flags)
+            if shift:
+                self._flags_changed(56, 0)
+            time.sleep(delay)
+
+    def release_mods(self):
+        for k in MOD_KEYS.values():
+            self._flags_changed(k, 0)
+
+    # System dialogs
+
+    def _panel(self):
+        for w in attr(self.app, "AXWindows") or []:
+            if attr(w, "AXTitle") in ("Save", "Open"):
+                return w
+            # A sheet on the main window.
+            for c in attr(w, "AXChildren") or []:
+                if attr(c, "AXRole") == "AXSheet":
+                    return c
+        return None
+
+    def save_dialog(self, name):
+        panel = None
+        for _ in range(60):
+            panel = self._panel()
+            if panel is not None:
+                break
+            time.sleep(0.25)
+        if panel is None:
+            raise RuntimeError("no Save dialog appeared")
+        field = next((e for e in _walk(panel) if attr(e, "AXRole") == "AXTextField"
+                      and attr(e, "AXDescription") != "tag editor"), None)
+        AS.AXUIElementSetAttributeValue(field, "AXValue", name)
+        time.sleep(0.3)
+        if attr(field, "AXValue") != name:
+            raise RuntimeError(f"the Save dialog's name says {attr(field, 'AXValue')!r}")
+        where = next((attr(e, "AXValue") for e in _walk(panel) if attr(e, "AXRole") == "AXPopUpButton"), None)
+        save = next(e for e in _walk(panel) if attr(e, "AXRole") == "AXButton" and attr(e, "AXTitle") == "Save")
+        AS.AXUIElementPerformAction(save, "AXPress")
+        return where

@@ -2048,6 +2048,28 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "created": rel(s, &path), "component": name }))
             },
         ),
+        (
+            CommandSpec::new("file.new", "New File", Access::Edit)
+                .description("Makes a new, empty file in the project (its folder too, if needed) and opens it in the editor. Fails if the file is there already. For a window, dialog or component, use form.new: it writes the form and exports it.")
+                .params(path_schema(json!({}))),
+            |s, inv| {
+                let path = resolve(s, inv, "path")?;
+                if path.exists() {
+                    return Err(err(format!("{} is there already.", rel(s, &path))));
+                }
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| err(e.to_string()))?;
+                }
+                crate::atomic::write(&path, b"").map_err(|e| err(e.to_string()))?;
+                s.refresh_tree();
+                open_file(s, &path, None, None)?;
+                Ok(json!({ "created": rel(s, &path) }))
+            },
+        ),
+        (CommandSpec::new("file.new_dialog", "New File…", Access::Edit).ui_only(), |s, _| {
+            s.new_file_requested = true;
+            Ok(Value::Null)
+        }),
         (CommandSpec::new("form.new_window_dialog", "New Window…", Access::Edit).ui_only(), |s, _| {
             s.new_form_requested = Some(crate::templates::FormKind::Window);
             Ok(Value::Null)

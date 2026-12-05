@@ -393,6 +393,7 @@ impl PeroxApp {
                 item(ui, actions, "project.open_dialog");
                 item(ui, actions, "project.samples");
                 ui.separator();
+                item(ui, actions, "file.new_dialog");
                 item(ui, actions, "form.new_window_dialog");
                 item(ui, actions, "form.new_dialog_dialog");
                 item(ui, actions, "form.new_component_dialog");
@@ -1083,6 +1084,21 @@ impl PeroxApp {
             };
             self.pick(req, Picked::Form(kind));
         }
+        if std::mem::take(&mut self.state.new_file_requested) {
+            // In the folder of the file being edited (a module next to main.rs, a part
+            // next to its form), else the project's src.
+            let dir = self
+                .state
+                .active_doc
+                .and_then(|id| self.state.docs.get(id))
+                .and_then(|d| d.path.parent().map(|p| p.to_owned()))
+                .or_else(|| self.state.project.as_ref().map(|p| p.root.join("src")));
+            let mut req = Request::new(Kind::Save, "New file").file_name("untitled.rs");
+            if let Some(dir) = dir {
+                req = req.dir(dir);
+            }
+            self.pick(req, Picked::File);
+        }
         if std::mem::take(&mut self.state.open_dialog_requested) {
             self.pick(
                 Request::new(Kind::OpenFolder, "Open a Cargo project"),
@@ -1245,6 +1261,7 @@ impl PeroxApp {
 enum Picked {
     FormInheriting(String),
     Form(&'static str),
+    File,
     Project,
     NewApp(&'static str),
     DetailsIcon,
@@ -1271,6 +1288,9 @@ impl PeroxApp {
             }
             Picked::Form(kind) => {
                 self.run_user("form.new", json!({ "path": path, "kind": kind }));
+            }
+            Picked::File => {
+                self.run_user("file.new", json!({ "path": path }));
             }
             Picked::Project => {
                 self.run_user("project.open", json!({ "path": path }));

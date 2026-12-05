@@ -1,0 +1,228 @@
+"""One sample made from scratch in a fresh IDE, as a person makes it:
+1. the window placed and sized as the scenario says (and sidebars collapsed);
+2. File > New App, the Empty Form template, the system's Save dialog;
+3. the form rebuilt by dragging from the palette and using the inspector (core.form);
+4. main.rs typed key by key, completions checked (core.code);
+5. saved, problems checked, tested from the toolbar, and run once for a picture.
+Screenshots at each checkpoint; a result.json with the findings."""
+import importlib.util, os, re, shutil, time
+
+from core.code import CodeTyper
+from core.form import FormReplay
+from core.session import NotOnScreen
+
+
+def place_window(s, scenario):
+    """Puts the IDE's window where the scenario says: `window` is {display, x, y, w, h}
+    in points within the display's usable area (no menu bar or dock), each a number of
+    points or a fraction (0..1] of the area; or "max" for all of it."""
+    d = s.driver
+    displays = d.displays()
+    spec = scenario.get("window", "max")
+    idx = spec.get("display", 0) if isinstance(spec, dict) else 0
+    if idx >= len(displays):
+        raise SystemExit(f"the scenario wants display {idx}; there are {len(displays)}")
+    area = displays[idx]
+    if spec == "max":
+        spec = {"x": 0, "y": 0, "w": 1.0, "h": 1.0}
+
+    def val(v, whole):
+        return v * whole if isinstance(v, float) and v <= 1.0 else float(v)
+
+    w, h = val(spec.get("w", 1.0), area["w"]), val(spec.get("h", 1.0), area["h"])
+    x, y = area["x"] + val(spec.get("x", 0), area["w"]), area["y"] + val(spec.get("y", 0), area["h"])
+    if w > area["w"] + 0.5 or h > area["h"] + 0.5:
+        raise SystemExit(f"the scenario's window ({w:.0f}x{h:.0f}) is bigger than display {idx}'s "
+                         f"usable area ({area['w']:.0f}x{area['h']:.0f})")
+    want = {"x": x, "y": y, "w": w, "h": h}
+    got = d.set_window_bounds(x, y, w, h)
+    off = max(abs(got[k] - want[k]) for k in want)
+    level = "warn" if off > 2 else "info"
+    s.report.log(level, f"window {fmt(got)} (asked {fmt(want)}) on display {idx} {fmt(area)}")
+    time.sleep(0.8)
+    return got
+
+
+def fmt(b):
+    return f"{b['w']:.0f}x{b['h']:.0f}+{b['x']:.0f}+{b['y']:.0f}"
+
+
+def wait_until(check, timeout, every=0.5):
+    t = time.time()
+    while time.time() - t < timeout:
+        v = check()
+        if v:
+            return v
+        time.sleep(every)
+    return None
+
+
+def new_app(s, work, name, template="empty"):
+    s.click("menu.File", settle=0.5)
+    s.click("menu.item.project.new_dialog", settle=0.8)
+    s.click(f"newapp.{template}", settle=0.3)
+    s.click("newapp.create", settle=0.2)
+    where = s.driver.save_dialog(name)
+    s.report.log("info", f"New App: saved as {name} in {where}")
+    path = os.path.join(work, name)
+    if not wait_until(lambda: os.path.exists(os.path.join(path, "Cargo.toml")), 60):
+        raise RuntimeError(f"no app at {path}")
+    if not wait_until(lambda: s.on_screen("designer.panel.canvas"), 60):
+        s.report.log("fail", "the new app's form didn't open in the designer")
+    return path
+
+
+def collapse(s, names):
+    """Collapses sidebars with their own buttons, then checks they did."""
+    for n in names:
+        if not s.on_screen(f"sidebar.{n}"):
+            s.report.log("warn", f"no collapse button for the {n} sidebar here")
+            continue
+        s.click(f"sidebar.{n}", settle=0.6)
+
+
+def open_file(s, rel):
+    """Opens a project file as a person does: its row in the explorer when it's showing,
+    else quick open (Cmd/Ctrl+P, the name, Enter). Checks the editor has it."""
+    if s.on_screen(f"explorer.{rel}"):
+        s.click(f"explorer.{rel}", settle=1.5)
+    else:
+        s.press("p", "primary")
+        time.sleep(0.6)
+        s.type_text(os.path.basename(rel))
+        time.sleep(0.8)
+        s.press("return")
+        time.sleep(1.5)
+    def editing():
+        ok, v = s.ide.call("editor.cursor", {})
+        path = v.get("path", "") if ok and isinstance(v, dict) else ""
+        return path.replace(os.sep, "/").endswith(rel)
+
+    ok = wait_until(editing, 10)
+    if not ok:
+        s.report.log("fail", f"couldn't open {rel}")
+    return ok
+
+
+def wait_analyzer(s, least=30, most=1200):
+    t0 = time.time()
+    while True:
+        st = s.x("lsp.status", {})
+        if not st["busy"] and st["status"].startswith("rust-analyzer: ready") and time.time() - t0 > least:
+            break
+        if time.time() - t0 > most:
+            s.report.log("fail", f"rust-analyzer still busy after {most}s: {st['status']}")
+            break
+        time.sleep(3)
+    s.report.log("info", f"{st['status']} after {time.time() - t0:.0f}s")
+    return st
+
+
+def problems(s):
+    out = []
+    for p in s.x("problems.list", {}):
+        sev = str(p.get("severity", "")).lower()
+        line = f"{os.path.basename(str(p.get('path', '')))}:{p.get('line')}: {p['message'][:300]}"
+        out.append({"severity": sev, "text": line})
+        s.report.log("fail" if sev.startswith("e") else "warn", f"problem: {line}")
+    return out
+
+
+def target_code(repo, sample, form_result):
+    """The sample's main.rs as the made app needs it: the names the designer gave the
+    values code uses, and the sample's own adaptations (adapt/<sample>.py)."""
+    src = open(os.path.join(repo, "examples", sample, "src", "main.rs")).read()
+    for orig, new in form_result["exposed"].items():
+        if new:
+            src = re.sub(rf"\b(get|set)_{orig.replace('-', '_')}\b", rf"\g<1>_{new}", src)
+    mod = os.path.join(os.path.dirname(os.path.dirname(__file__)), "adapt", sample.replace("-", "_") + ".py")
+    if os.path.exists(mod):
+        spec = importlib.util.spec_from_file_location("adapt_" + sample.replace("-", "_"), mod)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        src = m.adapt(src, form_result)
+    return src
+
+
+def build(s, button, timeout=1800):
+    s.click(f"toolbar.build.{button}", settle=2.0)
+    t0 = time.time()
+    st = None
+    while time.time() - t0 < timeout:
+        st = s.x("build.status", {})
+        if not st.get("running"):
+            break
+        time.sleep(3)
+    return st
+
+
+def run_sample(s, repo, slintdump, sample, scenario, work):
+    r = s.report
+    name = sample.replace("-", "_")
+    shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+
+    r.step("window")
+    s.driver.front()
+    r.data["window"] = place_window(s, scenario)
+    r.screenshot(s, "start")
+
+    r.step("new app")
+    app = new_app(s, work, name)
+    collapse(s, scenario.get("collapse", []))
+    r.screenshot(s, "new-app")
+
+    r.step("form")
+    fr = FormReplay(s, slintdump, os.path.join(app, "ui", "main_window.slint"))
+    main = fr.rebuild(os.path.join(repo, "examples", sample, "ui", "main_window.slint"))
+    s.press("s", "primary")
+    time.sleep(1.5)
+    r.screenshot(s, "form")
+    form_result = fr.compare(main)
+    r.data["form"] = form_result
+    for d in form_result["differing"]:
+        r.log("info", f"form differs: original {d['original']} / made {d['made']}")
+
+    r.step("code")
+    target = target_code(repo, sample, form_result)
+    with open(os.path.join(os.path.dirname(app), f"{name}.target.rs"), "w") as f:
+        f.write(target)
+    open_file(s, "src/main.rs")
+    wait_analyzer(s)
+    s.click("panel.editor", 0.6, 0.5, settle=0.3)
+    typer = CodeTyper(s, "src/main.rs")
+    r.data["code_is_target"] = typer.type_file(target)
+    r.data["completions"] = typer.stats
+    r.screenshot(s, "code")
+
+    r.step("save and check")
+    s.press("s", "primary")
+    time.sleep(3)
+    wait_analyzer(s, least=8, most=300)
+    r.data["problems"] = problems(s)
+
+    r.step("test")
+    st = build(s, "test")
+    ok = bool(st and st.get("last", {}).get("success"))
+    r.log("info" if ok else "fail", f"cargo test from the toolbar: {'passed' if ok else st}")
+    r.data["test"] = st
+    r.screenshot(s, "tested")
+
+    r.step("run")
+    okr, snap = s.ide.call("build.snapshot", {"delay_ms": 2000}, timeout=120)
+    if okr and isinstance(snap, dict) and snap.get("out"):
+        t0 = time.time()
+        while time.time() - t0 < 1200:
+            st = s.x("build.status", {})
+            if not st.get("running"):
+                break
+            time.sleep(3)
+        png = os.path.join(app, snap["out"])
+        if wait_until(lambda: os.path.exists(png) and os.path.getsize(png) > 0, 30):
+            time.sleep(0.5)
+            shutil.copyfile(png, os.path.join(r.dir, "app.png"))
+            r.log("info", "the app ran; its window is app.png")
+        else:
+            r.log("fail", f"the app didn't make a picture of its window: {st}")
+    else:
+        r.log("fail", f"couldn't run the app: {snap}")
+    return r

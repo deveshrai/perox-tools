@@ -1,0 +1,133 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = [
+#   "pyobjc-framework-Quartz; sys_platform == 'darwin'",
+#   "pyobjc-framework-Cocoa; sys_platform == 'darwin'",
+#   "pyobjc-framework-ApplicationServices; sys_platform == 'darwin'",
+# ]
+# ///
+"""PeroxIDE's usability suite: each sample app made from scratch the way a person makes
+it, with real mouse and keyboard input. See README.md.
+
+  uv run tests/usability/run.py --sample word-counter
+  uv run tests/usability/run.py --sample all --scenario default --scenario small
+  uv run tests/usability/run.py --sample word-counter --scenario video --keep
+"""
+import argparse, json, os, subprocess, sys, time, traceback
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+
+from core.ide import Ide  # noqa: E402
+from core.report import Report  # noqa: E402
+from core.session import Session  # noqa: E402
+from core import app as flow  # noqa: E402
+from drivers import base  # noqa: E402
+
+# The samples, in the order they're made (simplest first).
+SAMPLES = ["word-counter", "barista", "nutrition-tracker", "expense-tracker", "stock-viewer",
+           "weather-dashboard", "graphing-calculator", "js-pad", "stock-dashboard",
+           "ai-assistant", "nozzle-designer", "pop-stencil", "point-cloud"]
+
+
+def platform():
+    return {"darwin": "mac", "win32": "windows"}.get(sys.platform, "linux")
+
+
+def default_root():
+    if sys.platform == "darwin":
+        return os.path.expanduser("~/Library/Caches/perox-usability")
+    if sys.platform == "win32":
+        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "perox-usability")
+    return os.path.expanduser("~/.cache/perox-usability")
+
+
+def slintdump(path):
+    if not os.path.exists(path):
+        subprocess.run(["cargo", "build", "-q", "--release", "-p", "perox-slintdump"], cwd=REPO, check=True)
+    return path
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--sample", action="append", help="a sample under examples/ (repeatable), or all")
+    ap.add_argument("--scenario", action="append", help="from scenarios.json (repeatable); default: default")
+    ap.add_argument("--repeat", type=int, default=1, help="runs of each sample in each scenario")
+    ap.add_argument("--pace", choices=["test", "video"], help="overrides the scenario's")
+    ap.add_argument("--keep", action="store_true", help="leave the last IDE open")
+    ap.add_argument("--root", default=default_root(), help="work folders, results, the IDE's pid")
+    ap.add_argument("--port", type=int, default=27895, help="the test IDE's MCP port")
+    ap.add_argument("--sdk", default=os.path.join(REPO, "crates"), help="PEROXIDE_SDK for new apps")
+    ap.add_argument("--exe", help="the IDE (default: target/release/peroxide)")
+    ap.add_argument("--list", action="store_true", help="list samples and scenarios")
+    a = ap.parse_args()
+
+    scenarios = json.load(open(os.path.join(HERE, "scenarios.json")))
+    scenarios.pop("_doc", None)
+    if a.list:
+        print("samples:", ", ".join(SAMPLES))
+        for k, v in scenarios.items():
+            print(f"scenario {k}: {json.dumps(v)}")
+        return 0
+    samples = SAMPLES if not a.sample or a.sample == ["all"] else a.sample
+    for name in a.scenario or ["default"]:
+        if name not in scenarios:
+            raise SystemExit(f"no scenario {name!r} (see --list)")
+
+    plat = platform()
+    driver = base.get(plat)
+    dump = slintdump(os.path.join(REPO, "target", "release", "slintdump" + (".exe" if os.name == "nt" else "")))
+    pidfile = os.path.join(a.root, "ide.pid.json")
+    os.makedirs(a.root, exist_ok=True)
+    summary = []
+    total = len(a.scenario or ["default"]) * len(samples) * a.repeat
+    n = 0
+    for scen_name in a.scenario or ["default"]:
+        scen = scenarios[scen_name]
+        pace = a.pace or scen.get("pace", "test")
+        work = os.path.join(a.root, "work", scen_name)
+        os.makedirs(work, exist_ok=True)
+        for sample in samples:
+            for rep in range(a.repeat):
+                n += 1
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                run_dir = os.path.join(a.root, "results", plat, scen_name, sample, stamp)
+                report = Report(run_dir, {"platform": plat, "scenario": scen_name, "sample": sample,
+                                          "repeat": rep + 1, "pace": pace, "scenario_spec": scen})
+                print(f"\n=== {n}/{total}: {sample} in {scen_name} ({pace}) -> {run_dir}", flush=True)
+                settings = {"theme": scen.get("theme", "system"), "new_app_folder": work, "skip_intro": True}
+                if scen.get("zoom"):
+                    settings["zoom"] = scen["zoom"]
+                ide = Ide(REPO, run_dir, a.port, settings, a.sdk, a.exe)
+                status = "error"
+                try:
+                    ide.start(pidfile)
+                    driver.attach(ide.pid)
+                    s = Session(ide, driver, report, pace)
+                    flow.run_sample(s, REPO, dump, sample, scen, work)
+                    status = "fail" if report.count("fail") else "pass"
+                except KeyboardInterrupt:
+                    report.log("fail", "interrupted")
+                    driver.release_mods()
+                    raise
+                except Exception as e:
+                    report.log("fail", f"stopped: {e}")
+                    report.data["traceback"] = traceback.format_exc()
+                    driver.release_mods()
+                finally:
+                    out = report.save(status=status)
+                    last = n == total
+                    if not (a.keep and last):
+                        ide.stop()
+                summary.append((sample, scen_name, rep + 1, status, out["counts"], out["took"], run_dir))
+
+    print("\n=== summary")
+    for sample, scen, rep, status, counts, took, d in summary:
+        print(f"{status:5} {sample:20} {scen:10} #{rep}  fail {counts['fail']}  gap {counts['gap']}  "
+              f"complete {counts['complete']}  warn {counts['warn']}  {took:.0f}s  {d}")
+    return 0 if all(s[3] == "pass" for s in summary) else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

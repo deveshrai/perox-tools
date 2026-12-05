@@ -46,6 +46,7 @@ The inspector lists the properties the element has, grouped, each with an editor
 
 - A value is a `.slint` expression. A plain value (`12px`, `"Save"`, `#ff8800`) gets a field; anything else (`root.width / 2`, `area.pressed ? red : blue`) is shown as written and edited as text.
 - An unset property shows its default, greyed. **Reset to the default** removes the setting.
+- **Bind to an expression** (the `(x)` symbol) beside a property turns its field into an expression field: type what the property follows, such as a value the window has (`root.total`) or a calculation (`root.count > 0`), and press Enter.
 - **Use from code** (`<>`) beside a property makes it a property of the window, so Rust can read and set it: `ui.get_<id>_<property>()` and `ui.set_<id>_<property>(…)`.
 - **Animate…** makes changes to the property play out over a duration.
 - **Name** at the top is the element's id: how other elements refer to it (`name.text`) and how its handlers are named.
