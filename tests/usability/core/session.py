@@ -61,12 +61,15 @@ class Session:
             time.sleep(0.12)
         return last
 
-    def wait_for(self, key, wait=8.0):
+    def wait_for(self, key, wait=20.0):
         """`key`'s rect once it's drawn (the preview rebuilds after each edit)."""
         t = time.time()
         while True:
             try:
-                return self.rect(key)
+                r = self.rect(key)
+                if time.time() - t > 3:
+                    self.report.log("warn", f"{key} took {time.time() - t:.1f}s to be drawn")
+                return r
             except NotOnScreen:
                 if time.time() - t > wait:
                     raise

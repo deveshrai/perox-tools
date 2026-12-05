@@ -108,13 +108,17 @@ def make_form(s, slintdump, repo, sample, app, file, component, kind):
     """File > New Dialog… (or New Window…), the file's name in the Save dialog, then the
     form rebuilt like the main one."""
     r = s.report
-    s.click("menu.File", settle=0.5)
-    s.click("menu.item.form.new_dialog_dialog" if kind == "Dialog" else "menu.item.form.new_window_dialog", settle=0.8)
-    s.driver.save_dialog(file)
     path = os.path.join(app, "ui", file)
-    if not wait_until(lambda: os.path.exists(path), 30):
-        r.log("fail", f"New {kind}: no {file}")
-        return
+    if os.path.exists(path):
+        # The template has it already (every new app has an About dialog): edit it.
+        open_file(s, f"ui/{file}")
+    else:
+        s.click("menu.File", settle=0.5)
+        s.click("menu.item.form.new_dialog_dialog" if kind == "Dialog" else "menu.item.form.new_window_dialog", settle=0.8)
+        s.driver.save_dialog(file)
+        if not wait_until(lambda: os.path.exists(path), 30):
+            r.log("fail", f"New {kind}: no {file}")
+            return
     wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
     time.sleep(1.0)
     fr = FormReplay(s, slintdump, path)
