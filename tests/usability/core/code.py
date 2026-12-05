@@ -298,7 +298,10 @@ class CodeTyper:
             line, col = self.cursor()
             first = first or line
             cur = buf[line - 1]
-            if want.strip() and cur.strip() == "" and self.indent_of(cur) != self.indent_of(want):
+            # Nothing typed on the line yet (what's after the cursor, a closer the editor
+            # carried down from `(self.beans|)`, doesn't count): its indentation is fixed.
+            before = cur[:col - 1]
+            if want.strip() and before.strip() == "" and self.indent_of(before) != self.indent_of(want):
                 self.close_popup()
                 have, need = self.indent_of(cur), self.indent_of(want)
                 key = "tab" if have < need else "delete"
