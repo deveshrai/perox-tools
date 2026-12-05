@@ -352,22 +352,30 @@ class FormReplay:
                 lines.append(cb["source"])
         return lines
 
-    def type_declarations(self, component, lines, imports=()):
-        """Types imports at the top and declarations at the start of `component`."""
-        if not lines and not imports:
+    def type_declarations(self, component, lines, imports=(), top=()):
+        """Types imports at the top, the file's structs (`top`) above `component`, and
+        declarations at its start."""
+        if not lines and not imports and not top:
             return
         self.save()
         self.source_view(True)
         typer = CodeTyper(self.s, self.form, check=False)
         if imports:
             typer.insert_after(0, list(imports))
+        if top:
+            self.save()
+            at = self.made(component)["line"]
+            block = []
+            for piece in top:
+                block += piece.split("\n") + [""]
+            typer.insert_after(at - 1, block)
         if lines:
             self.save()
             at = self.made(component)["line"]
             typer.insert_after(at, ["    " + l for l in lines])
         self.save()
         self.source_view(False)
-        self.log("info", f"typed {len(imports)} imports and {len(lines)} declarations in the Source view")
+        self.log("info", f"typed {len(imports)} imports, {len(top)} structs and {len(lines)} declarations in the Source view")
 
     def type_code(self, component):
         """Each element's handler code and other statements, typed at its closing brace."""
@@ -405,7 +413,11 @@ class FormReplay:
                                          c["exported"] and c["root"]["kind"] in ("Window", "")))
         self.read_root_props(main["properties"])
         decls = self.plan_declarations(main)
-        self.type_declarations(main["name"] if component else self.made_name(), decls, self.imports_for(original_file))
+        name = main["name"] if component else self.made_name()
+        top = dump(self.slintdump, original_file)["top_level"] if component else []
+        self.select("#")
+        self.remove_template_declarations(main)
+        self.type_declarations(name, decls, self.imports_for(original_file), top)
         self.select("#")
         for n, v in main["root"]["props"]:
             self.set_prop([], n, v, main["root"]["kind"] or "Window")
@@ -444,6 +456,21 @@ class FormReplay:
         if i < len(want):
             self.add_children(path, want[i:], have=i, parent_kind=parent_kind,
                               kids=[w["kind"] for w in want[:i]])
+
+    def remove_template_declarations(self, main):
+        """Declarations the template made that the original doesn't have (a part's
+        `title`), with their remove buttons."""
+        want = {p["name"] for p in main["properties"]}
+        comp = next(c for c in dump(self.slintdump, self.form)["components"] if c["exported"])
+        for p in comp["properties"]:
+            if p["name"] in want or p.get("alias"):
+                continue
+            key = f"#decl-remove.{p['name']}"
+            if self.has_field(key):
+                self.s.click(f"designer.field.{key}", settle=0.8)
+                self.log("info", f"removed the template's declaration of `{p['name']}`")
+            else:
+                self.log("gap", f"the template declares `{p['name']}`, and no remove button was found")
 
     def made_name(self):
         comps = dump(self.slintdump, self.form)["components"]

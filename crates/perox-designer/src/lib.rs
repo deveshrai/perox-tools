@@ -224,7 +224,8 @@ pub struct DrawnLayout {
     /// The inspector's fields: a property's value editor (by its name), its "use from
     /// code" toggle (`expose.<name>`) and reset button (`reset.<name>`), the Name
     /// (`#id`), Repeat / if (`#header`), Action (`#action`) and New action
-    /// (`#new-action`) fields.
+    /// (`#new-action`) fields, and each declared property's remove button
+    /// (`#decl-remove.<name>`).
     pub fields: Vec<(String, Rect)>,
     /// The panels: palette, objects, properties, and the canvas between them.
     pub panels: Vec<(&'static str, Rect)>,
@@ -3161,7 +3162,11 @@ impl Designer {
                             p.visibility,
                             p.ty.as_deref().unwrap_or("?")
                         ));
-                        if small_icon_button(ui, Icon::Trash2, "Remove the declaration").clicked() {
+                        let r = small_icon_button(ui, Icon::Trash2, "Remove the declaration");
+                        self.layout
+                            .fields
+                            .push((format!("#decl-remove.{}", p.name), r.rect));
+                        if r.clicked() {
                             self.apply(out, edit::remove_property_decl(source, &c.name, &p.name));
                         }
                     });

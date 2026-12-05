@@ -90,7 +90,7 @@ class Session:
             return "designer.panel.canvas"
         if key.startswith("designer.field."):
             rest = key[len("designer.field."):]
-            if rest.startswith("#action.") or (not rest.startswith(("expose.", "reset.")) and "." in rest):
+            if rest.startswith("#action.") or (not rest.startswith(("expose.", "reset.", "bind.", "#decl-remove.")) and "." in rest):
                 return None  # a menu's choice
             return "designer.panel.properties"
         return None

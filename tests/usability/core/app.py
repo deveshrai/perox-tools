@@ -104,6 +104,92 @@ def other_forms(repo, sample, slintdump):
     return out
 
 
+def parts(repo, sample, slintdump):
+    """The sample's parts (ui/parts/*.slint): (file, component), each after the parts it
+    imports."""
+    from core.form import dump
+    d = os.path.join(repo, "examples", sample, "ui", "parts")
+    if not os.path.isdir(d):
+        return []
+    info = {}
+    for f in sorted(os.listdir(d)):
+        if f.endswith(".slint"):
+            j = dump(slintdump, os.path.join(d, f))
+            deps = {os.path.basename(i["from"]) for i in j["imports"] if i["from"] != "std-widgets.slint"}
+            comp = next((c["name"] for c in j["components"] if c["exported"]), None)
+            info[f] = (deps, comp)
+    order, done = [], set()
+
+    def visit(f, seen=()):
+        if f in done or f not in info or f in seen:
+            return
+        for dep in sorted(info[f][0]):
+            visit(dep, seen + (f,))
+        done.add(f)
+        if info[f][1]:
+            order.append((f, info[f][1]))
+
+    for f in info:
+        visit(f)
+    return order
+
+
+def make_part(s, slintdump, repo, sample, app, file, component):
+    """File > New Component…, the part's file name in the Save dialog, then the part
+    rebuilt like a form (its structs and declarations typed in its Source view)."""
+    r = s.report
+    path = os.path.join(app, "ui", file)
+    s.click("menu.File", settle=0.5)
+    s.click("menu.item.form.new_component_dialog", settle=0.8)
+    s.driver.save_dialog(file)
+    if not wait_until(lambda: os.path.exists(path), 30):
+        r.log("fail", f"New Component: no {file}")
+        return
+    wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
+    time.sleep(1.0)
+    fr = FormReplay(s, slintdump, path)
+    orig = fr.rebuild(os.path.join(repo, "examples", sample, "ui", "parts", file), component=component)
+    s.press("s", "primary")
+    time.sleep(1.5)
+    r.screenshot(s, f"part-{component}")
+    res = fr.compare(orig)
+    r.data.setdefault("parts", {})[component] = res
+    for d in res["differing"]:
+        r.log("info", f"{component} differs: original {d['original']} / made {d['made']}")
+
+
+def make_module(s, repo, sample, app, name):
+    """File > New File… (from main.rs, so in src), the module's name, then its code
+    typed key by key."""
+    r = s.report
+    open_file(s, "src/main.rs")
+    s.click("menu.File", settle=0.5)
+    s.click("menu.item.file.new_dialog", settle=0.8)
+    s.driver.save_dialog(name)
+    path = os.path.join(app, "src", name)
+    if not wait_until(lambda: os.path.exists(path), 30):
+        r.log("fail", f"New File: no src/{name}")
+        return None
+    # The module declared in main.rs first, so rust-analyzer knows it's the crate's
+    # (main.rs is typed in full later).
+    open_file(s, "src/main.rs")
+    main = CodeTyper(s, "src/main.rs", check=False)
+    last = len(main.buffer().rstrip("\n").split("\n"))
+    main.insert_after(last, [f"mod {name[:-3]};"])
+    s.press("s", "primary")
+    time.sleep(1.0)
+    if not open_file(s, f"src/{name}"):
+        return None
+    wait_analyzer(s, least=5, most=300)
+    typer = CodeTyper(s, f"src/{name}")
+    text = open(os.path.join(repo, "examples", sample, "src", name)).read()
+    ok = typer.type_file(text)
+    s.press("s", "primary")
+    time.sleep(1.0)
+    r.data.setdefault("modules", {})[name] = {"is_target": ok, "completions": typer.stats}
+    return typer.stats
+
+
 def make_form(s, slintdump, repo, sample, app, file, component, kind):
     """File > New Dialog… (or New Window…), the file's name in the Save dialog, then the
     form rebuilt like the main one."""
@@ -250,9 +336,23 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     for d in form_result["differing"]:
         r.log("info", f"form differs: original {d['original']} / made {d['made']}")
 
+    r.step("parts")
+    for f, comp in parts(repo, sample, slintdump):
+        make_part(s, slintdump, repo, sample, app, f, comp)
+
     r.step("other windows and dialogs")
     for f, comp, kind in other_forms(repo, sample, slintdump):
         make_form(s, slintdump, repo, sample, app, f, comp, kind)
+
+    r.step("modules")
+    mods = sorted(f for f in os.listdir(os.path.join(repo, "examples", sample, "src"))
+                  if f.endswith(".rs") and f != "main.rs")
+    if mods:
+        open_file(s, "src/main.rs")
+        wait_analyzer(s)
+    stats = []
+    for m in mods:
+        stats.append(make_module(s, repo, sample, app, m))
 
     r.step("code")
     target = target_code(repo, sample, form_result)
