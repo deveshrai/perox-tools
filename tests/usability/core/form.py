@@ -318,7 +318,15 @@ class FormReplay:
         """Where to drop so the new widget comes last in the parent: inside the trailing
         edge of its last child when that's a plain widget, else the gap after it."""
         parent = f"designer.element.{pkey(parent_path)}"
-        P = self.s.wait_for(parent)
+        try:
+            P = self.s.wait_for(parent, wait=8)
+        except NotOnScreen:
+            # Not in sight on the canvas (scrolled off in a ScrollView, or too small):
+            # its row in the Objects tree takes the drop, as a person would use it.
+            if self.s.find(f"designer.object.{pkey(parent_path)}", "designer.panel.objects"):
+                self.log("info", f"{pkey(parent_path)} isn't in sight on the canvas; dropped on its row in the Objects tree")
+                return (f"designer.object.{pkey(parent_path)}", 0.5, 0.5)
+            raise
         seen = [i for i, k in enumerate(kids) if k not in NON_VISUAL]
         if not seen:
             return (parent, 0.5, 0.5)
