@@ -474,14 +474,27 @@ impl Designer {
                             let _s = prof::scope("inspector");
                             self.inspector(ui, source, &mut actions);
                             // Where each field can be clicked: its part in sight (a row
-                            // wider than the panel has its last button cut off).
+                            // wider than the panel has its last button cut off). One
+                            // scrolled out of sight below is a line just under the panel,
+                            // so a reader knows to scroll down to it, not up; one above is
+                            // left out (looked for upwards).
                             let clip = ui.clip_rect();
-                            for (_, r) in &mut self.layout.fields {
-                                *r = r.intersect(clip);
-                            }
-                            self.layout
-                                .fields
-                                .retain(|(_, r)| r.width() >= 0.0 && r.height() > 0.0);
+                            self.layout.fields.retain_mut(|(_, r)| {
+                                let seen = r.intersect(clip);
+                                if seen.width() >= 0.0 && seen.height() > 0.0 {
+                                    *r = seen;
+                                    true
+                                } else if r.top() >= clip.bottom() {
+                                    let x = r.x_range().intersection(clip.x_range());
+                                    *r = Rect::from_x_y_ranges(
+                                        x,
+                                        egui::Rangef::point(clip.bottom() + 2.0),
+                                    );
+                                    true
+                                } else {
+                                    false
+                                }
+                            });
                             let choices = std::mem::take(&mut self.layout.choices);
                             self.layout.fields.extend(choices);
                         });

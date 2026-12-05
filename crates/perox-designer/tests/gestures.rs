@@ -13,6 +13,8 @@ struct Harness {
     src: String,
     opened: Opened,
     path: std::path::PathBuf,
+    /// The window, in points.
+    size: egui::Vec2,
 }
 
 impl Harness {
@@ -27,6 +29,7 @@ impl Harness {
             src: src.to_owned(),
             opened: Vec::new(),
             path: path.to_owned(),
+            size: vec2(1400.0, 1200.0),
         };
         h.frame(vec![]);
         h.frame(vec![]);
@@ -35,7 +38,7 @@ impl Harness {
 
     fn frame(&mut self, events: Vec<Event>) {
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1400.0, 1200.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, self.size)),
             events,
             ..Default::default()
         };
@@ -1374,4 +1377,42 @@ fn a_components_callbacks_are_its_events() {
     }
     assert!(h.src.contains("clicked =>"), "{}", h.src);
     assert!(h.src.contains("pick"), "{}", h.src);
+}
+
+/// A field scrolled out of sight below the inspector is still reported, as a line just
+/// under it: a reader (the usability suite) scrolls down to it. Left out, it was looked
+/// for upwards, and never found (a short inspector on Windows).
+#[test]
+fn a_field_below_the_inspectors_view_says_so() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    Rectangle {\n        Text { text: \"READY\"; }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    h.size = vec2(1400.0, 420.0);
+    h.frame(vec![]);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Text's row");
+    h.click(row);
+    h.frame(vec![]);
+    let field = |k: &str| {
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, r)| *r)
+    };
+    let shown = field("text").expect("the first field, in sight");
+    let below = field("height").expect("height: below the view, still reported");
+    assert!(shown.height() > 0.0);
+    assert_eq!(below.height(), 0.0, "{below:?}");
+    assert!(below.top() > shown.bottom(), "{below:?} below {shown:?}");
+    assert!(
+        below.top() >= 418.0,
+        "under the inspector's view: {below:?}"
+    );
 }
