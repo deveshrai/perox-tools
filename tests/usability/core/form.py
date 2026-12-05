@@ -393,6 +393,10 @@ class FormReplay:
             self.log("info", f"{pkey(parent_path)}: its children cover it; dropped on its row in the Objects tree")
             return self.tree_target(parent_path)
         kids = [kids[i] for i in seen]
+        # After a project component (a Card), which would take the drop itself: on the
+        # parent's row in the Objects tree.
+        if kids[-1] in self.components():
+            return self.tree_target(parent_path)
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
         horiz = parent_kind in HORIZONTAL
@@ -410,6 +414,12 @@ class FormReplay:
             self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
             return self.tree_target(parent_path)
         return (parent, 0.5, ((L["y"] + L["h"] + gap / 2) - P["y"]) / P["h"])
+
+    def components(self):
+        """The project's own components (the palette's Components section)."""
+        if not getattr(self, "_components", None):
+            self._components = {k.split(".", 2)[2] for k in self.s.keys("designer.component.")}
+        return self._components
 
     def tree_target(self, path):
         """The element's row in the Objects tree as a drop target, scrolled into sight."""
