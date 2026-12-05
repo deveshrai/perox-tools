@@ -417,9 +417,7 @@ class FormReplay:
 
     def components(self):
         """The project's own components (the palette's Components section)."""
-        if not getattr(self, "_components", None):
-            self._components = {k.split(".", 2)[2] for k in self.s.keys("designer.component.")}
-        return self._components
+        return getattr(self, "_components", set())
 
     def tree_target(self, path):
         """The element's row in the Objects tree as a drop target, scrolled into sight."""
@@ -604,6 +602,9 @@ class FormReplay:
         main = next(c for c in orig if (c["name"] == component if component else
                                          c["exported"] and c["root"]["kind"] in ("Window", "")))
         self.read_root_props(main["properties"])
+        # The project's components this form uses: what its imports name from its own files.
+        self._components = {n for i in dump(self.slintdump, original_file)["imports"]
+                            if i["from"] != "std-widgets.slint" for n in i["names"]}
         self.ids_all, self.ids_made, self.deferred = set(), set(), []
 
         def ids(e):
