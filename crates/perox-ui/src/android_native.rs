@@ -63,7 +63,33 @@ fn with_native<R>(
 
 /// Shows a message box and waits for it: the index of the button (in `buttons`, which
 /// are positive, negative, neutral), or `None` when it was dismissed.
+///
+/// The box is shown from a helper thread, and this (the app's main) thread answers the
+/// input Android still sends to the app's window meanwhile: the key-ups after a
+/// keyboard shortcut, for one. Unanswered for 5 s, Android says the app isn't responding.
 pub fn message(title: &str, text: &str, buttons: &[String]) -> Result<Option<usize>, String> {
+    use std::sync::mpsc::{RecvTimeoutError, channel};
+    let (title, text, buttons) = (title.to_owned(), text.to_owned(), buttons.to_vec());
+    let (tx, rx) = channel();
+    std::thread::Builder::new()
+        .name("message-box".into())
+        .spawn(move || {
+            let _ = tx.send(show_message(&title, &text, &buttons));
+        })
+        .map_err(|e| e.to_string())?;
+    loop {
+        match rx.recv_timeout(std::time::Duration::from_millis(20)) {
+            Ok(answer) => return answer,
+            Err(RecvTimeoutError::Timeout) => crate::android::answer_input(),
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err("the message box stopped without an answer".into());
+            }
+        }
+    }
+}
+
+/// Shows the message box and waits for the answer (on the calling thread).
+fn show_message(title: &str, text: &str, buttons: &[String]) -> Result<Option<usize>, String> {
     with_native(|env, activity, class| {
         let title = env.new_string(title)?;
         let text = env.new_string(text)?;

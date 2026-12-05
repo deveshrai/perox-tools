@@ -353,11 +353,15 @@ impl AndroidWindowAdapter {
     }
 
     fn process_inputs(&self) -> Result<(), PlatformError> {
-        let mut iter =
-            self.app.input_events_iter().map_err(|e| PlatformError::Other(e.to_string()))?;
         let mut later = Vec::new();
         loop {
             let mut result = Ok(());
+            // PeroxIDE patch: one event per iterator, which is gone before the event is
+            // dispatched: while it lives, android-activity won't hand out another, and a
+            // message box opened by the event needs one to answer the input that keeps
+            // coming meanwhile (a shortcut's key-ups).
+            let mut iter =
+                self.app.input_events_iter().map_err(|e| PlatformError::Other(e.to_string()))?;
             let read_input = iter.next(|event| match event {
                 // PeroxIDE patch: Back and Escape are dispatched here, as Android needs
                 // to know whether the app took them (if not, Back leaves the app).
@@ -437,6 +441,7 @@ impl AndroidWindowAdapter {
                 }
                 _ => InputStatus::Unhandled,
             });
+            drop(iter);
 
             result?;
             for event in later.drain(..) {

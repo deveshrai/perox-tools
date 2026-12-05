@@ -86,6 +86,14 @@ macro_rules! include_ui {
             // notifications (ndk-context only has the Application).
             let for_ui = app.clone();
             $crate::android::set_activity(move || (for_ui.vm_as_ptr(), for_ui.activity_as_ptr()));
+            // While a message box waits, input Android still sends to the app's window
+            // (a shortcut's key-ups) is answered, or Android says the app isn't responding.
+            let for_input = app.clone();
+            $crate::android::set_input_answer(move || {
+                if let Ok(mut events) = for_input.input_events_iter() {
+                    while events.next(|_| slint::android::android_activity::InputStatus::Handled) {}
+                }
+            });
             if let Err(e) = slint::android::init(app) {
                 $crate::android::log(&format!("couldn't start Slint on Android: {e}"));
                 return;
@@ -192,6 +200,21 @@ pub mod android {
     /// The Java VM and the activity, if the app was started by [`include_ui!`].
     pub(crate) fn activity() -> Option<(*mut std::ffi::c_void, *mut std::ffi::c_void)> {
         ACTIVITY.get().map(|f| f())
+    }
+
+    static INPUT: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>> = std::sync::OnceLock::new();
+
+    /// How to answer (and drop) the input waiting for the app's window, on the app's
+    /// main thread ([`include_ui!`] sets it).
+    pub fn set_input_answer(f: impl Fn() + Send + Sync + 'static) {
+        let _ = INPUT.set(Box::new(f));
+    }
+
+    /// Answers the input waiting for the app's window (while a message box is up).
+    pub(crate) fn answer_input() {
+        if let Some(f) = INPUT.get() {
+            f();
+        }
     }
 
     /// Panics go to the log too, with where they happened.
