@@ -2101,7 +2101,7 @@ mod tests {
             let mut st = EditorState::new("fn main() {\n    pri\n}\n", Lang::Rust);
             let mut recency = crate::completion::Recency::default();
             st.focus_requested = true;
-            let mut frame = |st: &mut EditorState, recency: &mut crate::completion::Recency| {
+            let frame = |st: &mut EditorState, recency: &mut crate::completion::Recency| {
                 let input = egui::RawInput {
                     screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
                     ..Default::default()
