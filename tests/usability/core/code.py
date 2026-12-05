@@ -79,6 +79,9 @@ class CodeTyper:
                     return True
             time.sleep(0.6)
         self.r.log("fail", f"the editor of {self.path} didn't take the keyboard")
+        if not getattr(self, "shot_focus", False):
+            self.shot_focus = True
+            self.r.screenshot(self.s, "editor-no-keyboard")
         return False
 
     # Typing

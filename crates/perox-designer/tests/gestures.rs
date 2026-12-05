@@ -1036,3 +1036,40 @@ fn widgets_can_be_dropped_on_the_objects_tree() {
     assert_eq!(root.children[0].children.len(), 1, "{}", h.src);
     assert_eq!(root.children[2].kind, "Text", "{}", h.src);
 }
+
+/// A drop-down's choices can be found while it's open, wherever its popup falls
+/// (they're not clipped to the inspector like its rows).
+#[test]
+fn a_drop_downs_choices_are_located() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Text { text: \"a\"; }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Text's row");
+    h.click(row);
+    h.frame(vec![]);
+    let field = |h: &Harness, k: &str| {
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(n, _)| n == k)
+            .map(|(_, r)| *r)
+    };
+    let menu = field(&h, "horizontal-alignment").expect("the field");
+    h.click(menu.center());
+    for _ in 0..2 {
+        h.frame(vec![]);
+    }
+    let center = field(&h, "horizontal-alignment.center").expect("its choice `center`");
+    h.click(center.center());
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("horizontal-alignment: center;"), "{}", h.src);
+}

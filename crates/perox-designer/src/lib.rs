@@ -227,6 +227,9 @@ pub struct DrawnLayout {
     /// (`#new-action`) fields, and each declared property's remove button
     /// (`#decl-remove.<name>`).
     pub fields: Vec<(String, Rect)>,
+    /// A drop-down's choices while it's open (in `fields` too once the inspector is
+    /// drawn): kept apart, as they're in a popup, not clipped by the inspector.
+    pub choices: Vec<(String, Rect)>,
     /// The panels: palette, objects, properties, and the canvas between them.
     pub panels: Vec<(&'static str, Rect)>,
     /// The Objects tree's rows that are showing, by element path.
@@ -473,6 +476,8 @@ impl Designer {
                             self.layout
                                 .fields
                                 .retain(|(_, r)| r.width() >= 0.0 && r.height() > 0.0);
+                            let choices = std::mem::take(&mut self.layout.choices);
+                            self.layout.fields.extend(choices);
                         });
                 });
         }
@@ -2802,6 +2807,7 @@ impl Designer {
     fn inspector(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
         self.layout.props.clear();
         self.layout.fields.clear();
+        self.layout.choices.clear();
         self.layout.panels.retain(|(n, _)| *n != "properties");
         self.layout.panels.push(("properties", ui.clip_rect()));
         let Some(path) = self.selected.clone() else {
@@ -3211,7 +3217,7 @@ impl Designer {
                                 &a.name,
                             );
                             self.layout
-                                .fields
+                                .choices
                                 .push((format!("#action.{}", a.name), r.rect));
                             if r.clicked() {
                                 apply(
@@ -4024,7 +4030,7 @@ impl Designer {
                         }
                     });
                 // Its choices, while it's open: designer.field.<prop>.<choice>.
-                self.layout.fields.extend(drawn);
+                self.layout.choices.extend(drawn);
                 picked
             }
             PropKind::Source | PropKind::Data(_) => {
