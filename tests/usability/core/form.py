@@ -150,6 +150,16 @@ class FormReplay:
             return False
         return True
 
+    def gone(self, path, name, wait=3.0):
+        """Whether `name` has left the element (the form catches up a moment later on a
+        busy machine)."""
+        t = time.time()
+        while time.time() - t < wait:
+            if name not in self.tree_at(path)["props"]:
+                return True
+            time.sleep(0.2)
+        return False
+
     def unplace(self, path, e):
         """Dropped where children are placed freely, it got the drop point's `x`, `y`
         (and a starting size): reset those the original doesn't have, as a person who
@@ -160,7 +170,7 @@ class FormReplay:
             if name in have and name not in want:
                 if self.has_field(f"reset.{name}"):
                     self.s.click(f"designer.field.reset.{name}", settle=0.6)
-                    if name in self.tree_at(path)["props"]:
+                    if not self.gone(path, name):
                         self.log("fail", f"{pkey(path)} {e['kind']}.{name}: its reset button didn't remove it")
                     self.r.screenshot(self.s, f"reset-missed-{name}")
                 else:
@@ -175,7 +185,7 @@ class FormReplay:
                 continue
             if self.has_field(f"reset.{name}"):
                 self.s.click(f"designer.field.reset.{name}", settle=0.6)
-                if name in self.tree_at(path)["props"]:
+                if not self.gone(path, name):
                     self.log("fail", f"{pkey(path)} {e['kind']}.{name}: its reset button didn't remove it")
                     self.r.screenshot(self.s, f"reset-missed-{name}")
             else:
