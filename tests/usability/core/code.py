@@ -302,9 +302,21 @@ class CodeTyper:
                 self.close_popup()
                 have, need = self.indent_of(cur), self.indent_of(want)
                 key = "tab" if have < need else "delete"
-                for _ in range((abs(need - have) + 3) // 4):
-                    self.s.press(key)
-                    time.sleep(0.08)
+                for attempt in range(2):
+                    for _ in range((abs(need - have) + 3) // 4):
+                        self.s.press(key)
+                        time.sleep(0.08)
+                    now, _ = self.line_and_col()
+                    if self.indent_of(now) == need or now.strip():
+                        break
+                    # The keys didn't indent: what took them (a popup?).
+                    popup = self.completions()
+                    self.r.log("warn", f"{key} on line {line} left it indented {self.indent_of(now)}, "
+                                       f"not {need} (popup: {popup[:5] if popup else 'closed'}); "
+                                       + ("trying again" if attempt == 0 else "leaving it"))
+                    self.close_popup()
+                    have = self.indent_of(now)
+                    key = "tab" if have < need else "delete"
             if want.strip():
                 self.type_line(want.strip())
             self.close_popup()
