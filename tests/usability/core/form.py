@@ -179,6 +179,13 @@ class FormReplay:
 
     def bind(self, path, name, value, kind):
         """An expression, with the property's bind button: click it, type, Enter."""
+        if not self.has_field(f"bind.{name}") and self.has_field(name):
+            # Already an expression field (a component's struct property): typed into.
+            self.s.type_field(name, value)
+            self.s.pause(0.6)
+            got = self.tree_at(path)["props"].get(name)
+            if (got or "").replace(" ", "") == value.replace(" ", ""):
+                return True
         if not self.has_field(f"bind.{name}"):
             self.log("gap", f"{pkey(path)} {kind}.{name}: no way to bind it to `{value[:60]}` in the inspector")
             if not getattr(self, "shot_bind", False):
