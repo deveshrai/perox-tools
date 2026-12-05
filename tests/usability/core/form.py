@@ -523,6 +523,10 @@ class FormReplay:
         top = dump(self.slintdump, original_file)["top_level"] if component else []
         self.select("#")
         self.remove_template_declarations(main)
+        # Not again what the template already declares, word for word.
+        kept = {p["source"].strip() for c in dump(self.slintdump, self.form)["components"]
+                if c["exported"] for p in c["properties"]}
+        decls = [d for d in decls if d.strip() not in kept]
         self.type_declarations(name, decls, self.imports_for(original_file), top)
         self.select("#")
         for n, v in main["root"]["props"]:
@@ -569,10 +573,12 @@ class FormReplay:
     def remove_template_declarations(self, main):
         """Declarations the template made that the original doesn't have (a part's
         `title`), with their remove buttons."""
-        want = {p["name"] for p in main["properties"]}
+        # Kept only when it's the original's own declaration, word for word: Card's
+        # `title` defaults to "", the template's to "Card" (kept, it was declared twice).
+        want = {p["name"]: p["source"].strip() for p in main["properties"]}
         comp = next(c for c in dump(self.slintdump, self.form)["components"] if c["exported"])
         for p in comp["properties"]:
-            if p["name"] in want or p.get("alias"):
+            if p.get("alias") or want.get(p["name"]) == p["source"].strip():
                 continue
             key = f"#decl-remove.{p['name']}"
             if self.has_field(key):
