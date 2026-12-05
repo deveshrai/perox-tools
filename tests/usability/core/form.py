@@ -308,6 +308,15 @@ class FormReplay:
             self.code_later.append((path, h["source"]))
             return
         cb = m.group(1)
+        # The designer's wiring forwards the event's own parameters (`picked(index)` makes
+        # `root.size_picked(index)`, a Button's `clicked` makes `root.x()`): a call with
+        # other arguments (`root.sugar_changed(-1)`, `root.drink_picked(d.name)`) is typed.
+        args = [a.strip() for a in m.group(2).split(",") if a.strip()]
+        hm = re.match(r"^\s*[\w-]+\s*(?:\(([^)]*)\))?\s*=>", h["source"])
+        params = [a.strip() for a in (hm.group(1) or "").split(",") if a.strip()] if hm else None
+        if params is None or args != params:
+            self.code_later.append((path, h["source"]))
+            return
         if kind in ("Button", "MenuItem"):
             if cb not in self.actions:
                 self.select("#")
