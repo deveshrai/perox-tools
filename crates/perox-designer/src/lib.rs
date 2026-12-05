@@ -216,7 +216,7 @@ pub struct DrawnLayout {
     pub window: Option<Rect>,
     /// The selected element's property rows in the inspector, by property name.
     pub props: Vec<(String, Rect)>,
-    /// The panels: palette, objects, properties.
+    /// The panels: palette, objects, properties, and the canvas between them.
     pub panels: Vec<(&'static str, Rect)>,
     /// The Objects tree's rows that are showing, by element path.
     pub objects: Vec<(Vec<usize>, Rect)>,
@@ -1910,6 +1910,10 @@ impl Designer {
             .clamp(0.4, largest);
         self.view_zoom = zoom;
         let shown_size = size * zoom;
+        self.layout.panels.push((
+            "canvas",
+            Rect::from_min_size(ui.cursor().min, ui.available_size()),
+        ));
         let total = shown_size + vec2(2.0 * CANVAS_MARGIN, 2.0 * CANVAS_MARGIN + bar);
         // The form sits in the middle of the room it has (more of it when a sidebar is
         // collapsed); in a corner, the room freed would all be on one side. Measured out

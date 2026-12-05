@@ -2847,7 +2847,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.locate", "Locate on Screen", Access::Read)
-                .description("Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor` or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.")
+                .description("Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor`, `sidebar.panel` (a sidebar's collapse or open button) or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.")
                 .params(json!({ "type": "object", "properties": {
                     "what": { "type": "string", "description": "What to find: a key from the list this command gives with no arguments" },
                     "line": { "type": "integer", "minimum": 1, "description": "A line in the active editor, from 1" },

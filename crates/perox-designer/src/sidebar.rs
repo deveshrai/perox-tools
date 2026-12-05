@@ -24,6 +24,21 @@ pub fn collapsed(ctx: &egui::Context, name: &str) -> bool {
     ctx.data(|d| d.get_temp(id(name))).unwrap_or(false)
 }
 
+/// Where the sidebar's button (collapse, or open on the strip) was drawn on the last
+/// frames, for the IDE's `view.locate` (`sidebar.<name>`).
+pub fn button_rect(ctx: &egui::Context, name: &str) -> Option<egui::Rect> {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(egui::Rect, u64)>(id(name).with("button")))
+        .filter(|(_, pass)| now.saturating_sub(*pass) <= 1)
+        .map(|(r, _)| r)
+}
+
+fn drew_button(ui: &egui::Ui, name: &str, rect: egui::Rect) {
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx()
+        .data_mut(|d| d.insert_temp(id(name).with("button"), (rect, pass)));
+}
+
 pub fn set_collapsed(ctx: &egui::Context, name: &str, collapsed: bool) {
     ctx.data_mut(|d| d.insert_temp(id(name), collapsed));
     ctx.request_repaint();
@@ -53,6 +68,7 @@ pub fn collapse_button(ui: &mut egui::Ui, name: &str, left: bool) {
     let r = ui
         .add(egui::Button::image(icon.image(ui)).frame(false))
         .on_hover_text(format!("Collapse {}", label(name)));
+    drew_button(ui, name, r.rect);
     if r.clicked() {
         set_collapsed(ui.ctx(), name, true);
     }
@@ -70,6 +86,7 @@ pub fn strip(ui: &mut egui::Ui, name: &str, left: bool) {
         let r = ui
             .add(egui::Button::image(icon.image(ui)).frame(false))
             .on_hover_text(format!("Show {}", label(name)));
+        drew_button(ui, name, r.rect);
         if r.clicked() {
             set_collapsed(ui.ctx(), name, false);
         }
@@ -89,6 +106,7 @@ pub fn panel_strip(ui: &mut egui::Ui) {
                 .frame(false),
             )
             .on_hover_text(format!("Show {}", label(PANEL)));
+        drew_button(ui, PANEL, r.rect);
         if r.clicked() {
             set_collapsed(ui.ctx(), PANEL, false);
         }

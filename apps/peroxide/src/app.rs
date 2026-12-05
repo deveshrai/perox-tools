@@ -857,6 +857,12 @@ impl PeroxApp {
             }
         });
         drop(panes_scope);
+        // The sidebars' collapse and open buttons, for view.locate (`sidebar.<name>`).
+        for name in perox_designer::sidebar::ALL {
+            if let Some(r) = perox_designer::sidebar::button_rect(ui.ctx(), name) {
+                crate::locate::note(ui.ctx(), format!("sidebar.{name}"), r);
+            }
+        }
         let _after = perox_designer::prof::scope("ide: lsp sync, palette, dialogs");
 
         // Keep rust-analyzer in step with every editor, then send their requests.
