@@ -120,6 +120,38 @@
           "type": "length"
         },
         {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
           "choices": [
             "stretch",
             "start",
@@ -167,6 +199,38 @@
           "type": "length"
         },
         {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
           "choices": [
             "stretch",
             "start",
@@ -208,8 +272,56 @@
         {
           "choices": [],
           "enum": null,
+          "help": "Gap between columns (overrides spacing)",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between rows (overrides spacing)",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         }
@@ -242,6 +354,38 @@
           "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         },
@@ -293,6 +437,38 @@
           "type": "length"
         },
         {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
           "choices": [
             "stretch",
             "start",
@@ -334,8 +510,56 @@
         {
           "choices": [],
           "enum": null,
+          "help": "Gap between columns (overrides spacing)",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between rows (overrides spacing)",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         }
@@ -1917,6 +2141,38 @@
           "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         },

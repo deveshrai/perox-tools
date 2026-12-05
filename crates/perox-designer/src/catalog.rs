@@ -93,6 +93,10 @@ use PropKind::*;
 const BOX: &[PropSpec] = &[
     p("spacing", Length, "Gap between children"),
     p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
     p(
         "alignment",
         Choice(&[
@@ -109,7 +113,21 @@ const BOX: &[PropSpec] = &[
 
 const GRID: &[PropSpec] = &[
     p("spacing", Length, "Gap between cells"),
+    p(
+        "spacing-horizontal",
+        Length,
+        "Gap between columns (overrides spacing)",
+    ),
+    p(
+        "spacing-vertical",
+        Length,
+        "Gap between rows (overrides spacing)",
+    ),
     p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
 ];
 
 const FONT: &[PropSpec] = &[
