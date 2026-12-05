@@ -1,6 +1,6 @@
 """One run's record: a log of findings and steps, screenshots at checkpoints, and a JSON
 summary, in the run's own folder."""
-import json, os, shutil, time
+import json, os, time
 
 KINDS = ("step", "info", "warn", "gap", "fail", "complete")
 
@@ -30,24 +30,21 @@ class Report:
         return sum(1 for e in self.entries if e["kind"] == kind)
 
     def screenshot(self, session, name):
-        """The IDE's own window picture (view.screenshot: no other app, no desktop)."""
+        """The IDE's own window picture (view.screenshot: no other app, no desktop),
+        saved by the IDE straight into the run's folder."""
+        dest = os.path.join(self.dir, f"{len(self.shots) + 1:02d}-{name}.png")
         try:
-            r = session.ide.x("view.screenshot", {})
+            session.ide.x("view.screenshot", {"path": dest})
         except Exception as e:
             self.log("warn", f"no screenshot {name}: {e}")
             return
-        src = r.get("path") if isinstance(r, dict) else None
         for _ in range(50):
-            if src and os.path.exists(src) and os.path.getsize(src) > 0:
-                break
+            if os.path.exists(dest) and os.path.getsize(dest) > 0:
+                time.sleep(0.3)
+                self.shots.append(dest)
+                return
             time.sleep(0.2)
-        if not src or not os.path.exists(src):
-            self.log("warn", f"no screenshot {name}: view.screenshot said {str(r)[:200]}")
-            return
-        time.sleep(0.3)
-        dest = os.path.join(self.dir, f"{len(self.shots) + 1:02d}-{name}.png")
-        shutil.copyfile(src, dest)
-        self.shots.append(dest)
+        self.log("warn", f"no screenshot {name}: the IDE didn't write it")
 
     def save(self, **extra):
         self.data.update(extra)

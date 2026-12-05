@@ -150,6 +150,8 @@ def open_file(s, rel):
         s.press("return")
         time.sleep(1.5)
     def editing():
+        if rel.endswith(".slint"):
+            return s.on_screen("designer.panel.canvas") or s.on_screen("panel.editor")
         ok, v = s.ide.call("editor.cursor", {})
         path = v.get("path", "") if ok and isinstance(v, dict) else ""
         return path.replace(os.sep, "/").endswith(rel)
@@ -232,6 +234,8 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     cargo.type_dependencies(s, repo, sample, app, open_file)
 
     r.step("form")
+    open_file(s, "ui/main_window.slint")
+    wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
     fr = FormReplay(s, slintdump, os.path.join(app, "ui", "main_window.slint"))
     main = fr.rebuild(os.path.join(repo, "examples", sample, "ui", "main_window.slint"))
     s.press("s", "primary")
