@@ -286,6 +286,19 @@ class CodeTyper:
             # Up to the cursor: what follows it is what the editor closed (`{}`).
             if buf[line - 1][:col - 1].rstrip() != want.rstrip():
                 self.r.log("fail", f"typed {want.strip()!r}, the line is {buf[line - 1]!r}")
+                self.misses = getattr(self, "misses", 0) + 1
+                if self.misses == 1:
+                    # What was sent just before, and how the window looked.
+                    self.r.log("info", "last inputs: " + " | ".join(self.s.history))
+                    self.r.screenshot(self.s, "line-missed")
+                # Anything open (a menu, a popup) closed, and the keyboard back in the
+                # editor, before the next line: not typing on into nothing.
+                self.s.press("escape")
+                time.sleep(0.2)
+                if not self.focus():
+                    raise RuntimeError(f"the editor of {self.path} lost the keyboard and didn't take it back")
+                buf = self.buffer().split("\n")
+                line, col = self.cursor()
             n += 1
             if n >= len(lines):
                 break

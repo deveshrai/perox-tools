@@ -2,7 +2,7 @@
 into it, scroll it into view. Where things are comes from the IDE (view.locate, in
 points inside the window); the click itself is a real OS event from the driver, and
 only lands if the IDE is the topmost window there."""
-import time
+import collections, time
 
 PACES = {
     # Regression runs: as fast as the IDE keeps up.
@@ -22,6 +22,19 @@ class Session:
         self.pace = PACES[pace]
         self.pace_name = pace
         self.form = None  # the form being designed (path), for designer.tree
+        # The last inputs sent, for a report when something lands where it shouldn't.
+        self.history = collections.deque(maxlen=24)
+        t0 = time.time()
+
+        def recorded(name, fn):
+            def wrapper(*args, **kwargs):
+                shown = ", ".join(f"{a:.0f}" if isinstance(a, float) else repr(a) for a in args)
+                self.history.append(f"{time.time() - t0:7.1f}s {name}({shown})")
+                return fn(*args, **kwargs)
+            return wrapper
+        for name in ("click", "drag", "press", "scroll", "scroll_x"):
+            if hasattr(driver, name):
+                setattr(driver, name, recorded(name, getattr(driver, name)))
 
     # Reading
 
