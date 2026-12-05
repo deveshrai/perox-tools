@@ -22,6 +22,9 @@ pub fn note(ctx: &Context, key: impl Into<String>, rect: Rect) {
 /// Where `key` was drawn, if it was drawn in the last few frames (so hidden things
 /// aren't found).
 pub fn get(ctx: &Context, key: &str) -> Option<Rect> {
+    if key == COMPLETION {
+        return perox_editor::view::completion_rect(ctx);
+    }
     let now = ctx.cumulative_pass_nr();
     RECTS.with(|r| {
         r.borrow()
@@ -41,6 +44,12 @@ pub fn keys(ctx: &Context) -> Vec<String> {
             .map(|(k, _)| k.clone())
             .collect()
     });
+    if perox_editor::view::completion_rect(ctx).is_some() {
+        keys.push(COMPLETION.to_owned());
+    }
     keys.sort();
     keys
 }
+
+/// The code editor's completion popup.
+const COMPLETION: &str = "editor.completion";

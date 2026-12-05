@@ -13,6 +13,9 @@ NUMBER = re.compile(r'^(-?\d+(?:\.\d+)?)(px|phx|%|ms|s|deg|)$')
 HORIZONTAL = ("HorizontalBox", "HorizontalLayout")
 # Not on the canvas (the tray under it, or the window's menu bar).
 NON_VISUAL = ("Timer", "MenuBar")
+# Parents that place their children themselves; anything else places them freely.
+LAYOUTS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
+           "GridLayout")
 CONTAINERS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
               "GridLayout", "Rectangle", "GroupBox", "ScrollView", "TabWidget", "Tab", "Flickable",
               "TouchArea")
@@ -110,7 +113,9 @@ class FormReplay:
         if n:
             self.s.type_field(name, n.group(1) if n.group(2) in ("px", "") else value)
             return True
-        if re.match(r"^[a-z][a-z0-9-]*$", value) or re.match(r"^\w+\.[a-z0-9-]+$", value):
+        # A choice: `center`, `TextHorizontalAlignment.center`; not `root.cup` or
+        # `parent.width`, which are expressions.
+        if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in self.ids_all) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
             choice = value.rsplit(".", 1)[-1]
             self.s.click(f"designer.field.{name}", settle=0.5)
             if f"{name}.{choice}" in self.s.fields():
@@ -257,6 +262,21 @@ class FormReplay:
         seen = [i for i, k in enumerate(kids) if k not in NON_VISUAL]
         if not seen:
             return (parent, 0.5, 0.5)
+        if parent_kind not in LAYOUTS:
+            # Placed freely: anywhere in it that isn't inside a child it would go into.
+            inside = []
+            for i in seen:
+                if kids[i] in CONTAINERS:
+                    try:
+                        inside.append(self.s.locate(f"designer.element.{pkey(parent_path + [i])}"))
+                    except Exception:
+                        pass
+            for fx, fy in ((0.5, 0.5), (0.1, 0.1), (0.9, 0.9), (0.1, 0.9), (0.9, 0.1), (0.5, 0.05), (0.5, 0.95)):
+                x, y = P["x"] + fx * P["w"], P["y"] + fy * P["h"]
+                if not any(r["x"] <= x <= r["x"] + r["w"] and r["y"] <= y <= r["y"] + r["h"] for r in inside):
+                    return (parent, fx, fy)
+            self.log("warn", f"{pkey(parent_path)}: its children cover it; dropping on its middle")
+            return (parent, 0.5, 0.5)
         kids = [kids[i] for i in seen]
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
@@ -291,7 +311,10 @@ class FormReplay:
                 self.log("gap", f"{pkey(path)}: `{c['kind']}` isn't in the widgets palette or the components")
                 continue
             if not self.s.find(f"designer.object.{pkey(path)}", "designer.panel.objects"):
-                self.log("fail", f"{pkey(path)}: the dropped {c['kind']} isn't in the Objects tree")
+                drawn = {k[len("designer.element."):]: self._rect(k) for k in self.s.keys("designer.element.")}
+                self.log("fail", f"{pkey(path)}: the dropped {c['kind']} isn't in the Objects tree "
+                                 f"(dropped on {target}; on the canvas: {drawn})")
+                self.r.screenshot(self.s, f"drop-missed-{pkey(path)[1:]}")
                 continue
             got = self.tree_at(path)["kind"] if self._exists(path) else None
             if got != c["kind"]:
@@ -422,6 +445,13 @@ class FormReplay:
             self.save()
         self.source_view(False)
         self.log("info", f"typed {len(self.code_later)} pieces of code in the Source view")
+
+    def _rect(self, key):
+        try:
+            r = self.s.locate(key)["points"]
+            return f"{r['x']:.0f},{r['y']:.0f} {r['w']:.0f}x{r['h']:.0f}"
+        except Exception:
+            return "?"
 
     def file_lines(self):
         return open(self.form).read().split("\n")

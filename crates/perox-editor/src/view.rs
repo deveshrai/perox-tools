@@ -1849,8 +1849,24 @@ fn popup_ui(ui: &egui::Ui, st: &EditorState, pos: Pos2, m: &Metrics) -> Option<u
                 }
             });
         });
-    let _ = area;
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique(COMPLETION_RECT),
+            (area.response.rect, ui.ctx().cumulative_pass_nr()),
+        )
+    });
     clicked
+}
+
+const COMPLETION_RECT: &str = "perox-editor.completion-rect";
+
+/// Where the completion popup was drawn, if it was in the last few frames (for
+/// `view.locate`: checking it's in sight, pointing at it in a video).
+pub fn completion_rect(ctx: &egui::Context) -> Option<Rect> {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(Rect, u64)>(egui::Id::unique(COMPLETION_RECT)))
+        .filter(|(_, pass)| now.saturating_sub(*pass) <= 3)
+        .map(|(r, _)| r)
 }
 
 fn signature_ui(ui: &egui::Ui, sig: &Signature, cursor: Pos2, m: &Metrics) {

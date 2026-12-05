@@ -47,12 +47,15 @@ class CodeTyper:
             time.sleep(0.15)
 
     def wait_completions(self, word, wait=4.0):
+        """The popup's names once it offers `word` (or after `wait`); how long that took
+        goes into the stats."""
         t, got = time.time(), []
         while time.time() - t < wait:
             got = self.completions()
             if word in got:
+                self.stats.setdefault("seconds", []).append(round(time.time() - t, 2))
                 return got
-            time.sleep(0.25)
+            time.sleep(0.1)
         return got
 
     def focus(self, tries=3):
@@ -117,10 +120,17 @@ class CodeTyper:
                 typed = f"{text[:i]}{word[:k]}"
                 if word in got:
                     self.stats["offered"] += 1
+                    self.check_popup_place(typed)
                     rank = got.index(word)
                     if rank > 4:
                         self.stats["low"] += 1
                         self.r.log("complete", f"`{word}` offered but ranked {rank + 1} after `{typed}`")
+                    elif self.stats["offered"] % 2 == 0:
+                        # Taken from the popup, as people mostly do.
+                        skip = self.accept(word, k, text, m.end(), rank)
+                        if skip is not None:
+                            i = m.end() + skip
+                            continue
                 elif got:
                     self.stats["missed"].append(word)
                     self.r.log("complete", f"`{word}` not offered after `{typed}` (offered: {got[:6]})")
@@ -131,6 +141,66 @@ class CodeTyper:
             else:
                 self.s.type_text(word)
             i = m.end()
+
+    def check_popup_place(self, typed):
+        """The popup is wholly inside the window (not cut off at its right or bottom
+        edge, where a person can't see the choices)."""
+        ok, r = self.s.ide.call("view.locate", {"what": "editor.completion"})
+        if not ok:
+            return
+        out = r["x"] < 0 or r["y"] < 0 or r["x"] + r["w"] > 1.001 or r["y"] + r["h"] > 1.001
+        self.stats["placed"] = self.stats.get("placed", 0) + 1
+        if out:
+            self.stats["cut_off"] = self.stats.get("cut_off", 0) + 1
+            if self.stats["cut_off"] <= 3:
+                self.r.log("complete", f"the popup after `{typed[-40:]}` goes past the window's edge "
+                                       f"(x {r['x']:.2f}+{r['w']:.2f}, y {r['y']:.2f}+{r['h']:.2f})")
+                self.r.screenshot(self.s, "popup-cut-off")
+
+    def line_and_col(self):
+        line, col = self.cursor()
+        return self.buffer().split("\n")[line - 1], col
+
+    def accept(self, word, k, text, end, rank):
+        """Takes `word` from the popup: arrows down to it, Tab. Then checks what went in
+        (`word`, maybe with `()` or `(` the code goes on with) and returns how many of
+        the target's characters after `word` that covers; None (after putting things
+        back) when it put in something else."""
+        cur0, col0 = self.line_and_col()
+        start = col0 - 1 - k  # the word's start in the line (0-based)
+        tail0 = cur0[col0 - 1:]
+        for _ in range(rank):
+            self.s.press("down")
+            time.sleep(0.05)
+        self.s.press("tab")
+        time.sleep(0.4)
+        cur, col = self.line_and_col()
+        got = cur[start:col - 1]
+        tail = cur[col - 1:]
+        rest = text[end:]
+        self.stats["accepted"] = self.stats.get("accepted", 0) + 1
+        if got == word and tail == tail0:
+            return 0
+        # A call: `word()` with the cursor after it (no arguments), or `word(` with the
+        # cursor inside and `)` ahead.
+        # (The `)` ahead is typed over later, as the editor's own closers are.)
+        for extra, closer in (("()", ""), ("(", ")"), ("!()", ""), ("!(", ")")):
+            if got == word + extra and tail == closer + tail0 and rest.startswith(extra):
+                return len(extra)
+        self.r.log("complete", f"accepting `{word}` put in `{got}`, then `{tail[:20]}` (the code goes on `{rest[:20]}`)")
+        self.stats.setdefault("accept_wrong", []).append(word)
+        # Back to how it was: the inserted text, and what it added after the cursor.
+        for _ in range(len(got) - (col0 - 1 - start)):
+            self.s.press("backspace")
+            time.sleep(0.03)
+        for _ in range(max(0, len(tail) - len(tail0))):
+            self.s.press("delete")
+            time.sleep(0.03)
+        cur, col = self.line_and_col()
+        if cur[start:col - 1] != word[:k]:
+            self.r.log("fail", f"couldn't undo accepting `{word}`: the line is `{cur.strip()[:80]}`")
+        self.s.type_text(word[k:])
+        return 0
 
     @staticmethod
     def indent_of(s):
@@ -231,9 +301,18 @@ class CodeTyper:
         final = self.buffer()
         same = [l.rstrip() for l in final.rstrip("\n").split("\n")] == [l.rstrip() for l in lines]
         st = self.stats
+        secs = sorted(st.get("seconds", []))
+        timing = (f"; offered within {secs[len(secs) // 2]:.1f}s typically, {secs[-1]:.1f}s at worst"
+                  if secs else "")
         self.r.log("info", f"typed {len(lines)} lines; completions checked {st['checked']}, offered "
                            f"{st['offered']} ({st['low']} ranked low), missed {len(st['missed'])}; "
+                           f"accepted from the popup {st.get('accepted', 0)} "
+                           f"({len(st.get('accept_wrong', []))} put in something else){timing}; "
+                           f"popup past the window's edge {st.get('cut_off', 0)} of {st.get('placed', 0)}; "
                            f"buffer is the target: {same}")
+        slow = [x for x in secs if x > 1.5]
+        if slow:
+            self.r.log("warn", f"the popup took over 1.5s to offer the name {len(slow)} times")
         if not same:
             self.r.log("fail", "the typed file isn't the target")
         return same
