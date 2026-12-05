@@ -184,11 +184,16 @@ class FormReplay:
                 self.shot_bind = True
                 self.r.screenshot(self.s, f"no-bind-{name}")
             return False
-        self.s.click(f"designer.field.bind.{name}", settle=0.4)
-        self.s.type_text(value)
-        self.s.press("return")
-        self.s.pause(0.6)
-        got = self.tree_at(path)["props"].get(name)
+        for wait in (0.4, 1.2):
+            # The expression field takes the keyboard a frame or two after the click
+            # (longer on a busy machine): typed too soon, the keys go nowhere.
+            self.s.click(f"designer.field.bind.{name}", settle=wait)
+            self.s.type_text(value)
+            self.s.press("return")
+            self.s.pause(0.6)
+            got = self.tree_at(path)["props"].get(name)
+            if (got or "").replace(" ", "") == value.replace(" ", ""):
+                break
         if (got or "").replace(" ", "") != value.replace(" ", ""):
             self.log("fail", f"{pkey(path)} {kind}.{name}: bound to `{value[:60]}`, the form has `{got}`")
             return False
