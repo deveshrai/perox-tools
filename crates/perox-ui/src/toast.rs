@@ -45,6 +45,9 @@ mod desktop {
         import { Palette } from "std-widgets.slint";
         export component ToastWindow inherits Window {
             in property <string> text;
+            // Windows: the window can't be see-through there, so the box fills it and
+            // the system rounds the window's corners (as its own flyouts are).
+            in property <bool> square;
             out property <length> want-width: box.preferred-width;
             out property <length> want-height: box.preferred-height;
             no-frame: true;
@@ -52,7 +55,7 @@ mod desktop {
             background: transparent;
             title: "";
             box := Rectangle {
-                border-radius: min(self.height / 2, 22px);
+                border-radius: root.square ? 0px : min(self.height / 2, 22px);
                 background: Palette.color-scheme == ColorScheme.dark ? #e3e3e3f2 : #313131f2;
                 HorizontalLayout {
                     padding-left: 20px;
@@ -89,6 +92,7 @@ mod desktop {
                 },
             };
             toast.set_text(text.into());
+            toast.set_square(cfg!(windows));
             // Bottom centre of the app's window, a little above its edge.
             let scale = parent.scale_factor();
             let (w, h) = (
@@ -105,6 +109,8 @@ mod desktop {
                 at.y + size.height as i32 - h as i32 - (56.0 * scale) as i32,
             ));
             let _ = toast.show();
+            #[cfg(windows)]
+            round_corners(toast.window());
             let timer = Timer::default();
             timer.start(
                 TimerMode::SingleShot,
@@ -121,5 +127,31 @@ mod desktop {
             );
             *s = Some((toast, timer));
         });
+    }
+
+    /// Asks Windows 11 to round the window's corners (Windows 10 keeps them square).
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    fn round_corners(window: &slint::Window) {
+        use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+        use windows_sys::Win32::Graphics::Dwm::{
+            DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND, DwmSetWindowAttribute,
+        };
+        let handle = window.window_handle();
+        let Ok(h) = handle.window_handle() else {
+            return;
+        };
+        if let RawWindowHandle::Win32(w) = h.as_raw() {
+            let round = DWMWCP_ROUND;
+            // SAFETY: a live window of this process, and a value of the attribute's type.
+            unsafe {
+                DwmSetWindowAttribute(
+                    w.hwnd.get() as _,
+                    DWMWA_WINDOW_CORNER_PREFERENCE as u32,
+                    (&raw const round).cast(),
+                    size_of_val(&round) as u32,
+                );
+            }
+        }
     }
 }
