@@ -1849,10 +1849,13 @@ fn popup_ui(ui: &egui::Ui, st: &EditorState, pos: Pos2, m: &Metrics) -> Option<u
                 }
             });
         });
+    // The pass number first: asking for it inside `data_mut` waits on the lock that's
+    // holding (a deadlock that froze the IDE the first time the popup showed).
+    let pass = ui.ctx().cumulative_pass_nr();
     ui.ctx().data_mut(|d| {
         d.insert_temp(
             egui::Id::unique(COMPLETION_RECT),
-            (area.response.rect, ui.ctx().cumulative_pass_nr()),
+            (area.response.rect, pass),
         )
     });
     clicked
@@ -2085,6 +2088,65 @@ mod tests {
         frame(&mut st, vec![key]);
         assert_eq!(st.core.doc.rope().to_string(), "one");
         frame(&mut st, Vec::new());
+    }
+
+    /// Drawing the completion popup records where it is (view.locate); doing that once
+    /// deadlocked the IDE the first time the popup showed. On a thread with a time
+    /// limit, so a deadlock fails the test rather than hanging it.
+    #[test]
+    fn the_completion_popup_is_drawn_and_located() {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = egui::Context::default();
+            let mut st = EditorState::new("fn main() {\n    pri\n}\n", Lang::Rust);
+            let mut recency = crate::completion::Recency::default();
+            st.focus_requested = true;
+            let mut frame = |st: &mut EditorState, recency: &mut crate::completion::Recency| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    show(ui, st, recency, "ed");
+                });
+                out.textures_delta.clear();
+            };
+            frame(&mut st, &mut recency);
+            frame(&mut st, &mut recency);
+            let at = st.core.doc.rope().line_to_char(1) + 7;
+            st.core.select_range(at..at);
+            let item = crate::completion::Item {
+                label: "println!".into(),
+                label_detail: None,
+                detail: None,
+                kind: crate::completion::Kind::Other,
+                filter_text: "println".into(),
+                sort_text: "println".into(),
+                insert_text: "println!".into(),
+                is_snippet: false,
+                prefix_len: 3,
+                suffix_len: 0,
+                additional_edits: Vec::new(),
+                documentation: None,
+                deprecated: false,
+                preselect: false,
+                server_index: 0,
+                resolved: true,
+            };
+            st.set_completions(
+                crate::completion::Popup::new(vec![item], at - 3, false),
+                at,
+                &recency,
+            );
+            assert!(st.popup.is_some(), "the popup is open");
+            frame(&mut st, &mut recency);
+            frame(&mut st, &mut recency);
+            let _ = done.send(completion_rect(&ctx));
+        });
+        let rect = wait
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("drawing the popup finished (no deadlock)");
+        assert!(rect.is_some_and(|r| r.width() > 50.0), "located: {rect:?}");
     }
 
     #[test]

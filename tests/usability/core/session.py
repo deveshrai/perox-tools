@@ -135,16 +135,20 @@ class Session:
             p, r = self.rect(within), self.settled(key)
             y = r["y"] + r["h"] * fy
             x = r["x"] + r["w"] * fx
-            margin = 12
-            if p["y"] + margin <= y <= p["y"] + p["h"] - margin and p["x"] + margin <= x <= p["x"] + p["w"] - margin:
+            # Some room around the point, but no more than the target has (a tree's top
+            # row is only a row high, at the very top of its panel).
+            my = min(12, r["h"] * min(fy, 1 - fy) - 1) if 0 < fy < 1 else 12
+            mx = min(12, r["w"] * min(fx, 1 - fx) - 1) if 0 < fx < 1 else 12
+            my, mx = max(my, 1), max(mx, 1)
+            if p["y"] + my <= y <= p["y"] + p["h"] - my and p["x"] + mx <= x <= p["x"] + p["w"] - mx:
                 return
-            if y > p["y"] + p["h"] - margin:
+            if y > p["y"] + p["h"] - my:
                 self.scroll_at(within, -2)
-            elif y < p["y"] + margin:
+            elif y < p["y"] + my:
                 self.scroll_at(within, 2)
             else:
                 # Sideways: shift + wheel.
-                self.driver.scroll_x(*self._centre(within), -2 if x > p["x"] + p["w"] - margin else 2)
+                self.driver.scroll_x(*self._centre(within), -2 if x > p["x"] + p["w"] - mx else 2)
             time.sleep(0.25)
         raise NotOnScreen(f"couldn't scroll {key} ({fx:.2f}, {fy:.2f}) into view in {within}")
 

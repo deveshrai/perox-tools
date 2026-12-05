@@ -439,6 +439,9 @@ impl Designer {
                 .default_size(300.0)
                 .max_size(widest)
                 .show(ui, |ui| {
+                    // Scroll bars beside the rows, not over them: a floating bar covered
+                    // the reset buttons at the rows' right ends.
+                    ui.spacing_mut().scroll = egui::style::ScrollStyle::solid();
                     ui.add_space(4.0);
                     ui.horizontal(|ui| {
                         ui.strong("Objects");
@@ -460,7 +463,16 @@ impl Designer {
                         .auto_shrink(false)
                         .show(ui, |ui| {
                             let _s = prof::scope("inspector");
-                            self.inspector(ui, source, &mut actions)
+                            self.inspector(ui, source, &mut actions);
+                            // Where each field can be clicked: its part in sight (a row
+                            // wider than the panel has its last button cut off).
+                            let clip = ui.clip_rect();
+                            for (_, r) in &mut self.layout.fields {
+                                *r = r.intersect(clip);
+                            }
+                            self.layout
+                                .fields
+                                .retain(|(_, r)| r.width() >= 0.0 && r.height() > 0.0);
                         });
                 });
         }
