@@ -161,6 +161,32 @@ pub const KINDS: &[Kind] = &[
         props: GRID,
         events: &[],
     },
+    // The plain layouts: like the boxes, without the style's padding and spacing (for
+    // layouts inside cards and rows that set their own).
+    Kind {
+        name: "VerticalLayout",
+        icon: Icon::Rows3,
+        group: Group::Layout,
+        std: false,
+        props: BOX,
+        events: &[],
+    },
+    Kind {
+        name: "HorizontalLayout",
+        icon: Icon::Columns3,
+        group: Group::Layout,
+        std: false,
+        props: BOX,
+        events: &[],
+    },
+    Kind {
+        name: "GridLayout",
+        icon: Icon::Grid3x3,
+        group: Group::Layout,
+        std: false,
+        props: GRID,
+        events: &[],
+    },
     Kind {
         name: "Rectangle",
         icon: Icon::SquareDashed,
@@ -216,6 +242,29 @@ pub const KINDS: &[Kind] = &[
         props: &[
             p("content-width", Length, "Width of the scrolled content"),
             p("content-height", Length, "Height of the scrolled content"),
+        ],
+        events: &[],
+    },
+    Kind {
+        // A scrolling list of rows (a `for` repeater inside), drawn only as far as seen.
+        name: "ListView",
+        icon: Icon::List,
+        group: Group::Container,
+        std: true,
+        props: &[],
+        events: &[],
+    },
+    Kind {
+        // A scrolled area without a frame or scroll bars: the viewport is moved in code
+        // or by dragging.
+        name: "Flickable",
+        icon: Icon::ScrollText,
+        group: Group::Container,
+        std: false,
+        props: &[
+            p("viewport-width", Length, "Width of the scrolled content"),
+            p("viewport-height", Length, "Height of the scrolled content"),
+            p("interactive", Bool, "(true) Dragging scrolls it"),
         ],
         events: &[],
     },
@@ -771,7 +820,7 @@ pub fn accepts(parent: &str, child: &str) -> bool {
         (_, "Tab") => false,
         (
             "Window" | "Dialog" | "PopupWindow" | "Rectangle" | "Tab" | "TouchArea" | "GroupBox"
-            | "ScrollView" | "Flickable" | "ContextMenuArea",
+            | "ScrollView" | "Flickable" | "ListView" | "ContextMenuArea",
             _,
         ) => true,
         _ if custom_slot(parent).is_some() => true,
@@ -882,7 +931,11 @@ pub fn free_default_size(kind: &str) -> Option<(f64, f64)> {
 /// the size along the layout is set (`preferred-height` in a column).
 pub fn layout_default_size(kind: &str) -> Option<(f64, f64)> {
     match kind {
-        "Rectangle" | "TouchArea" | "ContextMenuArea" => Some((200.0, 120.0)),
+        "Rectangle" | "TouchArea" | "ContextMenuArea" | "Flickable" | "ListView" => {
+            Some((200.0, 120.0))
+        }
+        // An empty plain layout has no size at all; children give it one.
+        "VerticalLayout" | "HorizontalLayout" | "GridLayout" => Some((160.0, 60.0)),
         "TabWidget" => Some((280.0, 180.0)),
         "TextEdit" => Some((160.0, 120.0)),
         "Path" => Some((160.0, 100.0)),

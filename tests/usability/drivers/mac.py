@@ -65,13 +65,16 @@ class MacDriver(Driver):
         self.pid = None
 
     def attach(self, pid):
+        self.check_screen()
         self.pid = pid
         self.app = AS.AXUIElementCreateApplication(pid)
         for _ in range(100):
-            if self._window() is not None:
+            try:
+                self.window_bounds()
                 return
-            time.sleep(0.2)
-        raise RuntimeError("the IDE has no window")
+            except RuntimeError:
+                time.sleep(0.2)
+        raise RuntimeError("the IDE's window didn't appear")
 
     # Geometry
 
@@ -113,23 +116,51 @@ class MacDriver(Driver):
         return (pt.x, pt.y)
 
     def window_bounds(self):
-        w = self._window()
-        (x, y), (ww, hh) = self._pos(w), self._size(w)
-        return {"x": x, "y": y, "w": ww, "h": hh}
+        """From the window server: the IDE's biggest normal window (popups and menus
+        are other windows, and a modal panel takes the main window's AXMain)."""
+        ws = Quartz.CGWindowListCopyWindowInfo(Quartz.kCGWindowListOptionOnScreenOnly, Quartz.kCGNullWindowID)
+        best = None
+        for w in ws:
+            if w.get("kCGWindowOwnerPID") != self.pid or w.get("kCGWindowLayer") != 0:
+                continue
+            b = w["kCGWindowBounds"]
+            if best is None or b["Width"] * b["Height"] > best["Width"] * best["Height"]:
+                best = b
+        if best is None:
+            raise RuntimeError("the IDE's window isn't on screen")
+        return {"x": best["X"], "y": best["Y"], "w": best["Width"], "h": best["Height"]}
 
     def set_window_bounds(self, x, y, w, h):
-        win = self._window()
-        if attr(win, "AXFullScreen"):
-            AS.AXUIElementSetAttributeValue(win, "AXFullScreen", False)
-            time.sleep(1.5)
-        # Position, size, then position again: macOS keeps a window on its screen, so a
-        # size that didn't fit at the old place may have been cut.
-        for _ in range(2):
-            AS.AXUIElementSetAttributeValue(win, "AXPosition", AS.AXValueCreate(AS.kAXValueCGPointType, Quartz.CGPoint(x, y)))
-            time.sleep(0.2)
-            AS.AXUIElementSetAttributeValue(win, "AXSize", AS.AXValueCreate(AS.kAXValueCGSizeType, Quartz.CGSize(w, h)))
+        """As a person does: drags the title bar to move it, then the bottom-right corner
+        to size it (twice, as macOS keeps windows on screen and may cut the first try)."""
+        self.front()
+        for _ in range(3):
+            b = self.window_bounds()
+            if max(abs(b["x"] - x), abs(b["y"] - y), abs(b["w"] - w), abs(b["h"] - h)) <= 1:
+                break
+            # Move: grab the title bar near its left end (clear of the title text).
+            gx, gy = b["x"] + min(120, b["w"] / 3), b["y"] + 12
+            self._drag_raw(gx, gy, gx + (x - b["x"]), gy + (y - b["y"]))
             time.sleep(0.4)
+            b = self.window_bounds()
+            # Size: grab the bottom-right corner, just inside it.
+            cx, cy = b["x"] + b["w"] - 2, b["y"] + b["h"] - 2
+            self._drag_raw(cx, cy, cx + (x + w - (b["x"] + b["w"])), cy + (y + h - (b["y"] + b["h"])))
+            time.sleep(0.6)
         return self.window_bounds()
+
+    def _drag_raw(self, x0, y0, x1, y1, steps=24):
+        self._post(Quartz.kCGEventMouseMoved, x0, y0)
+        time.sleep(0.15)
+        self._post(Quartz.kCGEventLeftMouseDown, x0, y0)
+        time.sleep(0.15)
+        for i in range(1, steps + 1):
+            t = i / steps
+            self._post(Quartz.kCGEventLeftMouseDragged, x0 + (x1 - x0) * t, y0 + (y1 - y0) * t)
+            time.sleep(0.015)
+        time.sleep(0.1)
+        self._post(Quartz.kCGEventLeftMouseUp, x1, y1)
+        time.sleep(0.2)
 
     def content_origin(self, content):
         b = self.window_bounds()
@@ -162,7 +193,18 @@ class MacDriver(Driver):
                     return w.get("kCGWindowOwnerPID")
         return None
 
+    @staticmethod
+    def screen_locked():
+        d = Quartz.CGSessionCopyCurrentDictionary() or {}
+        return bool(d.get("CGSSessionScreenIsLocked")) or bool(Quartz.CGDisplayIsAsleep(Quartz.CGMainDisplayID()))
+
+    def check_screen(self):
+        """Input can't reach apps while the screen is locked or the display asleep."""
+        if self.screen_locked():
+            raise SystemExit("the Mac's screen is locked (or its display asleep): real input can't reach the IDE")
+
     def guard(self, px, py):
+        self.check_screen()
         self.front()
         owner = self._top_owner(px, py)
         if owner != self.pid:
@@ -300,6 +342,8 @@ class MacDriver(Driver):
 
     def _panel(self):
         for w in attr(self.app, "AXWindows") or []:
+            if attr(w, "AXRole") != "AXWindow":
+                continue
             if attr(w, "AXTitle") in ("Save", "Open"):
                 return w
             # A sheet on the main window.
@@ -309,16 +353,32 @@ class MacDriver(Driver):
         return None
 
     def save_dialog(self, name):
+        """By Accessibility when it answers (the dialog's own field and Save button),
+        else by the keyboard: the name field has the focus when it opens."""
+        try:
+            return self._save_by_ax(name)
+        except Exception:
+            pass
+        time.sleep(1.0)
+        self.press("a", ("primary",))
+        self.type_text(name, 0.03)
+        time.sleep(0.4)
+        self.press("return")
+        return None
+
+    def _save_by_ax(self, name):
         panel = None
-        for _ in range(60):
+        for _ in range(16):
             panel = self._panel()
             if panel is not None:
                 break
             time.sleep(0.25)
         if panel is None:
-            raise RuntimeError("no Save dialog appeared")
+            raise RuntimeError("no Save dialog by Accessibility")
         field = next((e for e in _walk(panel) if attr(e, "AXRole") == "AXTextField"
                       and attr(e, "AXDescription") != "tag editor"), None)
+        if field is None:
+            raise RuntimeError("no name field by Accessibility")
         AS.AXUIElementSetAttributeValue(field, "AXValue", name)
         time.sleep(0.3)
         if attr(field, "AXValue") != name:

@@ -210,6 +210,132 @@
     },
     {
       "accepts_children": true,
+      "defaults": [],
+      "element": "VerticalLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "VerticalLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "HorizontalLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "HorizontalLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "GridLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "GridLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between cells",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
       "defaults": [
         [
           "border-width",
@@ -423,6 +549,61 @@
           "name": "content-height",
           "rust": "f32",
           "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "ListView",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ListView",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "Flickable",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Flickable",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Width of the scrolled content",
+          "name": "viewport-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Height of the scrolled content",
+          "name": "viewport-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true) Dragging scrolls it",
+          "name": "interactive",
+          "rust": "bool",
+          "type": "bool"
         }
       ],
       "template_id": ""

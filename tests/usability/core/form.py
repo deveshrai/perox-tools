@@ -3,8 +3,9 @@ of the original: widgets dragged from the palette onto the canvas, names, proper
 events and actions set in the inspector, values code uses exposed with its "use from
 code" toggle. What the designer can't do is logged as a gap (left for the Source view);
 what goes wrong is a failure. Then the result is compared with the original."""
-import json, re, subprocess, time
+import json, os, re, subprocess, time
 
+from core.code import CodeTyper
 from core.session import NotOnScreen
 
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
@@ -19,6 +20,16 @@ def pkey(path):
     return "#" + ".".join(map(str, path))
 
 
+def reindent(source):
+    """A statement's lines with their common indentation taken off (the first line has
+    none, from the dump)."""
+    lines = source.split("\n")
+    rest = [l for l in lines[1:] if l.strip()]
+    # A block's closing line lines up with its first: the least indented of the rest.
+    cut = min((len(l) - len(l.lstrip()) for l in rest), default=0)
+    return [lines[0]] + [l[cut:] for l in lines[1:]]
+
+
 def dump(slintdump, path):
     return json.loads(subprocess.check_output([slintdump, path]))
 
@@ -29,6 +40,8 @@ class FormReplay:
         self.slintdump, self.form = slintdump, form_path
         session.form = form_path
         self.actions = []
+        self.typed = set()  # root properties declared by typing them (not exposed)
+        self.code_later = []  # (path, lines) typed into the Source view after the tree
         self.root = {}     # the original's root properties: name -> ("link", "id.prop") | ("value", default)
         self.exposed = {}  # original root property -> the name the designer gave it
 
@@ -91,8 +104,22 @@ class FormReplay:
             self.s.press("escape")
             self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
             return False
-        self.log("gap", f"{pkey(path)} {kind}.{name}: an expression (`{value}`), not editable in the inspector")
-        return False
+        return self.bind(path, name, value, kind)
+
+    def bind(self, path, name, value, kind):
+        """An expression, with the property's bind button: click it, type, Enter."""
+        if not self.has_field(f"bind.{name}"):
+            self.log("gap", f"{pkey(path)} {kind}.{name}: no way to bind it to `{value[:60]}` in the inspector")
+            return False
+        self.s.click(f"designer.field.bind.{name}", settle=0.4)
+        self.s.type_text(value)
+        self.s.press("return")
+        self.s.pause(0.6)
+        got = self.tree_at(path)["props"].get(name)
+        if (got or "").replace(" ", "") != value.replace(" ", ""):
+            self.log("fail", f"{pkey(path)} {kind}.{name}: bound to `{value[:60]}`, the form has `{got}`")
+            return False
+        return True
 
     def trim(self, path, e):
         """Resets, with each property's reset button, what the palette or the template
@@ -139,7 +166,7 @@ class FormReplay:
         body = h["body"].strip()
         m = re.match(r"^root\.(\w+)\((.*)\);?$", body)
         if not m:
-            self.log("gap", f"{pkey(path)} {kind}.{h['event']}: code (`{body[:60]}`), only in the Source view")
+            self.code_later.append((path, h["source"]))
             return
         cb = m.group(1)
         if kind in ("Button", "MenuItem"):
@@ -173,6 +200,9 @@ class FormReplay:
         later = []
         for name, value in e["props"]:
             m = re.match(r"^root\.([\w-]+)$", value)
+            if m and m.group(1) in self.typed:
+                self.set_prop(path, name, value, e["kind"])
+                continue
             if m and self.root.get(m.group(1), ("",))[0] == "value":
                 # Bound to a root property with a value: the element shows the value, and
                 # code changes it through "use from code".
@@ -185,11 +215,14 @@ class FormReplay:
         for h in e["handlers"]:
             self.wire(path, e["kind"], h)
         for orig, (how, target) in self.root.items():
+            if orig in self.typed:
+                continue
             if how == "link" and e["id"] and target.split(".")[0] == e["id"]:
                 later.append((target.split(".", 1)[1], orig))
         for prop, orig in later:
             self.expose(path, prop, orig, e["kind"])
-        self.trim(path, e)
+        if not e["children"]:
+            self.trim(path, e)
 
     def drop_point(self, parent_path, parent_kind, kids):
         """Where to drop so the new widget comes last in the parent: inside the trailing
@@ -240,6 +273,10 @@ class FormReplay:
             self.element(path, c)
             if c["children"]:
                 self.add_children(path, c["children"], parent_kind=c["kind"])
+                # Its placeholder size (an empty box has none of its own) once the
+                # children give it one.
+                self.select(pkey(path))
+                self.trim(path, c)
 
     def _exists(self, path):
         try:
@@ -247,6 +284,111 @@ class FormReplay:
             return True
         except (IndexError, KeyError):
             return False
+
+    # Code, typed in the form's Source view
+
+    def source_view(self, on):
+        self.s.click("designer.tab.Source" if on else "designer.tab.Design", settle=0.8)
+
+    def save(self):
+        self.s.press("s", "primary")
+        time.sleep(1.2)
+
+    def made(self, component):
+        return next(c for c in dump(self.slintdump, self.form)["components"] if c["name"] == component)
+
+    def plan_declarations(self, main):
+        """What the replay types as declarations: root properties that aren't simply one
+        element's value (models, values in expressions, struct types), and callbacks no
+        element's handler names."""
+        uses = {}
+
+        def walk(e):
+            for _, v in e["props"]:
+                for x in re.findall(r"\broot\.([\w-]+)", v):
+                    uses.setdefault(x, []).append(v.strip() == f"root.{x}")
+            for h in e["handlers"]:
+                for x in re.findall(r"\broot\.([\w-]+)", h["body"]):
+                    uses.setdefault(x, []).append(False)
+            for o in e.get("others", []):
+                for x in re.findall(r"\broot\.([\w-]+)", o):
+                    uses.setdefault(x, []).append(False)
+            if e.get("header"):
+                for x in re.findall(r"\broot\.([\w-]+)|\bin\s+([\w-]+)", e["header"]):
+                    for y in x:
+                        if y:
+                            uses.setdefault(y, []).append(False)
+            for c in e["children"]:
+                walk(c)
+
+        walk(main["root"])
+        lines = []
+        for p in main["properties"]:
+            how = self.root.get(p["name"], ("",))[0]
+            u = uses.get(p["name"], [])
+            simple = how == "link" or (how == "value" and len(u) == 1 and u[0])
+            if not simple:
+                lines.append(p["source"])
+                self.typed.add(p["name"])
+        wired = set()
+
+        def handlers(e):
+            for h in e["handlers"]:
+                m = re.match(r"^root\.(\w+)\(", h["body"].strip())
+                if m and re.match(r"^root\.(\w+)\((.*)\);?$", h["body"].strip()):
+                    wired.add(m.group(1))
+            for c in e["children"]:
+                handlers(c)
+
+        handlers(main["root"])
+        for cb in main["callbacks"]:
+            if cb["name"] not in wired:
+                lines.append(cb["source"])
+        return lines
+
+    def type_declarations(self, component, lines, imports=()):
+        """Types imports at the top and declarations at the start of `component`."""
+        if not lines and not imports:
+            return
+        self.save()
+        self.source_view(True)
+        typer = CodeTyper(self.s, self.form, check=False)
+        if imports:
+            typer.insert_after(0, list(imports))
+        if lines:
+            self.save()
+            at = self.made(component)["line"]
+            typer.insert_after(at, ["    " + l for l in lines])
+        self.save()
+        self.source_view(False)
+        self.log("info", f"typed {len(imports)} imports and {len(lines)} declarations in the Source view")
+
+    def type_code(self, component):
+        """Each element's handler code and other statements, typed at its closing brace."""
+        if not self.code_later:
+            return
+        self.save()
+        self.source_view(True)
+        typer = CodeTyper(self.s, self.form, check=False)
+        for path, source in self.code_later:
+            el = self.made(component)["root"]
+            try:
+                for i in path:
+                    el = el["children"][i]
+            except (IndexError, KeyError):
+                self.log("fail", f"{pkey(path)}: not in the made form, so its code wasn't typed")
+                continue
+            lines = self.file_lines()
+            close = el["close_line"]
+            indent = len(lines[close - 1]) - len(lines[close - 1].lstrip()) + 4
+            block = [(" " * indent + l.rstrip()) if l.strip() else "" for l in reindent(source)]
+            typer.insert_after(close - 1, block)
+            self.save()
+        self.source_view(False)
+        self.log("info", f"typed {len(self.code_later)} pieces of code in the Source view")
+
+    def file_lines(self):
+        return open(self.form).read().split("\n")
 
     # The whole form
 
@@ -256,6 +398,8 @@ class FormReplay:
         main = next(c for c in orig if (c["name"] == component if component else
                                          c["exported"] and c["root"]["kind"] in ("Window", "")))
         self.read_root_props(main["properties"])
+        decls = self.plan_declarations(main)
+        self.type_declarations(main["name"] if component else self.made_name(), decls, self.imports_for(original_file))
         self.select("#")
         for n, v in main["root"]["props"]:
             self.set_prop([], n, v, main["root"]["kind"] or "Window")
@@ -272,7 +416,24 @@ class FormReplay:
             self.add_children([], kids[1:], have=1, parent_kind="Window", kids=[have[0]["kind"]])
         else:
             self.add_children([], kids, have=len(have), parent_kind="Window", kids=[h["kind"] for h in have])
+        for o in main["root"].get("others", []):
+            if not re.match(r"^(in-out |in |out |private )?property\b|^callback\b", o):
+                self.code_later.append(([], o))
+        self.type_code(main["name"] if component else self.made_name())
         return main
+
+    def made_name(self):
+        comps = dump(self.slintdump, self.form)["components"]
+        return next((c["name"] for c in comps if c["exported"]), comps[0]["name"])
+
+    def imports_for(self, original_file):
+        """The original's imports of its own files (structs it uses), with the path the
+        made app has them at: components the replay makes go in ui/ itself."""
+        out = []
+        for i in dump(self.slintdump, original_file)["imports"]:
+            if i["from"].endswith(".slint") and i["from"] != "std-widgets.slint":
+                out.append(i["source"].replace(i["from"], os.path.basename(i["from"])))
+        return out
 
     def as_made(self, row, made):
         """An original row as the designer makes it: a value code uses (`text:

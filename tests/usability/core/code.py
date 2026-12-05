@@ -14,8 +14,9 @@ CLOSERS = ("}", ");", "})", "});", "]", "};", "),", "},")
 
 
 class CodeTyper:
-    def __init__(self, session, path):
-        self.s, self.r, self.path = session, session.report, path
+    def __init__(self, session, path, check=True):
+        """`check`: watch the completion popup (Rust files; off for .slint)."""
+        self.s, self.r, self.path, self.check = session, session.report, path, check
         self.stats = {"checked": 0, "offered": 0, "low": 0, "missed": []}
 
     # The editor's state
@@ -77,7 +78,7 @@ class CodeTyper:
             word = m.group()
             after_access = i >= 1 and (text[i - 1] == "." or text[max(0, i - 2):i] == "::")
             declaring = bool(DECLARES.search(text[:i])) or text[m.end():m.end() + 1] == ":"
-            if (after_access or len(word) >= 6) and not declaring and not self.in_string_or_comment(text, i):
+            if self.check and (after_access or len(word) >= 6) and not declaring and not self.in_string_or_comment(text, i):
                 k = min(2, len(word) - 1) if after_access else 3
                 self.s.type_text(word[:k])
                 time.sleep(0.05)
@@ -105,20 +106,34 @@ class CodeTyper:
     def indent_of(s):
         return len(s) - len(s.lstrip(" "))
 
-    def type_file(self, target):
-        """Replaces the file's text by typing `target`. Returns whether the buffer ends
-        up as the target (trailing spaces aside)."""
-        lines = target.rstrip("\n").split("\n")
-        self.s.press("a", "primary")
-        self.s.press("delete")
+    def goto(self, line):
+        """The cursor to the start of `line` (1-based): Go to Line (Ctrl+G), as typed."""
+        self.close_popup()
+        self.s.press("g", "ctrl")
+        time.sleep(0.5)
+        self.s.type_text(str(line))
+        self.s.press("return")
         time.sleep(0.4)
+        got, _ = self.cursor()
+        if got != line:
+            self.r.log("fail", f"Go to Line {line} put the cursor on line {got}")
+
+    def type_lines(self, lines, newline_first=False):
+        """Types `lines` at the cursor: each line's text without its indentation (the
+        editor indents; Tab and Backspace fix what it guessed), moving past closers the
+        editor added after a `{` rather than typing them again. Returns the line the
+        first one went on."""
+        first = None
         n = 0
+        if newline_first:
+            self.s.press("return")
+            time.sleep(0.12)
         while n < len(lines):
             want = lines[n]
             buf = self.buffer().split("\n")
             line, col = self.cursor()
+            first = first or line
             cur = buf[line - 1]
-            # Indentation: Tab in, Backspace out, to the target's.
             if want.strip() and cur.strip() == "" and self.indent_of(cur) != self.indent_of(want):
                 self.close_popup()
                 have, need = self.indent_of(cur), self.indent_of(want)
@@ -133,7 +148,7 @@ class CodeTyper:
             line, col = self.cursor()
             # Up to the cursor: what follows it is what the editor closed (`{}`).
             if buf[line - 1][:col - 1].rstrip() != want.rstrip():
-                self.r.log("fail", f"line {n + 1}: typed {want.strip()!r}, the line is {buf[line - 1]!r}")
+                self.r.log("fail", f"typed {want.strip()!r}, the line is {buf[line - 1]!r}")
             n += 1
             if n >= len(lines):
                 break
@@ -150,6 +165,35 @@ class CodeTyper:
                 break
             self.s.press("return")
             time.sleep(0.12)
+        return first
+
+    def insert_after(self, line, lines):
+        """Types `lines` as new lines after `line` (0: at the top). Checks they're there."""
+        if line <= 0:
+            self.goto(1)
+            self.s.press("home")
+            self.s.press("return")
+            self.s.press("up")
+            start = self.type_lines(lines)
+        else:
+            self.goto(line)
+            self.s.press("end")
+            start = self.type_lines(lines, newline_first=True)
+        buf = self.buffer().split("\n")
+        got = [l.rstrip() for l in buf[start - 1:start - 1 + len(lines)]]
+        if got != [l.rstrip() for l in lines]:
+            self.r.log("fail", f"inserted after line {line}: {len(lines)} lines aren't what was typed")
+            return False
+        return True
+
+    def type_file(self, target):
+        """Replaces the file's text by typing `target`. Returns whether the buffer ends
+        up as the target (trailing spaces aside)."""
+        lines = target.rstrip("\n").split("\n")
+        self.s.press("a", "primary")
+        self.s.press("delete")
+        time.sleep(0.4)
+        self.type_lines(lines)
         final = self.buffer()
         same = [l.rstrip() for l in final.rstrip("\n").split("\n")] == [l.rstrip() for l in lines]
         st = self.stats
