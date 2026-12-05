@@ -77,6 +77,11 @@ class Driver:
         """Types with real key presses (US layout)."""
         raise NotImplementedError
 
+    def paste(self, text):
+        """Puts `text` in at the keyboard focus by pasting it (the clipboard is put back
+        afterwards), as a person pastes data copied from elsewhere."""
+        raise NotImplementedError
+
     def release_mods(self):
         """Every modifier up (after an interruption)."""
 

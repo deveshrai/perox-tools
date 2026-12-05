@@ -85,7 +85,14 @@ class CodeTyper:
         before = text[:i]
         return "//" in before or before.count('"') % 2 == 1
 
+    PASTE_OVER = 160  # characters: longer lines (data) are pasted, as a person would
+
     def type_line(self, text):
+        if len(text) > self.PASTE_OVER:
+            self.s.driver.paste(text)
+            self.pasted = getattr(self, "pasted", 0) + 1
+            time.sleep(0.3)
+            return
         i = 0
         while i < len(text):
             m = IDENT.match(text, i)

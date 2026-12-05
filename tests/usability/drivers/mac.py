@@ -358,6 +358,10 @@ class MacDriver(Driver):
                 self._paste(ch)
             time.sleep(delay)
 
+    def paste(self, text):
+        self._keys_ok()
+        self._paste(text)
+
     def _paste(self, text):
         """A character no key types: pasted, as a person copying it from elsewhere does.
         The clipboard is put back afterwards."""

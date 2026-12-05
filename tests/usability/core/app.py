@@ -335,6 +335,10 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     copy_assets(s, repo, sample, app)
     cargo.type_dependencies(s, repo, sample, app, open_file)
 
+    r.step("parts")
+    for f, comp in parts(repo, sample, slintdump):
+        make_part(s, slintdump, repo, sample, app, f, comp)
+
     r.step("form")
     open_file(s, "ui/main_window.slint")
     wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
@@ -347,10 +351,6 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.data["form"] = form_result
     for d in form_result["differing"]:
         r.log("info", f"form differs: original {d['original']} / made {d['made']}")
-
-    r.step("parts")
-    for f, comp in parts(repo, sample, slintdump):
-        make_part(s, slintdump, repo, sample, app, f, comp)
 
     r.step("other windows and dialogs")
     for f, comp, kind in other_forms(repo, sample, slintdump):

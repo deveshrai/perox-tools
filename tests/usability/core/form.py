@@ -11,6 +11,8 @@ from core.session import NotOnScreen
 STRING = re.compile(r'^"((?:[^"\\]|\\.)*)"$')
 NUMBER = re.compile(r'^(-?\d+(?:\.\d+)?)(px|phx|%|ms|s|deg|)$')
 HORIZONTAL = ("HorizontalBox", "HorizontalLayout")
+# Not on the canvas (the tray under it, or the window's menu bar).
+NON_VISUAL = ("Timer", "MenuBar")
 CONTAINERS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
               "GridLayout", "Rectangle", "GroupBox", "ScrollView", "TabWidget", "Tab", "Flickable",
               "TouchArea")
@@ -233,9 +235,11 @@ class FormReplay:
         edge of its last child when that's a plain widget, else the gap after it."""
         parent = f"designer.element.{pkey(parent_path)}"
         P = self.s.wait_for(parent)
-        if not kids:
+        seen = [i for i, k in enumerate(kids) if k not in NON_VISUAL]
+        if not seen:
             return (parent, 0.5, 0.5)
-        last = f"designer.element.{pkey(parent_path + [len(kids) - 1])}"
+        kids = [kids[i] for i in seen]
+        last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
         L = self.s.wait_for(last)
         horiz = parent_kind in HORIZONTAL
         if kids[-1] not in CONTAINERS:

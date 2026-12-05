@@ -362,6 +362,57 @@ class WindowsDriver(Driver):
                     _send(*seq)
             time.sleep(delay)
 
+    def paste(self, text):
+        """Through the clipboard (CF_UNICODETEXT) and Ctrl+V; the clipboard's text is put
+        back afterwards."""
+        self._keys_ok()
+        k32 = ctypes.WinDLL("kernel32")
+        k32.GlobalAlloc.restype = ctypes.c_void_p
+        k32.GlobalLock.restype = ctypes.c_void_p
+        k32.GlobalLock.argtypes = [ctypes.c_void_p]
+        k32.GlobalUnlock.argtypes = [ctypes.c_void_p]
+        user32.GetClipboardData.restype = ctypes.c_void_p
+        user32.SetClipboardData.argtypes = [wintypes.UINT, ctypes.c_void_p]
+
+        def get():
+            if not user32.OpenClipboard(None):
+                return None
+            try:
+                h = user32.GetClipboardData(13)
+                if not h:
+                    return None
+                p = k32.GlobalLock(h)
+                try:
+                    return ctypes.wstring_at(p)
+                finally:
+                    k32.GlobalUnlock(h)
+            finally:
+                user32.CloseClipboard()
+
+        def put(t):
+            data = ctypes.create_unicode_buffer(t)
+            size = ctypes.sizeof(data)
+            h = k32.GlobalAlloc(0x0002, size)
+            p = k32.GlobalLock(h)
+            ctypes.memmove(p, data, size)
+            k32.GlobalUnlock(h)
+            for _ in range(10):
+                if user32.OpenClipboard(None):
+                    break
+                time.sleep(0.05)
+            try:
+                user32.EmptyClipboard()
+                user32.SetClipboardData(13, h)
+            finally:
+                user32.CloseClipboard()
+
+        old = get()
+        put(text)
+        self.press("v", ("ctrl",))
+        time.sleep(0.2)
+        if old is not None:
+            put(old)
+
     def release_mods(self):
         _send(*[_key_input(v, up=True) for v in (0x10, 0x11, 0x12)])
 
