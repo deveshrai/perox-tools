@@ -160,6 +160,10 @@ class FormReplay:
                 self.log("gap", f"{pkey(path)} {kind}.{name}: `{value}` isn't one of the choices")
                 return False
             # Nothing opened (no Escape then: in the designer it selects the parent).
+            if not getattr(self, "shot_menu", False):
+                self.shot_menu = True
+                self.log("warn", f"{pkey(path)} {kind}.{name}: its drop-down didn't open when clicked twice")
+                self.r.screenshot(self.s, f"menu-not-open-{name}")
             # Not a menu: a name (a repeater's `item`), bound as an expression.
         # An expression naming an element that isn't made yet waits for it, as a person
         # adds the TouchArea before writing `area.has-hover` (until then the form doesn't
