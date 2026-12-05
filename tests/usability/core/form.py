@@ -168,6 +168,28 @@ class FormReplay:
             time.sleep(0.2)
         return False
 
+    def slot(self, path, e):
+        """Where the original takes the children it's given (`@children`, in a part):
+        the palette's Children entry dropped on its row in the Objects tree, after its
+        own children."""
+        if "@children" not in [o.strip() for o in e.get("others", [])]:
+            return
+        if not self.s.find("designer.palette.@children", "designer.panel.palette", tries=24):
+            self.log("gap", f"{pkey(path)}: no Children entry in the palette for its @children")
+            return
+        self.s.drag("designer.palette.@children", (f"designer.object.{pkey(path)}", 0.5, 0.5))
+        self.s.pause(0.8)
+        if "@children" not in open(self.form, encoding="utf-8").read() and not self._has_slot():
+            self.log("fail", f"{pkey(path)}: the Children entry dropped on its row didn't add @children")
+
+    def _has_slot(self):
+        """@children in the form as it is in the IDE (not yet saved)."""
+        try:
+            r = self.s.x("file.read", {"path": self.form})
+            return "@children" in (r.get("text", "") if isinstance(r, dict) else str(r))
+        except Exception:
+            return False
+
     def unplace(self, path, e):
         """Dropped where children are placed freely, it got the drop point's `x`, `y`
         (and a starting size): reset those the original doesn't have, as a person who
@@ -374,6 +396,7 @@ class FormReplay:
                 # children give it one.
                 self.select(pkey(path))
                 self.trim(path, c)
+            self.slot(path, c)
 
     def _exists(self, path):
         try:
@@ -535,7 +558,10 @@ class FormReplay:
         for path, name, value, kind in self.deferred:
             self.select(pkey(path))
             self.bind(path, name, value, kind)
+        self.slot([], main["root"])
         for o in main["root"].get("others", []):
+            if o.strip() == "@children":
+                continue
             if not re.match(r"^(in-out |in |out |private )?property\b|^callback\b", o):
                 self.code_later.append(([], o))
         self.type_code(main["name"] if component else self.made_name())
@@ -557,6 +583,7 @@ class FormReplay:
                 # packs at the top), before its children go in: they'd lay out wrong.
                 self.trim(p, want[i])
                 self.reconcile(p, want[i]["children"], want[i]["kind"])
+            self.slot(p, want[i])
             i += 1
         # The template's extra elements, last first (paths of the earlier stay put).
         for j in range(len(have) - 1, i - 1, -1):

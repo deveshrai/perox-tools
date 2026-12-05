@@ -1139,3 +1139,31 @@ fn an_error_in_a_used_part_names_its_file() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A part's place for the children it's given (`@children`): the palette's Children
+/// entry dropped on an element's row in the Objects tree.
+#[test]
+fn the_children_slot_drops_on_the_objects_tree() {
+    const PART: &str = "export component Card inherits Rectangle {\n    VerticalBox {\n        Text { text: \"t\"; }\n    }\n}\n";
+    let mut h = Harness::new(PART);
+    let to = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0])
+        .map(|(_, r)| r.center())
+        .expect("the VerticalBox row");
+    let from = h.palette("@children").center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("@children"), "{}", h.src);
+    let at = h.src.find("@children").unwrap();
+    assert!(
+        h.src.find("Text").unwrap() < at,
+        "after its own children: {}",
+        h.src
+    );
+}
