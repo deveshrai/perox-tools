@@ -123,6 +123,17 @@ def main():
                     raise
                 except Exception as e:
                     report.log("fail", f"stopped: {e}")
+                    # What led there, and what's in front (a native dialog the IDE
+                    # opened shows as the system's panel service).
+                    try:
+                        report.log("info", "last inputs: " + " | ".join(s.history))
+                    except Exception:
+                        pass
+                    if hasattr(driver, "who_is_front"):
+                        try:
+                            report.log("info", driver.who_is_front())
+                        except Exception:
+                            pass
                     try:
                         report.screenshot(s, "stopped")
                     except Exception:
