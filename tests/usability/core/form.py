@@ -135,8 +135,13 @@ class FormReplay:
         names = self.ids_all | self.loop_vars
         if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in names) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
             choice = value.rsplit(".", 1)[-1]
-            self.s.click(f"designer.field.{name}", settle=0.5)
+            self.s.click(f"designer.field.{name}", settle=0.3)
+            # Its choices once the drop-down is drawn (a moment on a busy machine).
             opened = self.s.fields()
+            t = time.time()
+            while not any(k.startswith(f"{name}.") for k in opened) and time.time() - t < 2:
+                time.sleep(0.2)
+                opened = self.s.fields()
             if f"{name}.{choice}" in opened:
                 self.s.click(f"designer.field.{name}.{choice}", settle=0.5)
                 return True
