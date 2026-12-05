@@ -189,6 +189,10 @@ class FormReplay:
             # (longer on a busy machine): typed too soon, the keys go nowhere.
             self.s.click(f"designer.field.bind.{name}", settle=wait)
             self.s.type_text(value)
+            if wait > 0.4 and not getattr(self, "shot_bind_typed", False):
+                # The second try: how it looks with the expression typed, before Enter.
+                self.shot_bind_typed = True
+                self.r.screenshot(self.s, f"bind-typed-{name}")
             self.s.press("return")
             self.s.pause(0.6)
             got = self.tree_at(path)["props"].get(name)
