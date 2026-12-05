@@ -780,3 +780,30 @@ fn a_property_is_bound_to_an_expression_in_the_inspector() {
             .any(|(k, _)| k == "bind.text")
     );
 }
+
+/// At a fractional display scale (Windows at 175 %), every row of the Objects tree is
+/// found by view.locate, the top one too: it pokes out of the panel by a fraction of a
+/// pixel.
+#[test]
+fn every_objects_row_is_located_at_a_fractional_scale() {
+    for scale in [1.0, 1.25, 1.5, 1.75, 2.25] {
+        let mut h = Harness::new(FORM);
+        h.ctx.set_pixels_per_point(scale);
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+        let rows: Vec<Vec<usize>> = h
+            .designer
+            .layout
+            .objects
+            .iter()
+            .map(|(p, _)| p.clone())
+            .collect();
+        for want in [vec![], vec![0], vec![0, 0], vec![0, 1]] {
+            assert!(
+                rows.contains(&want),
+                "scale {scale}: no row for {want:?} in {rows:?}"
+            );
+        }
+    }
+}

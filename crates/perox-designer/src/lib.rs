@@ -4345,9 +4345,12 @@ fn tree_node(
         if reveal == Some(path.as_slice()) {
             r.scroll_to_me(None);
         }
-        // Where it is, while it's in sight (the tree scrolls).
-        if ui.clip_rect().contains_rect(r.rect) {
-            rows.push((path.clone(), r.rect));
+        // Where it is, while it's in sight (the tree scrolls): its visible part, when
+        // that's most of it. (Not "wholly inside": at a fractional display scale the
+        // top row pokes out of the clip by a fraction of a pixel.)
+        let seen = ui.clip_rect().intersect(r.rect);
+        if seen.is_positive() && seen.height() >= r.rect.height() * 0.5 {
+            rows.push((path.clone(), seen));
         }
         r
     };
