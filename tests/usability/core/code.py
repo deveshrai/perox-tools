@@ -160,6 +160,10 @@ class CodeTyper:
                                        f"(x {r['x']:.2f}+{r['w']:.2f}, y {r['y']:.2f}+{r['h']:.2f})")
                 self.r.screenshot(self.s, "popup-cut-off")
 
+    def selection(self):
+        r = self.s.x("editor.cursor", {})
+        return r.get("selection") or ""
+
     def line_and_col(self):
         line, col = self.cursor()
         return self.buffer().split("\n")[line - 1], col
@@ -191,22 +195,29 @@ class CodeTyper:
             return len(extra)
         # A call: `word()` with the cursor after it (no arguments), or `word(` with the
         # cursor inside and `)` ahead.
+        # A call with arguments: `word(placeholder` with `)` ahead, the placeholder
+        # selected so what's typed next replaces it (rust-analyzer's snippet).
+        if got.startswith(word + "(") and tail == ")" + tail0 and rest.startswith("("):
+            placeholder = got[len(word) + 1:]
+            if self.selection() == placeholder:
+                return 1
+            if placeholder:
+                self.r.log("complete", f"accepting `{word}` left its placeholder `{placeholder}` unselected: "
+                                       f"what's typed next goes after it")
+                self.stats.setdefault("accept_wrong", []).append(word)
         # (The `)` ahead is typed over later, as the editor's own closers are.)
         for extra, closer in (("()", ""), ("(", ")"), ("!()", ""), ("!(", ")")):
             if got == word + extra and tail == closer + tail0 and rest.startswith(extra):
                 return len(extra)
         self.r.log("complete", f"accepting `{word}` put in `{got}`, then `{tail[:20]}` (the code goes on `{rest[:20]}`)")
         self.stats.setdefault("accept_wrong", []).append(word)
-        # Back to how it was: the inserted text, and what it added after the cursor.
-        for _ in range(len(got) - (col0 - 1 - start)):
-            self.s.press("delete")  # Backspace (the drivers' name)
-            time.sleep(0.03)
-        for _ in range(max(0, len(tail) - len(tail0))):
-            self.s.press("fdelete")
-            time.sleep(0.03)
+        # Back to how it was, with Undo, as a person does.
+        self.s.press("z", "primary")
+        time.sleep(0.4)
         cur, col = self.line_and_col()
-        if cur[start:col - 1] != word[:k]:
-            self.r.log("fail", f"couldn't undo accepting `{word}`: the line is `{cur.strip()[:80]}`")
+        if (cur, col) != (cur0, col0):
+            self.r.log("fail", f"Undo after accepting `{word}` left `{cur.strip()[:80]}` (col {col}), "
+                               f"not `{cur0.strip()[:80]}` (col {col0})")
         self.s.type_text(word[k:])
         return 0
 
