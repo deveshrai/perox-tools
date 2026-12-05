@@ -131,11 +131,16 @@ class Session:
                 self.scroll_at(within, 3 if missing <= tries // 2 else -3)
                 time.sleep(0.3)
                 continue
-            # Its middle well inside: where a click lands.
+            # Its middle well inside: where a click lands. A field scrolled out of sight
+            # below is a line of no height just under the view: scrolled down to.
             cy = r["y"] + r["h"] / 2
             margin = min(r["h"] / 2, 6)
-            if p["y"] + margin <= cy <= p["y"] + p["h"] - margin:
+            if r["h"] > 0 and p["y"] + margin <= cy <= p["y"] + p["h"] - margin:
                 return
+            if r["h"] <= 0:
+                self.scroll_at(within, -2)
+                time.sleep(0.2)
+                continue
             self.scroll_at(within, -2 if cy > p["y"] + p["h"] / 2 else 2)
             time.sleep(0.2)
         raise NotOnScreen(f"couldn't scroll {key} into view in {within} (it's at {r}, the panel {p})")
@@ -146,6 +151,11 @@ class Session:
         within = self.panel_of(key)
         for _ in range(tries):
             p, r = self.rect(within), self.settled(key)
+            if r["h"] <= 0:
+                # Out of sight below (a line of no height under the view).
+                self.scroll_at(within, -2)
+                time.sleep(0.25)
+                continue
             y = r["y"] + r["h"] * fy
             x = r["x"] + r["w"] * fx
             # Some room around the point, but no more than the target has (a tree's top
