@@ -2214,15 +2214,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("editor.completions", "Completion List", Access::Read)
-                .description("What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.")
+                .description("What the active editor's completion popup offers right now, best first (empty if closed), and which one is selected (Enter or Tab takes it). Completions arrive a moment after typing.")
                 .params(json!({ "type": "object", "properties": { "limit": { "description": "At most this many", "type": "integer", "default": 20 } } })),
             |s, inv| {
                 let doc = s.active_doc.and_then(|id| s.docs.get(id)).ok_or_else(|| err("No editor is active."))?;
                 let Some(p) = &doc.editor.popup else { return Ok(json!([])) };
                 let n = opt_usize(inv, "limit").unwrap_or(20);
-                Ok(json!(p.shown.iter().take(n).map(|i| {
+                Ok(json!(p.shown.iter().take(n).enumerate().map(|(row, i)| {
                     let it = &p.items[*i];
-                    json!({ "label": it.label, "detail": it.detail, "kind": it.kind.tag(), "extra": it.label_detail })
+                    json!({ "label": it.label, "detail": it.detail, "kind": it.kind.tag(), "extra": it.label_detail, "selected": row == p.selected })
                 }).collect::<Vec<_>>()))
             },
         ),

@@ -187,6 +187,28 @@ class CodeTyper:
         for _ in range(rank):
             self.s.press("down")
             time.sleep(0.05)
+        # The list can change under the arrows (more results arriving): Tab only on
+        # the name, as a person looks before taking it.
+        for _ in range(6):
+            items = self.s.x("editor.completions", {"limit": 40})
+            items = items.get("items", items) if isinstance(items, dict) else items
+            labels = [re.sub(r"(!?\(.*\)|<.*>|::)$", "", i["label"]).strip() for i in items]
+            sel = next((n for n, i in enumerate(items) if i.get("selected")), None)
+            if sel is None or word not in labels:
+                break
+            want = labels.index(word)
+            if sel == want:
+                break
+            self.stats["moved"] = self.stats.get("moved", 0) + 1
+            self.s.press("down" if want > sel else "up")
+            time.sleep(0.08)
+        else:
+            sel = None
+        if sel is None or word not in labels or labels[sel] != word:
+            self.r.log("complete", f"`{word}` couldn't be selected in the popup (the list kept changing)")
+            self.close_popup()
+            self.s.type_text(word[k:])
+            return 0
         self.s.press("tab")
         time.sleep(0.4)
         cur, col = self.line_and_col()
