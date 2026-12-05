@@ -178,10 +178,19 @@ class MacDriver(Driver):
 
     # Safety
 
+    @staticmethod
+    def _frontmost():
+        """The frontmost app now. NSWorkspace learns of changes through notifications on
+        the run loop, which this script doesn't otherwise run: without a turn of it, the
+        answer stays what it was first (an IDE closed long ago)."""
+        AppKit.NSRunLoop.currentRunLoop().runUntilDate_(
+            AppKit.NSDate.dateWithTimeIntervalSinceNow_(0.02))
+        return AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+
     def is_front(self):
         """Whether the IDE is the frontmost app, as the system sees it (asking the IDE
         through Accessibility fails while its main thread is busy)."""
-        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        app = self._frontmost()
         if app is None:
             return False
         if app.processIdentifier() == self.pid:
@@ -196,7 +205,7 @@ class MacDriver(Driver):
 
     def who_is_front(self):
         """For a report: the frontmost app, and whether the IDE answers Accessibility."""
-        app = AppKit.NSWorkspace.sharedWorkspace().frontmostApplication()
+        app = self._frontmost()
         name = f"{app.localizedName()} ({app.bundleIdentifier()}, pid {app.processIdentifier()})" if app is not None else None
         err, _ = AS.AXUIElementCopyAttributeValue(self.app, "AXFrontmost", None)
         return f"frontmost: {name}; the IDE {'answers' if not err else f'does not answer (AX error {err})'}"
