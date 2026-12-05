@@ -48,7 +48,7 @@ stopped first. Nothing of yours is touched: not your IDE settings, not your proj
 ## Results
 
 Under `--root` (default: `~/Library/Caches/perox-usability` on macOS,
-`%LOCALAPPDATA%\perox-usability` on Windows):
+`%USERPROFILE%\.perox-usability` on Windows: not under AppData, which the Microsoft Store's Python redirects to a private copy the IDE can't see):
 `results/<platform>/<scenario>/<sample>/<time>/` holds `log.txt`, `result.json` (the
 findings, the form's differences from the original, completion statistics, problems,
 the test result), the IDE's own screenshots at each step, and `app.png`, the made app

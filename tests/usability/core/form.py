@@ -403,24 +403,40 @@ class FormReplay:
         self.select("#")
         for n, v in main["root"]["props"]:
             self.set_prop([], n, v, main["root"]["kind"] or "Window")
-        kids = main["root"]["children"]
-        have = dump(self.slintdump, self.form)["components"][0]["root"]["children"]
-        if kids and have and kids[0]["kind"] == have[0]["kind"]:
-            # The template's box is the original's first child: fill it.
-            self.select("#0")
-            for n, v in kids[0]["props"]:
-                if dict(have[0]["props"]).get(n) != v:
-                    self.set_prop([0], n, v, kids[0]["kind"])
-            self.trim([0], kids[0])
-            self.add_children([0], kids[0]["children"], parent_kind=kids[0]["kind"])
-            self.add_children([], kids[1:], have=1, parent_kind="Window", kids=[have[0]["kind"]])
-        else:
-            self.add_children([], kids, have=len(have), parent_kind="Window", kids=[h["kind"] for h in have])
+        self.reconcile([], main["root"]["children"], main["root"]["kind"] or "Window")
         for o in main["root"].get("others", []):
             if not re.match(r"^(in-out |in |out |private )?property\b|^callback\b", o):
                 self.code_later.append(([], o))
         self.type_code(main["name"] if component else self.made_name())
         return main
+
+    def reconcile(self, path, want, parent_kind):
+        """Makes the children of the element at `path` the original's (`want`) from what
+        the template put there: each that's already the right kind in the right place is
+        filled in; from the first that isn't, the template's are deleted and the rest
+        dropped in."""
+        have = self.tree_at(path)["children"]
+        i = 0
+        while i < len(want) and i < len(have) and have[i]["kind"] == want[i]["kind"]:
+            p = path + [i]
+            self.select(pkey(p))
+            self.element(p, want[i])
+            if want[i]["children"] or have[i]["children"]:
+                self.reconcile(p, want[i]["children"], want[i]["kind"])
+                self.select(pkey(p))
+                self.trim(p, want[i])
+            i += 1
+        # The template's extra elements, last first (paths of the earlier stay put).
+        for j in range(len(have) - 1, i - 1, -1):
+            p = pkey(path + [j])
+            self.select(p)
+            self.s.press("delete")
+            self.s.pause(0.6)
+            if len(self.tree_at(path)["children"]) != j:
+                self.log("fail", f"{p}: Delete didn't remove the selected {have[j]['kind']}")
+        if i < len(want):
+            self.add_children(path, want[i:], have=i, parent_kind=parent_kind,
+                              kids=[w["kind"] for w in want[:i]])
 
     def made_name(self):
         comps = dump(self.slintdump, self.form)["components"]

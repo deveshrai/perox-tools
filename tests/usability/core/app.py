@@ -7,6 +7,7 @@
 Screenshots at each checkpoint; a result.json with the findings."""
 import importlib.util, os, re, shutil, time
 
+from core import cargo
 from core.code import CodeTyper
 from core.form import FormReplay
 from core.session import NotOnScreen
@@ -70,6 +71,61 @@ def new_app(s, work, name, template="empty"):
     if not wait_until(lambda: s.on_screen("designer.panel.canvas"), 60):
         s.report.log("fail", "the new app's form didn't open in the designer")
     return path
+
+
+def copy_assets(s, repo, sample, app):
+    """The sample's images and fonts into the app's ui folder: what a person does by
+    dropping files in the system's file manager (not the IDE's to test)."""
+    n = 0
+    for sub in ("images", "fonts"):
+        src = os.path.join(repo, "examples", sample, "ui", sub)
+        if os.path.isdir(src):
+            dst = os.path.join(app, "ui", sub)
+            os.makedirs(dst, exist_ok=True)
+            for f in os.listdir(src):
+                if not os.path.exists(os.path.join(dst, f)):
+                    shutil.copy2(os.path.join(src, f), os.path.join(dst, f))
+                    n += 1
+    if n:
+        s.report.log("info", f"copied {n} images and fonts into ui/ (a file manager's drop)")
+
+
+def other_forms(repo, sample, slintdump):
+    """The sample's other windows and dialogs: (file, component, kind)."""
+    from core.form import dump
+    ui = os.path.join(repo, "examples", sample, "ui")
+    out = []
+    for f in sorted(os.listdir(ui)):
+        if not f.endswith(".slint") or f in ("main_window.slint", "app.slint"):
+            continue
+        for c in dump(slintdump, os.path.join(ui, f))["components"]:
+            if c["exported"] and c["root"]["kind"] in ("Dialog", "Window"):
+                out.append((f, c["name"], c["root"]["kind"]))
+    return out
+
+
+def make_form(s, slintdump, repo, sample, app, file, component, kind):
+    """File > New Dialog… (or New Window…), the file's name in the Save dialog, then the
+    form rebuilt like the main one."""
+    r = s.report
+    s.click("menu.File", settle=0.5)
+    s.click("menu.item.form.new_dialog_dialog" if kind == "Dialog" else "menu.item.form.new_window_dialog", settle=0.8)
+    s.driver.save_dialog(file)
+    path = os.path.join(app, "ui", file)
+    if not wait_until(lambda: os.path.exists(path), 30):
+        r.log("fail", f"New {kind}: no {file}")
+        return
+    wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
+    time.sleep(1.0)
+    fr = FormReplay(s, slintdump, path)
+    orig = fr.rebuild(os.path.join(repo, "examples", sample, "ui", file), component=component)
+    s.press("s", "primary")
+    time.sleep(1.5)
+    r.screenshot(s, f"form-{component}")
+    res = fr.compare(orig)
+    r.data.setdefault("forms", {})[component] = res
+    for d in res["differing"]:
+        r.log("info", f"{component} differs: original {d['original']} / made {d['made']}")
 
 
 def collapse(s, names):
@@ -171,6 +227,10 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     collapse(s, scenario.get("collapse", []))
     r.screenshot(s, "new-app")
 
+    r.step("assets and dependencies")
+    copy_assets(s, repo, sample, app)
+    cargo.type_dependencies(s, repo, sample, app, open_file)
+
     r.step("form")
     fr = FormReplay(s, slintdump, os.path.join(app, "ui", "main_window.slint"))
     main = fr.rebuild(os.path.join(repo, "examples", sample, "ui", "main_window.slint"))
@@ -181,6 +241,10 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.data["form"] = form_result
     for d in form_result["differing"]:
         r.log("info", f"form differs: original {d['original']} / made {d['made']}")
+
+    r.step("other windows and dialogs")
+    for f, comp, kind in other_forms(repo, sample, slintdump):
+        make_form(s, slintdump, repo, sample, app, f, comp, kind)
 
     r.step("code")
     target = target_code(repo, sample, form_result)

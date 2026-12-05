@@ -39,7 +39,9 @@ def default_root():
     if sys.platform == "darwin":
         return os.path.expanduser("~/Library/Caches/perox-usability")
     if sys.platform == "win32":
-        return os.path.join(os.environ.get("LOCALAPPDATA", os.path.expanduser("~")), "perox-usability")
+        # Not under AppData: the Microsoft Store's Python writes there into its own
+        # private copy, which the IDE (an ordinary program) never sees.
+        return os.path.join(os.path.expanduser("~"), ".perox-usability")
     return os.path.expanduser("~/.cache/perox-usability")
 
 

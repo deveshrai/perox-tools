@@ -1436,6 +1436,21 @@
     {
       "accepts_children": false,
       "defaults": [],
+      "element": "AboutSlint",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "AboutSlint",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
       "element": "Spinner",
       "events": [],
       "free": false,

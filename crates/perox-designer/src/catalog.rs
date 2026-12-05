@@ -444,6 +444,15 @@ pub const KINDS: &[Kind] = &[
         events: &[],
     },
     Kind {
+        // Slint's credit, which its royalty-free licence asks for in an About box.
+        name: "AboutSlint",
+        icon: Icon::Info,
+        group: Group::Widget,
+        std: true,
+        props: &[],
+        events: &[],
+    },
+    Kind {
         name: "Spinner",
         icon: Icon::LoaderCircle,
         group: Group::Widget,
