@@ -120,11 +120,31 @@ impl Value {
     }
 }
 
-/// A string as a `.slint` string literal.
+/// A string as a `.slint` string literal. `\{…}` in it is Slint's interpolation, as
+/// written: `\{root.count} cups` shows the count (an expression inside, quotes and all,
+/// is copied as it is, up to its closing brace).
 pub fn quote(s: &str) -> String {
     let mut out = String::from('"');
-    for c in s.chars() {
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
         match c {
+            '\\' if chars.peek() == Some(&'{') => {
+                out.push('\\');
+                let mut depth = 0;
+                for c in chars.by_ref() {
+                    out.push(c);
+                    match c {
+                        '{' => depth += 1,
+                        '}' => {
+                            depth -= 1;
+                            if depth == 0 {
+                                break;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
             '"' => out.push_str("\\\""),
             '\\' => out.push_str("\\\\"),
             '\n' => out.push_str("\\n"),
@@ -1069,5 +1089,22 @@ export component MainWindow inherits Window {
         let bad = parse("export component A inherits Window { Button { text: ; } }");
         assert!(!bad.errors.is_empty());
         assert_eq!(bad.components.len(), 1, "keeps what it could read");
+    }
+}
+
+#[cfg(test)]
+mod quote_tests {
+    use super::quote;
+
+    #[test]
+    fn interpolation_is_kept_as_written() {
+        assert_eq!(quote(r"\{root.n} cups"), r#""\{root.n} cups""#);
+        assert_eq!(
+            quote(r#"\{root.n == 1 ? "one" : "many"} {x}"#),
+            r#""\{root.n == 1 ? "one" : "many"} {x}""#
+        );
+        assert_eq!(quote(r"\{f({a: 1})}%"), r#""\{f({a: 1})}%""#);
+        // Anything else still escaped.
+        assert_eq!(quote("a \"b\" \\ c\nd"), r#""a \"b\" \\ c\nd""#);
     }
 }

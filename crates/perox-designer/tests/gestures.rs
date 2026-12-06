@@ -1498,3 +1498,36 @@ fn a_components_property_can_be_used_from_code() {
         h.src
     );
 }
+
+/// Text typed with `\{…}` is Slint's interpolation, kept as written (it was escaped to
+/// `\\{…}`, so the made app showed `\{root.cups_today} cups today` as it is).
+#[test]
+fn typed_interpolation_stays_interpolation() {
+    const FORM: &str = "export component W inherits Window {\n    in property <int> n: 3;\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Text { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Text's row");
+    h.click(row);
+    h.frame(vec![]);
+    let at = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "text")
+        .map(|(_, r)| r.center())
+        .expect("text");
+    h.click(at);
+    h.frame(vec![Event::Text(r"\{root.n} cups".into())]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains(r#"text: "\{root.n} cups";"#), "{}", h.src);
+}
