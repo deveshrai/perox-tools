@@ -54,7 +54,15 @@ def reindent(source):
 
 
 def dump(slintdump, path):
-    return json.loads(subprocess.check_output([slintdump, path]))
+    # Windows sometimes fails to start a process at all (0xC0000142, its DLLs couldn't
+    # initialise: a busy desktop after many quick starts); a moment later it starts.
+    for attempt in range(4):
+        try:
+            return json.loads(subprocess.check_output([slintdump, path]))
+        except subprocess.CalledProcessError as e:
+            if e.returncode != 0xC0000142 or attempt == 3:
+                raise
+            time.sleep(1 + attempt)
 
 
 class FormReplay:
