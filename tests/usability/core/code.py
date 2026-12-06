@@ -71,13 +71,20 @@ class CodeTyper:
             if not ok:
                 line = 1
                 ok, loc = self.s.ide.call("view.locate", {"line": 1})
+            fx = 0.0
+            if not ok:
+                # Neither in sight (scrolled to the middle of a long file): a line that
+                # is, near the top of the editor's text.
+                ok, loc = self.s.ide.call("view.locate", {"what": "panel.editor"})
+                fx, line = 0.3, None
             if ok:
-                px, py = self.s.driver.screen_point(loc, 0.0, 0.5)
+                px, py = self.s.driver.screen_point(loc, fx, 0.5 if line else 0.25)
                 px += 4
                 self.s.driver.guard(px, py)
                 self.s.driver.click(px, py)
                 time.sleep(0.3)
                 start = self.cursor()
+                line = line or start[0]
                 self.s.press("end")
                 time.sleep(0.2)
                 end = self.cursor()
