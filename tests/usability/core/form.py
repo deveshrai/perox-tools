@@ -416,7 +416,9 @@ class FormReplay:
         except NotOnScreen:
             # Not in sight on the canvas (scrolled off in a ScrollView, or too small):
             # its row in the Objects tree takes the drop, as a person would use it.
-            if self.s.find(f"designer.object.{pkey(parent_path)}", "designer.panel.objects"):
+            # As far as tree_target looks: a big grid's row is dozens of rows above its
+            # newest child (the one selected), and a wheel notch scrolls less on Windows.
+            if self.s.find(f"designer.object.{pkey(parent_path)}", "designer.panel.objects", tries=160):
                 self.log("info", f"{pkey(parent_path)} isn't in sight on the canvas; dropped on its row in the Objects tree")
                 return self.tree_target(parent_path)
             raise
