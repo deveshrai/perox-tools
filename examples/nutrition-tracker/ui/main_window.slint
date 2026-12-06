@@ -906,10 +906,9 @@ export component MainWindow inherits Window {
                     plan_scroll := ScrollView {
                         vertical-stretch: 1;
                         min-height: root.compact ? 600px : 0px;
-                        viewport-width: plan_card.width;
-                        viewport-height: plan_card.height;
+                        content-width: plan_card.width;
+                        content-height: plan_card.height;
                         plan_card := Card {
-                            vertical-stretch: 1;
                             width: max(root.compact ? 760px : 0px, self.min-width, plan_scroll.visible-width);
                             height: max(self.min-height, plan_scroll.visible-height);
                             x: 0px;
