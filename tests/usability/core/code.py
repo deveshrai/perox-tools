@@ -357,6 +357,9 @@ class CodeTyper:
                 # Down onto the editor's closer, checked: a lost Down (seen on Windows)
                 # typed the rest of the file above the closer, leaving it at the end.
                 for attempt in range(3):
+                    # A completion popup that opened late (after `s`) takes Down for
+                    # itself: closed first.
+                    self.close_popup()
                     self.s.press("down")
                     time.sleep(0.08 + 0.15 * attempt)
                     got, _ = self.cursor()
