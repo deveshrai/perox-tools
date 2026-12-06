@@ -1574,3 +1574,46 @@ fn a_box_layouts_child_can_be_placed_across_it() {
     assert!(in_column.iter().any(|k| k == "x"), "{in_column:?}");
     assert!(!in_column.iter().any(|k| k == "y"), "{in_column:?}");
 }
+
+/// "Use from code" on a component's model property (`[LabelLine]`, an array of a struct)
+/// declares it with that type (it did nothing).
+#[test]
+fn a_components_model_property_can_be_used_from_code() {
+    const FORM: &str = "export struct Line { name: string }\ncomponent Label inherits Rectangle {\n    in property <[Line]> lines;\n}\nexport component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        label := Label { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Label's row");
+    h.click(row);
+    h.frame(vec![]);
+    let keys: Vec<String> = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .map(|(k, _)| k.clone())
+        .collect();
+    let at = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "expose.lines")
+        .map(|(_, r)| r.center())
+        .unwrap_or_else(|| panic!("no expose.lines in {keys:?}"));
+    h.click(at);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(
+        h.src
+            .contains("in-out property <[Line]> label_lines <=> label.lines;"),
+        "{}",
+        h.src
+    );
+}

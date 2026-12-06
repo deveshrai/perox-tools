@@ -3466,12 +3466,15 @@ impl Designer {
                     r.on_hover_text(spec.help);
                 }
                 let start = ui.cursor().min;
-                self.expose_toggle(ui, comp, el, path, spec, source, actions);
+                // Located only when drawn (a model property without a type has none).
+                let drawn = self.expose_toggle(ui, comp, el, path, spec, source, actions);
                 let mid = ui.cursor().min;
-                self.layout.fields.push((
-                    format!("expose.{}", spec.name),
-                    Rect::from_min_max(start, egui::pos2(mid.x, ui.min_rect().max.y)),
-                ));
+                if drawn {
+                    self.layout.fields.push((
+                        format!("expose.{}", spec.name),
+                        Rect::from_min_max(start, egui::pos2(mid.x, ui.min_rect().max.y)),
+                    ));
+                }
                 let edited = self.value_editor(ui, path, spec, value.as_ref());
                 let wrote = edited.is_some();
                 self.layout.fields.push((
@@ -3579,7 +3582,8 @@ impl Designer {
     }
 
     /// The "use from code" toggle on a property row: exposes it as a root property
-    /// (`in-out property <t> id_prop <=> id.prop;`), so Rust gets `get_`/`set_`.
+    /// (`in-out property <t> id_prop <=> id.prop;`), so Rust gets `get_`/`set_`. Whether
+    /// it's there (a property of no known type has none: a space instead).
     #[allow(clippy::too_many_arguments)]
     fn expose_toggle(
         &mut self,
@@ -3590,11 +3594,19 @@ impl Designer {
         spec: &PropSpec,
         source: &str,
         actions: &mut Vec<Action>,
-    ) {
+    ) -> bool {
         let width = 16.0;
-        if path.is_empty() || catalog::slint_type(spec).is_none() {
+        // A project component's property: its declared type (`color`, not the `brush`
+        // its field edits; `[LabelLine]`, which has no field), which the `<=>` must match.
+        let declared = components::definition(&self.file, source, &el.kind).and_then(|d| {
+            d.properties
+                .iter()
+                .find(|p| p.name == spec.name)
+                .and_then(|p| p.ty.clone())
+        });
+        if path.is_empty() || (catalog::slint_type(spec).is_none() && declared.is_none()) {
             ui.add_space(width + ui.spacing().item_spacing.x);
-            return;
+            return false;
         }
         let exposed = el.id.as_ref().and_then(|id| {
             self.current()?
@@ -3621,22 +3633,14 @@ impl Designer {
         if ui.add(b).on_hover_text(tip).clicked() {
             let result = match exposed {
                 Some(_) => unexpose_property(source, comp, path, &spec.name),
-                // A project component's property: its declared type (`color`, not the
-                // `brush` its field edits), which the `<=>` must match.
                 None => {
-                    let declared =
-                        components::definition(&self.file, source, &el.kind).and_then(|d| {
-                            d.properties
-                                .iter()
-                                .find(|p| p.name == spec.name)
-                                .and_then(|p| p.ty.clone())
-                        });
                     expose_property_as(source, comp, path, &spec.name, None, declared.as_deref())
                 }
             }
             .map(|new| edit::diff(source, &new));
             self.apply(actions, result);
         }
+        true
     }
 
     /// An editor for one property. Returns a new expression to write.
