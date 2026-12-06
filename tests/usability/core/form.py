@@ -443,7 +443,13 @@ class FormReplay:
         if kids[-1] in self.components():
             return self.tree_target(parent_path)
         last = f"designer.element.{pkey(parent_path + [seen[-1]])}"
-        L = self.s.wait_for(last)
+        try:
+            L = self.s.wait_for(last)
+        except NotOnScreen:
+            # The last child isn't drawn (a page shown only sometimes, `if root.tab == 2`):
+            # on the parent's row in the Objects tree, where a drop goes last.
+            self.log("info", f"{pkey(parent_path)}: its last child isn't drawn; dropped on its row in the Objects tree")
+            return self.tree_target(parent_path)
         # After the last child: past its far edge along the layout's direction; a grid
         # reads left to right, so past its right edge (its bottom edge's middle counts as
         # before it).
