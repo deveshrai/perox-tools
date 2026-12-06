@@ -1531,3 +1531,46 @@ fn typed_interpolation_stays_interpolation() {
     }
     assert!(h.src.contains(r#"text: "\{root.n} cups";"#), "{}", h.src);
 }
+
+/// A box layout places its children along it only: across it, a child's position is in
+/// the inspector (a badge centred in its row sets `y`; it had no field).
+#[test]
+fn a_box_layouts_child_can_be_placed_across_it() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        HorizontalLayout {\n            Rectangle { }\n        }\n        Rectangle { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let fields_of = |h: &mut Harness, path: Vec<usize>| -> Vec<String> {
+        let row = h
+            .designer
+            .layout
+            .objects
+            .iter()
+            .find(|(p, _)| *p == path)
+            .map(|(_, r)| r.center())
+            .expect("row");
+        h.click(row);
+        h.frame(vec![]);
+        if let Some(r) = h
+            .designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| k == "#section-closed.Size and layout")
+            .map(|(_, r)| r.center())
+        {
+            h.click(r);
+            h.frame(vec![]);
+        }
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .map(|(k, _)| k.clone())
+            .collect()
+    };
+    let in_row = fields_of(&mut h, vec![0, 0, 0]);
+    assert!(in_row.iter().any(|k| k == "y"), "{in_row:?}");
+    assert!(!in_row.iter().any(|k| k == "x"), "{in_row:?}");
+    let in_column = fields_of(&mut h, vec![0, 1]);
+    assert!(in_column.iter().any(|k| k == "x"), "{in_column:?}");
+    assert!(!in_column.iter().any(|k| k == "y"), "{in_column:?}");
+}

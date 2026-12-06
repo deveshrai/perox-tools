@@ -2973,6 +2973,22 @@ impl Designer {
         if geometry && (part_root || parent_kind.as_deref().is_some_and(catalog::is_layout)) {
             layout.extend_from_slice(catalog::LAYOUT_CHILD);
         }
+        // A box layout places its children along it only: across it, a child can be
+        // placed itself (a badge centred in its row: `y: (parent.height - self.height) / 2`).
+        if geometry && !free_child {
+            match parent_kind.as_deref() {
+                Some(k) if catalog::is_layout(k) && !catalog::is_grid(k) => {
+                    let cross = if catalog::is_horizontal(k) { "y" } else { "x" };
+                    layout.extend(
+                        catalog::FREE_CHILD
+                            .iter()
+                            .filter(|p| p.name == cross)
+                            .cloned(),
+                    );
+                }
+                _ => {}
+            }
+        }
         if geometry && parent_kind.as_deref().is_some_and(catalog::is_grid) {
             layout.extend_from_slice(catalog::GRID_CHILD);
         }
