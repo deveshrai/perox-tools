@@ -1688,3 +1688,34 @@ fn a_deep_tree_does_not_widen_the_objects_panel() {
         objects.width()
     );
 }
+
+/// Selecting a deep row (a drop, the canvas) scrolls the tree to it up or down only: a
+/// sideways jump slid the shallower rows out of sight and moved them under a drop.
+#[test]
+fn revealing_a_deep_row_does_not_scroll_the_tree_sideways() {
+    let mut body = String::from("Text { text: \"x\"; }");
+    for d in 0..9 {
+        body = format!(
+            "very_long_name_number_{d} := VerticalLayout {{ the_long_scrim_{d} := Rectangle {{ }} {body} }}"
+        );
+    }
+    let src = format!(
+        "export component W inherits Window {{\n    width: 600px;\n    height: 400px;\n    {body}\n}}\n"
+    );
+    let mut h = Harness::new(&src);
+    let left = |h: &Harness| {
+        h.designer
+            .layout
+            .objects
+            .iter()
+            .find(|(p, _)| p == &vec![0])
+            .map(|(_, r)| r.left())
+            .expect("the first row")
+    };
+    let before = left(&h);
+    h.designer.selected = Some(vec![0, 1, 1, 1, 1, 1, 1, 1, 1, 0]);
+    for _ in 0..30 {
+        h.frame(vec![]);
+    }
+    assert_eq!(left(&h), before, "the tree scrolled sideways");
+}

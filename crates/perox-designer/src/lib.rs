@@ -4656,8 +4656,11 @@ fn tree_node(
         if r.drag_started() && !path.is_empty() {
             DragAndDrop::set_payload(ui.ctx(), Drag::Move(path.clone()));
         }
+        // Up or down to it only: a sideways jump to a deep row slid the shallower rows
+        // out of sight (and from under a drop aimed at one).
         if reveal == Some(path.as_slice()) {
-            r.scroll_to_me(None);
+            let x = ui.clip_rect().x_range();
+            ui.scroll_to_rect(Rect::from_x_y_ranges(x, r.rect.y_range()), None);
         }
         // Where it is, while it's in sight (the tree scrolls): its visible part, when
         // that's most of it. (Not "wholly inside": at a fractional display scale the
