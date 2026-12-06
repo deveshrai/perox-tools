@@ -116,6 +116,10 @@ class Session:
     def visible(self, key, within, tries=40):
         """Scrolls `within` by the wheel until `key` is wholly inside it; a key that
         isn't drawn at all is looked for up, then down."""
+        # The Objects tree of a big form is hundreds of rows: far enough to reach its top
+        # from its bottom (as find/tree_target look).
+        if within == "designer.panel.objects":
+            tries = max(tries, 160)
         missing = 0
         r = p = None
         for _ in range(tries):
