@@ -1131,12 +1131,18 @@ impl PeroxApp {
             );
         }
         // PeroxIDE's own Open/Save window, where it stands in for the system's.
-        if let Some((b, _)) = &mut self.browser
-            && let Some(answer) = b.show(&ctx)
-            && let Some((_, then)) = self.browser.take()
-            && let Some(path) = answer
-        {
-            self.picked(then, path);
+        if let Some((b, _)) = &mut self.browser {
+            let answer = b.show(&ctx);
+            // Its name field and buttons, for view.locate (`files.name`, `files.ok`…).
+            for (key, rect) in &b.located {
+                crate::locate::note(&ctx, key.clone(), *rect);
+            }
+            if let Some(answer) = answer
+                && let Some((_, then)) = self.browser.take()
+                && let Some(path) = answer
+            {
+                self.picked(then, path);
+            }
         }
         for req in std::mem::take(&mut self.state.layout_requests) {
             match req {

@@ -90,6 +90,9 @@ pub struct Browser {
     pub new_folder: Option<String>,
     pub error: String,
     pub selected: Option<PathBuf>,
+    /// Where its parts were drawn this frame (`files.name`, `files.ok`, `files.entry.<name>`
+    /// …), for whoever locates things on screen (the IDE's view.locate).
+    pub located: Vec<(String, egui::Rect)>,
 }
 
 /// Where a browser starts when nothing says otherwise: `~/Projects` (made if missing).
@@ -114,6 +117,7 @@ impl Browser {
             new_folder: None,
             error: String::new(),
             selected: None,
+            located: Vec::new(),
         }
     }
 
@@ -137,6 +141,8 @@ impl Browser {
         let mut result = None;
         let mut open = true;
         let mut go: Option<PathBuf> = None;
+        self.located.clear();
+        let mut at: Vec<(String, egui::Rect)> = Vec::new();
         egui::Window::new(self.req.title.clone())
             .id(egui::Id::unique("perox-file-browser"))
             .open(&mut open)
@@ -148,12 +154,16 @@ impl Browser {
                 // Where: home, Projects, and each folder up to here.
                 ui.horizontal_wrapped(|ui| {
                     let home = std::env::var_os("HOME").map(PathBuf::from);
-                    if let Some(h) = &home
-                        && ui.button("Home").clicked()
-                    {
-                        go = Some(h.clone());
+                    if let Some(h) = &home {
+                        let r = ui.button("Home");
+                        at.push(("files.home".into(), r.rect));
+                        if r.clicked() {
+                            go = Some(h.clone());
+                        }
                     }
-                    if ui.button("Projects").clicked() {
+                    let r = ui.button("Projects");
+                    at.push(("files.projects".into(), r.rect));
+                    if r.clicked() {
                         go = Some(default_dir());
                     }
                     ui.separator();
@@ -211,6 +221,7 @@ impl Browser {
                             };
                             let sel = self.selected.as_deref() == Some(p.as_path());
                             let r = ui.selectable_label(sel, label);
+                            at.push((format!("files.entry.{name}"), r.rect));
                             if r.clicked() {
                                 self.selected = Some(p.clone());
                                 if !*is_dir && self.req.kind == Kind::Save {
@@ -235,6 +246,7 @@ impl Browser {
                         ui.label("Name:");
                         let r =
                             ui.add(egui::TextEdit::singleline(&mut self.name).desired_width(320.0));
+                        at.push(("files.name".into(), r.rect));
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
                             result = self.save_choice();
                         }
@@ -262,7 +274,9 @@ impl Browser {
                     ui.colored_label(ui.visuals().error_fg_color, &self.error);
                 }
                 ui.horizontal(|ui| {
-                    if ui.button("New Folder").clicked() {
+                    let r = ui.button("New Folder");
+                    at.push(("files.new-folder".into(), r.rect));
+                    if r.clicked() {
                         self.new_folder = Some(String::new());
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -273,7 +287,9 @@ impl Browser {
                             Kind::OpenFolder => ("Open This Folder", true),
                             Kind::Save => ("Save", !self.name.trim().is_empty()),
                         };
-                        if ui.add_enabled(enabled, egui::Button::new(label)).clicked() {
+                        let ok = ui.add_enabled(enabled, egui::Button::new(label));
+                        at.push(("files.ok".into(), ok.rect));
+                        if ok.clicked() {
                             result = match self.req.kind {
                                 Kind::OpenFile => self.selected.clone().map(Some),
                                 Kind::OpenFolder => Some(Some(
@@ -285,12 +301,15 @@ impl Browser {
                                 Kind::Save => self.save_choice(),
                             };
                         }
-                        if ui.button("Cancel").clicked() {
+                        let r = ui.button("Cancel");
+                        at.push(("files.cancel".into(), r.rect));
+                        if r.clicked() {
                             result = Some(None);
                         }
                     });
                 });
             });
+        self.located = at;
         if let Some(d) = go {
             self.dir = d;
             self.selected = None;
@@ -336,6 +355,36 @@ mod tests {
         assert_eq!(got.extension().unwrap(), "slint");
         b.name = "a/b".into();
         assert!(b.save_choice().is_none());
+    }
+
+    #[test]
+    fn its_parts_are_located() {
+        let dir = std::env::temp_dir().join(format!("perox-browser-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("apps")).unwrap();
+        let mut b = Browser::new(Request::new(Kind::Save, "New app").dir(&dir).file_name("x"));
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 900.0),
+            )),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            b.show(ui.ctx());
+        });
+        out.textures_delta.clear();
+        let keys: Vec<&str> = b.located.iter().map(|(k, _)| k.as_str()).collect();
+        for k in [
+            "files.name",
+            "files.ok",
+            "files.cancel",
+            "files.new-folder",
+            "files.entry.apps",
+        ] {
+            assert!(keys.contains(&k), "{k} in {keys:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
