@@ -78,8 +78,10 @@ def copy_assets(s, repo, sample, app):
     """The sample's images and fonts into the app's ui folder: what a person does by
     dropping files in the system's file manager (not the IDE's to test)."""
     n = 0
-    for sub in ("images", "fonts"):
-        src = os.path.join(repo, "examples", sample, "ui", sub)
+    # The parts' own too (ui/parts/images): the parts are made in ui/ (where New Part
+    # puts them), so their `images/…` is ui/images.
+    for sub, src in [(sub, os.path.join(repo, "examples", sample, "ui", *where, sub))
+                     for where in ((), ("parts",)) for sub in ("images", "fonts")]:
         if os.path.isdir(src):
             dst = os.path.join(app, "ui", sub)
             os.makedirs(dst, exist_ok=True)
