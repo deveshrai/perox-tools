@@ -476,7 +476,8 @@ class FormReplay:
     def tree_target(self, path):
         """The element's row in the Objects tree as a drop target, scrolled into sight."""
         key = f"designer.object.{pkey(path)}"
-        if not self.s.find(key, "designer.panel.objects", tries=40):
+        # (A long tree: far enough up for the window's row with hundreds of rows below.)
+        if not self.s.find(key, "designer.panel.objects", tries=160):
             raise NotOnScreen(f"`{key}` isn't in the Objects tree, even scrolled")
         return (key, 0.5, 0.5)
 
