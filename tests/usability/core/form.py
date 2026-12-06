@@ -56,6 +56,13 @@ def reindent(source):
 def dump(slintdump, path):
     # Windows sometimes fails to start a process at all (0xC0000142, its DLLs couldn't
     # initialise: a busy desktop after many quick starts); a moment later it starts.
+    if isinstance(path, str) and path.startswith("/data/"):
+        # A file on an Android device: dumped from a copy here.
+        from core import device
+        import tempfile
+        local = os.path.join(tempfile.gettempdir(), "perox-usability-dump-" + os.path.basename(path))
+        device.pull(path, local)
+        path = local
     for attempt in range(4):
         try:
             return json.loads(subprocess.check_output([slintdump, path]))

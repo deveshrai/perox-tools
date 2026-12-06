@@ -35,7 +35,10 @@ class Report:
         self.n_shots = getattr(self, "n_shots", 0) + 1
         dest = os.path.join(self.dir, f"{self.n_shots:02d}-{name}.png")
         try:
-            session.ide.x("view.screenshot", {"path": dest})
+            if hasattr(session.ide, "screenshot"):
+                session.ide.screenshot(dest)  # on a device, copied here
+            else:
+                session.ide.x("view.screenshot", {"path": dest})
         except Exception as e:
             self.log("warn", f"no screenshot {name}: {e}")
             return

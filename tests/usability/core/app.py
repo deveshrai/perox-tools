@@ -393,6 +393,11 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.screenshot(s, "tested")
 
     r.step("run")
+    if s.driver.name == "android":
+        # Running the made app on Android installs it (an APK through the system's
+        # installer, and Play Protect): not part of an unattended run.
+        r.log("info", "run skipped on Android (it installs the app through the system's installer)")
+        return r
     okr, snap = s.ide.call("build.snapshot", {"delay_ms": 2000}, timeout=120)
     if okr and isinstance(snap, dict) and snap.get("out"):
         t0 = time.time()

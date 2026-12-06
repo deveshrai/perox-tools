@@ -1,0 +1,181 @@
+"""Android: touch and keys through `adb shell input`, on a phone or tablet over adb (USB or
+Wi-Fi). Coordinates are the device's pixels.
+
+Taps and drags are the touchscreen's, as a finger. Scrolling is the mouse wheel's: a finger
+swipe over the Objects tree or the canvas would drag what's under it, so the suite scrolls
+panels as a mouse does (the IDE takes both). Keys are a hardware keyboard's (`input
+keyboard`): text goes to the focused field without the on-screen keyboard.
+
+Safety: input goes only while PeroxIDE is the resumed activity on top, the screen is on and
+unlocked, and no other window (a system dialog, the notification shade) covers it."""
+import re, shlex, time
+
+from core import device
+from drivers.base import Driver
+
+PKG = device.PKG
+
+# Android key codes for the suite's key names.
+KEYS = {
+    "return": "ENTER", "enter": "ENTER", "tab": "TAB", "escape": "ESCAPE", "space": "SPACE",
+    "delete": "DEL", "fdelete": "FORWARD_DEL", "up": "DPAD_UP", "down": "DPAD_DOWN",
+    "left": "DPAD_LEFT", "right": "DPAD_RIGHT", "home": "MOVE_HOME", "end": "MOVE_END",
+    "pageup": "PAGE_UP", "pagedown": "PAGE_DOWN",
+}
+MODS = {"primary": "CTRL_LEFT", "ctrl": "CTRL_LEFT", "shift": "SHIFT_LEFT", "alt": "ALT_LEFT"}
+
+
+class AndroidDriver(Driver):
+    name = "android"
+
+    def __init__(self):
+        self.pid = None
+        self._frame = None
+        self.session = None  # set by run.py: the IDE's own Save window is found over MCP
+
+    # The device
+
+    def sh(self, cmd):
+        return device.adb("shell", cmd)
+
+    def attach(self, pid):
+        self.pid = pid
+        self._frame = None
+
+    def frame(self):
+        """The IDE window's bounds on screen in pixels (x0, y0, x1, y1)."""
+        out = self.sh(f"dumpsys window windows | grep -A40 'Window{{.* {PKG}/' | grep -m1 -E 'mFrame=|frame='")
+        m = re.search(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", out)
+        if m:
+            self._frame = tuple(int(v) for v in m.groups())
+        if not self._frame:
+            w, h = self.screen()
+            self._frame = (0, 0, w, h)
+        return self._frame
+
+    def screen(self):
+        m = re.search(r"(\d+)x(\d+)", self.sh("wm size").splitlines()[-1])
+        return int(m.group(1)), int(m.group(2))
+
+    # Geometry: the IDE is full screen; the window step only notes what it got.
+
+    def displays(self):
+        x0, y0, x1, y1 = self.frame()
+        return [{"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}]
+
+    def window_bounds(self):
+        x0, y0, x1, y1 = self.frame()
+        return {"x": x0, "y": y0, "w": x1 - x0, "h": y1 - y0}
+
+    def set_window_bounds(self, x, y, w, h):
+        return self.window_bounds()
+
+    def screen_point(self, loc, fx, fy):
+        """From the rect's fractions of the IDE's window, in the window's pixels."""
+        x0, y0, x1, y1 = self._frame or self.frame()
+        w, h = x1 - x0, y1 - y0
+        return (x0 + (loc["x"] + loc["w"] * fx) * w, y0 + (loc["y"] + loc["h"] * fy) * h)
+
+    # Safety
+
+    def top(self):
+        out = self.sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity:'")
+        m = re.search(r"u\d+ ([\w.]+)/", out)
+        return m.group(1) if m else ""
+
+    def is_front(self):
+        return self.top() == PKG
+
+    def who_is_front(self):
+        return f"in front: {self.top() or 'nothing'}"
+
+    def front(self):
+        if not self.is_front():
+            self.sh(f"am start -n {PKG}/android.app.NativeActivity >/dev/null")
+            time.sleep(1.5)
+
+    def guard(self, px, py):
+        # Checked at most every 1.5 s (each check is three adb round trips).
+        if time.time() - getattr(self, "_guarded", 0) < 1.5:
+            x0, y0, x1, y1 = self._frame or self.frame()
+            if not (x0 <= px < x1 and y0 <= py < y1):
+                raise RuntimeError(f"({px:.0f}, {py:.0f}) is outside PeroxIDE's window {self._frame}")
+            return
+        if not self.is_front():
+            raise RuntimeError(f"PeroxIDE isn't in front ({self.who_is_front()}): no input")
+        power = self.sh("dumpsys power | grep -m1 -E 'mWakefulness='")
+        if "Awake" not in power:
+            raise RuntimeError(f"the screen is off ({power.strip()}): no input")
+        if "isKeyguardShowing=true" in self.sh("dumpsys window policy | grep -m1 isKeyguardShowing"):
+            raise RuntimeError("the screen is locked: no input")
+        x0, y0, x1, y1 = self._frame or self.frame()
+        if not (x0 <= px < x1 and y0 <= py < y1):
+            raise RuntimeError(f"({px:.0f}, {py:.0f}) is outside PeroxIDE's window {self._frame}")
+        self._guarded = time.time()
+
+    def _keys_ok(self):
+        if not self.is_front():
+            raise RuntimeError(f"PeroxIDE isn't in front ({self.who_is_front()}): no keys")
+
+    # Input
+
+    def glide(self, px, py, seconds):
+        pass  # no pointer on a touchscreen
+
+    def click(self, px, py):
+        self.sh(f"input touchscreen tap {px:.0f} {py:.0f}")
+
+    def drag(self, x0, y0, x1, y1, duration=0.4):
+        # A finger held a moment, then moved: the designer starts the drag on the move.
+        ms = int(max(duration, 0.6) * 1000)
+        self.sh(f"input touchscreen swipe {x0:.0f} {y0:.0f} {x1:.0f} {y1:.0f} {ms}")
+
+    def scroll(self, px, py, lines):
+        self.sh(f"input mouse scroll {px:.0f} {py:.0f} --axis VSCROLL,{lines}")
+
+    def scroll_x(self, px, py, columns):
+        self.sh(f"input mouse scroll {px:.0f} {py:.0f} --axis HSCROLL,{-columns}")
+
+    def press(self, name, mods=()):
+        self._keys_ok()
+        key = KEYS.get(name) or (name.upper() if len(name) == 1 else name.upper())
+        codes = [f"KEYCODE_{MODS[m]}" for m in mods] + [f"KEYCODE_{key}"]
+        if len(codes) == 1:
+            self.sh(f"input keyboard keyevent {codes[0]}")
+        else:
+            self.sh("input keyboard keycombination " + " ".join(codes))
+
+    def type_text(self, text, delay):
+        """In runs of plain characters (`input text`, a key each), with Enter for line
+        breaks. Inside single quotes the device's shell keeps everything but a single
+        quote; `input` itself reads %s as a space."""
+        self._keys_ok()
+        for i, line in enumerate(text.split("\n")):
+            if i:
+                self.sh("input keyboard keyevent KEYCODE_ENTER")
+            for chunk in re.findall(r".{1,40}", line, re.S):
+                s = chunk.replace("%", "%%").replace(" ", "%s")
+                self.sh("input keyboard text " + shlex.quote(s))
+                if delay:
+                    time.sleep(delay * len(chunk))
+
+    def paste(self, text):
+        # No system clipboard in PeroxIDE on Android (yet): typed instead.
+        self.type_text(text, 0)
+
+    # PeroxIDE's own Save window (Android has no dialog that gives a program a path)
+
+    def save_dialog(self, name):
+        s = self.session
+        for _ in range(40):
+            if s.on_screen("files.name"):
+                break
+            time.sleep(0.25)
+        else:
+            raise RuntimeError("PeroxIDE's Save window didn't open")
+        s.click("files.name", settle=0.3)
+        self.press("a", ("primary",))
+        self.type_text(name, 0)
+        time.sleep(0.3)
+        s.click("files.ok", settle=0.5)
+        return None

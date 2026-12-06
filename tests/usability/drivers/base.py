@@ -100,4 +100,7 @@ def get(platform):
     if platform == "windows":
         from drivers.windows import WindowsDriver
         return WindowsDriver()
+    if platform == "android":
+        from drivers.android import AndroidDriver
+        return AndroidDriver()
     raise SystemExit(f"no driver for {platform} yet (mac; windows and android are next)")

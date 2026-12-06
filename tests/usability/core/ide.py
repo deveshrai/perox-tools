@@ -161,3 +161,98 @@ def is_program(pid, exe):
         return os.path.normcase(out) == os.path.normcase(exe)
     out = subprocess.run(["ps", "-p", str(pid), "-o", "comm="], capture_output=True, text=True).stdout.strip()
     return bool(out) and os.path.realpath(out) == os.path.realpath(exe)
+
+
+class _DeviceProc:
+    """Stands in for Popen for the IDE on an Android device."""
+
+    def __init__(self):
+        from core import device
+        self.device = device
+        self.returncode = None
+
+    @property
+    def pid(self):
+        p = self.device.adb("shell", "pidof", self.device.PKG).split()
+        return int(p[0]) if p else -1
+
+    def poll(self):
+        if self.pid > 0:
+            return None
+        self.returncode = 1
+        return 1
+
+    def terminate(self):
+        self.device.adb("shell", "am", "force-stop", self.device.PKG)
+
+    kill = terminate
+
+    def wait(self, timeout=None):
+        return 0
+
+
+class AndroidIde(Ide):
+    """PeroxIDE on an Android device over adb: a fresh config in its data folder (the key
+    its apps are signed with kept), MCP through `adb forward`, started and stopped by its
+    activity manager. Its files are read through core.device."""
+
+    def __init__(self, repo, run_dir, port, settings, sdk, exe=None):
+        super().__init__(repo, run_dir, port, settings, sdk, exe)
+        from core import device
+        self.device = device
+        self.cfg = f"{device.ROOT}/.config/peroxide"
+
+    def start(self, pidfile):
+        d = self.device
+        d.adb("shell", "am", "force-stop", d.PKG)
+        keep = f"{d.ROOT}/.usability-keep"
+        d.sh(f"mkdir -p {keep}; for f in android-apps.key adbkey; do "
+             f"[ -e {self.cfg}/$f ] && cp {self.cfg}/$f {keep}/$f; done")
+        if d.sh(f"test -e {self.cfg}")[0] == 0:
+            d.trash(self.cfg)
+        d.sh(f"mkdir -p {self.cfg}; for f in android-apps.key adbkey; do "
+             f"[ -e {keep}/$f ] && cp {keep}/$f {self.cfg}/$f; done")
+        s = dict(self.settings)
+        s["mcp"] = {"start_on_launch": True, "connect_from": "this_computer", "port": self.port,
+                    "token": self.token, "max_access": "execute"}
+        s.setdefault("skip_intro", True)
+        with open(f"{self.cfg}/settings.json", "w") as f:
+            f.write(json.dumps(s, indent=1))
+        d.adb("forward", f"tcp:{self.port}", f"tcp:{self.port}")
+        d.adb("shell", "am", "start", "-n", f"{d.PKG}/android.app.NativeActivity")
+        self.proc = _DeviceProc()
+        for _ in range(240):
+            try:
+                self._post({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+                    "protocolVersion": "2025-06-18", "capabilities": {},
+                    "clientInfo": {"name": "perox-usability", "version": "1"}}}, 5)
+                break
+            except Exception:
+                time.sleep(0.5)
+        else:
+            raise IdeError("PeroxIDE on the device didn't answer on MCP")
+        self.check_version()
+        # After an install the toolchain is unpacked again: builds wait for it.
+        for _ in range(600):
+            if self.x("app.info").get("toolchain", "ready") == "ready":
+                break
+            time.sleep(2)
+        else:
+            raise IdeError("the toolchain on the device didn't get ready")
+        with open(pidfile, "w") as f:
+            json.dump({"pid": self.proc.pid, "exe": f"android:{d.PKG}"}, f)
+        return self
+
+    def stop(self):
+        self.device.adb("shell", "am", "force-stop", self.device.PKG)
+
+    def screenshot(self, dest):
+        """view.screenshot on the device, then copied here."""
+        tmp = f"{self.device.ROOT}/.usability-shot.png"
+        self.x("view.screenshot", {"path": tmp})
+        for _ in range(50):
+            if self.device.sh(f"test -s {tmp}")[0] == 0:
+                break
+            time.sleep(0.2)
+        time.sleep(0.3)
+        self.device.pull(tmp, dest)

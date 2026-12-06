@@ -19,7 +19,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 
-from core.ide import Ide  # noqa: E402
+from core.ide import AndroidIde, Ide  # noqa: E402
 from core.report import Report  # noqa: E402
 from core.session import Session  # noqa: E402
 from core import app as flow  # noqa: E402
@@ -70,6 +70,8 @@ def main():
     ap.add_argument("--sdk", default=os.path.join(REPO, "crates"), help="PEROXIDE_SDK for new apps")
     ap.add_argument("--exe", help="the IDE (default: target/release/peroxide)")
     ap.add_argument("--list", action="store_true", help="list samples and scenarios")
+    ap.add_argument("--android", metavar="SERIAL", nargs="?", const="",
+                    help="run on an Android device over adb (its serial, or the only one connected)")
     a = ap.parse_args()
 
     scenarios = json.load(open(os.path.join(HERE, "scenarios.json"), encoding="utf-8"))
@@ -85,6 +87,13 @@ def main():
             raise SystemExit(f"no scenario {name!r} (see --list)")
 
     plat = platform()
+    android = a.android is not None
+    if android:
+        os.environ["PEROX_ADB_SERIAL"] = a.android or os.environ.get("PEROX_ADB_SERIAL", "")
+        from core import device
+        device.SERIAL = os.environ["PEROX_ADB_SERIAL"]
+        device.install()
+        plat = "android"
     driver = base.get(plat)
     dump = slintdump(os.path.join(REPO, "target", "release", "slintdump" + (".exe" if os.name == "nt" else "")))
     pidfile = os.path.join(a.root, "ide.pid.json")
@@ -96,6 +105,9 @@ def main():
         scen = scenarios[scen_name]
         pace = a.pace or scen.get("pace", "test")
         work = os.path.join(a.root, "work", scen_name)
+        if android:
+            from core import device
+            work = f"{device.ROOT}/usability/work/{scen_name}"
         os.makedirs(work, exist_ok=True)
         for sample in samples:
             for rep in range(a.repeat):
@@ -108,7 +120,7 @@ def main():
                 settings = {"theme": scen.get("theme", "system"), "new_app_folder": work, "skip_intro": True}
                 if scen.get("zoom"):
                     settings["zoom"] = scen["zoom"]
-                ide = Ide(REPO, run_dir, a.port, settings, a.sdk, a.exe)
+                ide = (AndroidIde if android else Ide)(REPO, run_dir, a.port, settings, a.sdk, a.exe)
                 status = "error"
                 try:
                     ide.start(pidfile)
@@ -116,6 +128,7 @@ def main():
                     driver.zoom = scen.get("zoom") or 1.0
                     driver.attach(ide.pid)
                     s = Session(ide, driver, report, pace)
+                    driver.session = s
                     flow.run_sample(s, REPO, dump, sample, scen, work)
                     status = "fail" if report.count("fail") else "pass"
                 except KeyboardInterrupt:
