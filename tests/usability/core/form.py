@@ -506,12 +506,25 @@ class FormReplay:
                 return
             # In the palette (scrolled to), else the project's components.
             if self.s.find(f"designer.palette.{c['kind']}", "designer.panel.palette", tries=24):
-                self.s.drag(f"designer.palette.{c['kind']}", target)
+                source = f"designer.palette.{c['kind']}"
             elif self.s.find(f"designer.component.{c['kind']}", "designer.panel.palette", tries=24):
-                self.s.drag(f"designer.component.{c['kind']}", target)
+                source = f"designer.component.{c['kind']}"
             else:
                 self.log("gap", f"{pkey(path)}: `{c['kind']}` isn't in the widgets palette or the components")
                 continue
+            count = len(self.tree_at(parent_path)["children"])
+            self.s.drag(source, target)
+            if len(self.tree_at(parent_path)["children"]) == count:
+                # Nothing added at all (rare, cause not found yet: about one drop in a
+                # few hundred, on macOS and Windows). Noted, then dropped again as a
+                # person would, so one lost drop doesn't put every later step off by one.
+                self.log("warn", f"{pkey(path)}: a drop of {c['kind']} on {target} added nothing; dropped again")
+                self.r.screenshot(self.s, f"drop-lost-{pkey(path)[1:]}")
+                try:
+                    target = self.drop_point(parent_path, parent_kind, kids)
+                except NotOnScreen:
+                    pass
+                self.s.drag(source, target)
             if not self.s.find(f"designer.object.{pkey(path)}", "designer.panel.objects"):
                 drawn = {k[len("designer.element."):]: self._rect(k) for k in self.s.keys("designer.element.")}
                 self.log("fail", f"{pkey(path)}: the dropped {c['kind']} isn't in the Objects tree "
