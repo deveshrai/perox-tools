@@ -813,11 +813,13 @@ pub fn soft_keyboard(ctx: &egui::Context, setting: crate::settings::OnScreenKeyb
     SHOWN.store(allow, Ordering::Relaxed);
 }
 
-/// A keyboard Android knows of (USB, Bluetooth, DeX) and that isn't folded away.
+/// A keyboard Android knows of (USB, Bluetooth, a DeX dock's): its configuration says
+/// `qwerty`, keys not hidden (`qwerty/v/v` in `dumpsys activity`). The on-screen keyboard's
+/// own state (`soft`) doesn't count.
 fn keyboard_attached() -> bool {
     use winit::platform::android::activity::ndk::configuration::{Keyboard, KeysHidden};
     APP.get().is_some_and(|app| {
         let c = app.config();
-        c.keyboard() == Keyboard::Qwerty && c.keys_hidden() != KeysHidden::Yes
+        c.keyboard() == Keyboard::Qwerty && c.keys_hidden() == KeysHidden::No
     })
 }
