@@ -112,6 +112,19 @@ impl Harness {
         self.frame(vec![]);
     }
 
+    /// A finger's drag: as `drag`, but lifting ends the pointer in the same frame (a
+    /// touch has no hover after it lifts), as egui gets it on Android.
+    fn touch_drag(&mut self, from: Pos2, to: Pos2) {
+        self.frame(vec![Event::PointerMoved(from), Self::button(from, true)]);
+        for i in 1..=8 {
+            let t = i as f32 / 8.0;
+            self.frame(vec![Event::PointerMoved(from + (to - from) * t)]);
+        }
+        self.frame(vec![Self::button(to, false), Event::PointerGone]);
+        self.frame(vec![]);
+        self.frame(vec![]);
+    }
+
     fn key(&mut self, key: egui::Key) {
         let ev = |pressed| Event::Key {
             key,
@@ -1616,4 +1629,29 @@ fn a_components_model_property_can_be_used_from_code() {
         "{}",
         h.src
     );
+}
+
+/// A finger drops a widget on an Objects tree row too: the drop's place is where the finger
+/// lifted (its hover ends in that same frame; the row's drop missed it on Android).
+#[test]
+fn a_finger_drops_on_the_objects_tree() {
+    const FORM: &str = "export component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        HorizontalLayout { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let to = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the row");
+    let from = h.palette("Button").center();
+    h.touch_drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    let doc = perox_slint::parse(&h.src);
+    let row = &doc.components[0].root.children[0].children[0];
+    assert_eq!(row.children.len(), 1, "{}", h.src);
+    assert_eq!(row.children[0].kind, "Button", "{}", h.src);
 }

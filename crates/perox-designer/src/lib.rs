@@ -2750,7 +2750,9 @@ impl Designer {
         if catalog::is_non_visual(kind) {
             return; // the tray takes those
         }
-        let Some(pos) = ui.ctx().pointer_hover_pos() else {
+        // Where the finger (or pointer) is, even in the frame it lifts: a touch ends its
+        // hover as it lifts, so the hover position is gone just when the drop happens.
+        let Some(pos) = ui.input(|i| i.pointer.interact_pos()) else {
             return;
         };
         let Some((path, row)) = self

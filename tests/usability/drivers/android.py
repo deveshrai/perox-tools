@@ -126,9 +126,16 @@ class AndroidDriver(Driver):
         self.sh(f"input touchscreen tap {px:.0f} {py:.0f}")
 
     def drag(self, x0, y0, x1, y1, duration=0.4):
-        # A finger held a moment, then moved: the designer starts the drag on the move.
-        ms = int(max(duration, 0.6) * 1000)
-        self.sh(f"input touchscreen swipe {x0:.0f} {y0:.0f} {x1:.0f} {y1:.0f} {ms}")
+        """A finger: down, a moment's hold, moved in steps, resting over the target before
+        it lifts (a swipe lifts the instant it arrives, before the Objects tree has seen the
+        dragged widget over a row). One shell command, so the timing holds over adb."""
+        steps = 8
+        cmds = [f"input touchscreen motionevent DOWN {x0:.0f} {y0:.0f}", "sleep 0.15"]
+        for i in range(1, steps + 1):
+            t = i / steps
+            cmds.append(f"input touchscreen motionevent MOVE {x0 + (x1 - x0) * t:.0f} {y0 + (y1 - y0) * t:.0f}")
+        cmds += ["sleep 0.4", f"input touchscreen motionevent UP {x1:.0f} {y1:.0f}"]
+        self.sh("; ".join(cmds))
 
     def scroll(self, px, py, lines):
         self.sh(f"input mouse scroll {px:.0f} {py:.0f} --axis VSCROLL,{lines}")
