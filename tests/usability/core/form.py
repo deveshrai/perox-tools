@@ -310,10 +310,11 @@ class FormReplay:
         self.s.click(f"designer.field.expose.{prop}", settle=0.8)
         el = self.tree_at(path)
         name = f"{el['id']}_{prop}".replace("-", "_") if el["id"] else None
-        # Made, or not: the window declares it now.
-        if not name or not re.search(rf"property\s*<[^>]+>\s*{re.escape(name)}\s*<=>", "\n".join(self.file_lines())):
+        # Made, or not: the window declares it now (`<=> id.prop`, or, for a property
+        # that had a value, the value moved there and the element bound to it).
+        if not name or not re.search(rf"property\s*<[^>]+>\s*{re.escape(name)}\s*(<=>|:|;)", "\n".join(self.file_lines())):
             self.save()
-        if not name or not re.search(rf"property\s*<[^>]+>\s*{re.escape(name)}\s*<=>", "\n".join(self.file_lines())):
+        if not name or not re.search(rf"property\s*<[^>]+>\s*{re.escape(name)}\s*(<=>|:|;)", "\n".join(self.file_lines())):
             self.log("fail", f"{pkey(path)} {kind}.{prop}: 'use from code' made no property (for root.{orig})")
             return
         self.exposed[orig] = name
