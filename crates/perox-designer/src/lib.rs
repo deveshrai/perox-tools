@@ -458,10 +458,11 @@ impl Designer {
                             sidebar::collapse_button(ui, sidebar::OBJECTS, false)
                         });
                     });
-                    // Both ways: a deep tree's rows (indents and long names) are wider
-                    // than the panel, and a row that doesn't fit widened the panel to its
-                    // limit, squeezing the canvas.
-                    egui::ScrollArea::both()
+                    // Up and down only: a row too long for the panel is cut short
+                    // (tree_node). One that didn't fit widened the panel to its limit,
+                    // squeezing the canvas; scrolling sideways slid the shallow rows out
+                    // of sight.
+                    egui::ScrollArea::vertical()
                         .id_salt("objects")
                         .max_height(ui.available_height() * 0.45)
                         .auto_shrink([false, true])
@@ -4650,14 +4651,16 @@ fn tree_node(
     let mut row = |ui: &mut egui::Ui| {
         let r = ui.add(
             egui::Button::selectable(is_sel, (catalog::icon(&el.kind).image(ui), text.clone()))
+                // Cut short with "…" at the panel's edge: a deep row's indent and a long
+                // name would otherwise be wider than the panel and widen it.
+                .truncate()
                 .sense(Sense::click_and_drag()),
         );
         // Dragged to another row: moved there (the root stays).
         if r.drag_started() && !path.is_empty() {
             DragAndDrop::set_payload(ui.ctx(), Drag::Move(path.clone()));
         }
-        // Up or down to it only: a sideways jump to a deep row slid the shallower rows
-        // out of sight (and from under a drop aimed at one).
+        // Up or down to it only (the tree doesn't scroll sideways).
         if reveal == Some(path.as_slice()) {
             let x = ui.clip_rect().x_range();
             ui.scroll_to_rect(Rect::from_x_y_ranges(x, r.rect.y_range()), None);
