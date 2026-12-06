@@ -1416,3 +1416,85 @@ fn a_field_below_the_inspectors_view_says_so() {
         "under the inspector's view: {below:?}"
     );
 }
+
+/// A project component's callback with a parameter is wired with it: Segmented's
+/// `picked(int)` forwards the index (it was wired as `root.pick()`, declared with none).
+#[test]
+fn a_components_event_forwards_its_parameters() {
+    const FORM: &str = "component Seg inherits Rectangle {\n    callback picked(int);\n}\nexport component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        Seg { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Seg's row");
+    h.click(row);
+    h.frame(vec![]);
+    let at = h
+        .designer
+        .layout
+        .fields
+        .iter()
+        .find(|(k, _)| k == "on picked")
+        .map(|(_, r)| r.center())
+        .expect("on picked");
+    h.click(at);
+    h.frame(vec![Event::Text("pick".into())]);
+    h.key(egui::Key::Enter);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(
+        h.src.contains("picked(arg0) => { root.pick(arg0); }"),
+        "{}",
+        h.src
+    );
+    assert!(h.src.contains("callback pick(arg0: int);"), "{}", h.src);
+}
+
+/// "Use from code" on a project component's property declares it with the component's
+/// own type (a Gauge's `value`: it did nothing).
+#[test]
+fn a_components_property_can_be_used_from_code() {
+    const FORM: &str = "component Gauge inherits Rectangle {\n    in property <float> value;\n    in property <color> tint;\n}\nexport component W inherits Window {\n    width: 400px;\n    height: 300px;\n    VerticalLayout {\n        gauge := Gauge { }\n    }\n}\n";
+    let mut h = Harness::new(FORM);
+    let row = h
+        .designer
+        .layout
+        .objects
+        .iter()
+        .find(|(p, _)| p == &vec![0, 0])
+        .map(|(_, r)| r.center())
+        .expect("the Gauge's row");
+    h.click(row);
+    h.frame(vec![]);
+    for prop in ["value", "tint"] {
+        let at = h
+            .designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| *k == format!("expose.{prop}"))
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("expose.{prop}"));
+        h.click(at);
+        for _ in 0..3 {
+            h.frame(vec![]);
+        }
+    }
+    assert!(
+        h.src
+            .contains("in-out property <float> gauge_value <=> gauge.value;"),
+        "{}",
+        h.src
+    );
+    assert!(
+        h.src
+            .contains("in-out property <color> gauge_tint <=> gauge.tint;"),
+        "{}",
+        h.src
+    );
+}

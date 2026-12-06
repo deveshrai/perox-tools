@@ -3605,7 +3605,18 @@ impl Designer {
         if ui.add(b).on_hover_text(tip).clicked() {
             let result = match exposed {
                 Some(_) => unexpose_property(source, comp, path, &spec.name),
-                None => expose_property(source, comp, path, &spec.name),
+                // A project component's property: its declared type (`color`, not the
+                // `brush` its field edits), which the `<=>` must match.
+                None => {
+                    let declared =
+                        components::definition(&self.file, source, &el.kind).and_then(|d| {
+                            d.properties
+                                .iter()
+                                .find(|p| p.name == spec.name)
+                                .and_then(|p| p.ty.clone())
+                        });
+                    expose_property_as(source, comp, path, &spec.name, None, declared.as_deref())
+                }
             }
             .map(|new| edit::diff(source, &new));
             self.apply(actions, result);
@@ -4265,7 +4276,9 @@ impl Designer {
         method: &str,
         actions: &mut Vec<Action>,
     ) -> bool {
-        let result = wire_event(source, &c.name, path, event.name, method);
+        // The event as the inspector lists it: a project component's callbacks have
+        // their parameters there, not in the catalog.
+        let result = wire_event_with(source, &c.name, path, event.name, event.params, method);
         self.apply_text(actions, source, result)
     }
 
@@ -4326,6 +4339,18 @@ pub fn wire_event(
         .iter()
         .find(|e| e.name == event)
         .map_or(&[], |e| e.params);
+    wire_event_with(source, comp, path, event, params, method)
+}
+
+/// [`wire_event`] with the event's parameters given (a project component's callback's).
+pub fn wire_event_with(
+    source: &str,
+    comp: &str,
+    path: &[usize],
+    event: &str,
+    params: &[(&str, &str)],
+    method: &str,
+) -> Result<String, EditError> {
     let names: Vec<&str> = params.iter().map(|(n, _)| *n).collect();
     let decl: Vec<(Option<&str>, &str)> = params.iter().map(|(n, t)| (Some(*n), *t)).collect();
     let body = format!("root.{method}({});", names.join(", "));
