@@ -16,6 +16,21 @@ NON_VISUAL = ("Timer", "MenuBar")
 # Parents that place their children themselves; anything else places them freely.
 LAYOUTS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
            "GridLayout")
+def forwards(h):
+    """Whether a handler is one the designer can wire: `root.x(...)` called with just the
+    event's own parameters (`picked(index) => { root.size_picked(index); }`, a Button's
+    `clicked => { root.x(); }`). The designer's Action menu and on-event fields forward the
+    event's parameters, so a call with other arguments (`root.sugar_changed(-1)`,
+    `root.drink_picked(d.name)`) is typed, with its callback's declaration."""
+    m = re.match(r"^root\.(\w+)\((.*)\);?$", h["body"].strip())
+    hm = re.match(r"^\s*[\w-]+\s*(?:\(([^)]*)\))?\s*=>", h["source"])
+    if not m or not hm:
+        return False
+    args = [a.strip() for a in m.group(2).split(",") if a.strip()]
+    params = [a.strip() for a in (hm.group(1) or "").split(",") if a.strip()]
+    return args == params
+
+
 # Built-in parents that place children freely (by x and y).
 FREE = ("Rectangle", "Window", "Dialog", "PopupWindow", "TouchArea", "Flickable", "ContextMenuArea",
         "Tab", "GroupBox", "ScrollView", "")
@@ -308,13 +323,7 @@ class FormReplay:
             self.code_later.append((path, h["source"]))
             return
         cb = m.group(1)
-        # The designer's wiring forwards the event's own parameters (`picked(index)` makes
-        # `root.size_picked(index)`, a Button's `clicked` makes `root.x()`): a call with
-        # other arguments (`root.sugar_changed(-1)`, `root.drink_picked(d.name)`) is typed.
-        args = [a.strip() for a in m.group(2).split(",") if a.strip()]
-        hm = re.match(r"^\s*[\w-]+\s*(?:\(([^)]*)\))?\s*=>", h["source"])
-        params = [a.strip() for a in (hm.group(1) or "").split(",") if a.strip()] if hm else None
-        if params is None or args != params:
+        if not forwards(h):
             self.code_later.append((path, h["source"]))
             return
         if kind in ("Button", "MenuItem"):
@@ -553,9 +562,10 @@ class FormReplay:
 
         def handlers(e):
             for h in e["handlers"]:
-                m = re.match(r"^root\.(\w+)\(", h["body"].strip())
-                if m and re.match(r"^root\.(\w+)\((.*)\);?$", h["body"].strip()):
-                    wired.add(m.group(1))
+                # Only those the designer wires (which declares their callback too): the
+                # call forwards the event's own parameters (see wire()).
+                if forwards(h):
+                    wired.add(re.match(r"^root\.(\w+)\(", h["body"].strip()).group(1))
             for c in e["children"]:
                 handlers(c)
 
