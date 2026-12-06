@@ -333,7 +333,10 @@ class CodeTyper:
             buf = self.buffer().split("\n")
             line, col = self.cursor()
             # Up to the cursor: what follows it is what the editor closed (`{}`).
-            if buf[line - 1][:col - 1].rstrip() != want.rstrip():
+            # (The whole line as wanted is right too: the cursor can stop before an
+            # editor-closed `}` it typed over.)
+            if (buf[line - 1][:col - 1].rstrip() != want.rstrip()
+                    and buf[line - 1].rstrip() != want.rstrip()):
                 self.r.log("fail", f"typed {want.strip()!r}, the line is {buf[line - 1]!r}")
                 self.misses = getattr(self, "misses", 0) + 1
                 if self.misses == 1:

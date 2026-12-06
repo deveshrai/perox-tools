@@ -655,6 +655,15 @@ class FormReplay:
         typer.type_lines(block, newline_first=True)
         self.s.press("return")
         time.sleep(0.2)
+        # The brace came down with the space that was before it (`it; }`): that space
+        # goes, so the brace sits at the element's depth.
+        for _ in range(4):
+            ln, col = typer.cursor()
+            rest = typer.buffer().split("\n")[ln - 1][col - 1:]
+            if not rest.startswith(" "):
+                break
+            self.s.press("fdelete")
+            time.sleep(0.08)
 
     def _rect(self, key):
         try:
