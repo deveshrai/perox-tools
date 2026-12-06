@@ -458,7 +458,10 @@ impl Designer {
                             sidebar::collapse_button(ui, sidebar::OBJECTS, false)
                         });
                     });
-                    egui::ScrollArea::vertical()
+                    // Both ways: a deep tree's rows (indents and long names) are wider
+                    // than the panel, and a row that doesn't fit widened the panel to its
+                    // limit, squeezing the canvas.
+                    egui::ScrollArea::both()
                         .id_salt("objects")
                         .max_height(ui.available_height() * 0.45)
                         .auto_shrink([false, true])

@@ -1655,3 +1655,36 @@ fn a_finger_drops_on_the_objects_tree() {
     assert_eq!(row.children.len(), 1, "{}", h.src);
     assert_eq!(row.children[0].kind, "Button", "{}", h.src);
 }
+
+/// A deep tree (indents, long names) scrolls inside the Objects panel: a row wider than
+/// the panel used to widen it to its limit, squeezing the canvas (Nutrition Tracker).
+#[test]
+fn a_deep_tree_does_not_widen_the_objects_panel() {
+    let mut body = String::from("Text { text: \"x\"; }");
+    for d in 0..9 {
+        body = format!(
+            "very_long_name_number_{d} := VerticalLayout {{ if root.picking_something_long : the_long_scrim_{d} := Rectangle {{ }} {body} }}"
+        );
+    }
+    let src = format!(
+        "export component W inherits Window {{\n    in property <bool> picking-something-long;\n    width: 600px;\n    height: 400px;\n    {body}\n}}\n"
+    );
+    let mut h = Harness::new(&src);
+    h.designer.selected = Some(vec![0, 1, 1, 1, 1, 1, 1, 1, 1]);
+    for _ in 0..30 {
+        h.frame(vec![]);
+    }
+    let objects = h
+        .designer
+        .layout
+        .panels
+        .iter()
+        .find(|(n, _)| *n == "objects")
+        .map(|(_, r)| *r)
+        .expect("the Objects panel");
+    assert!(
+        objects.width() < 320.0,
+        "the panel widened to {}",
+        objects.width()
+    );
+}
