@@ -697,7 +697,10 @@ class FormReplay:
         ids(main["root"])
         decls = self.plan_declarations(main)
         name = main["name"] if component else self.made_name()
-        top = dump(self.slintdump, original_file)["top_level"] if component else []
+        # The file's structs, globals and enums (a main window's own `struct Fact` too),
+        # less what the template's form already has.
+        have_top = set(dump(self.slintdump, self.form)["top_level"])
+        top = [t for t in dump(self.slintdump, original_file)["top_level"] if t not in have_top]
         self.select("#")
         self.remove_template_declarations(main)
         # Not again what the template already declares, word for word.
