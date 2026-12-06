@@ -38,7 +38,8 @@ def place_window(s, scenario):
     want = {"x": x, "y": y, "w": w, "h": h}
     got = d.set_window_bounds(x, y, w, h)
     off = max(abs(got[k] - want[k]) for k in want)
-    level = "warn" if off > 2 else "info"
+    # Android apps fill the screen: nothing to place.
+    level = "warn" if off > 2 and d.name != "android" else "info"
     s.report.log(level, f"window {fmt(got)} (asked {fmt(want)}) on display {idx} {fmt(area)}")
     time.sleep(0.8)
     return got

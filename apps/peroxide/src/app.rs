@@ -930,6 +930,24 @@ impl PeroxApp {
                             }
                         }
                     });
+                    // The on-screen keyboard (PeroxIDE on Android).
+                    #[cfg(target_os = "android")]
+                    {
+                        use crate::settings::OnScreenKeyboard;
+                        let now = self.state.settings.android.on_screen_keyboard;
+                        ui.horizontal_wrapped(|ui| {
+                            ui.label("On-screen keyboard:");
+                            for (k, label) in [
+                                (OnScreenKeyboard::Automatic, "When a text field is tapped"),
+                                (OnScreenKeyboard::Off, "Off (I use a keyboard)"),
+                            ] {
+                                if ui.radio(now == k, label).clicked() && now != k {
+                                    self.state.settings.android.on_screen_keyboard = k;
+                                    self.state.settings.save();
+                                }
+                            }
+                        });
+                    }
                     ui.add_space(8.0);
                     ui.heading("MCP server");
                     ui.separator();
@@ -1415,6 +1433,9 @@ impl eframe::App for PeroxApp {
             self.state.settings.save();
         }
         self.frame_ui(ui);
+        // The on-screen keyboard only for a tap on a text field (see android.rs).
+        #[cfg(target_os = "android")]
+        crate::android::soft_keyboard(ui.ctx(), self.state.settings.android.on_screen_keyboard);
         self.state.perf.record(start, start.elapsed());
         self.state.perf.tick(ui.ctx());
         self.state.perf.show(ui.ctx());

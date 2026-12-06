@@ -120,6 +120,10 @@ def main():
                 settings = {"theme": scen.get("theme", "system"), "new_app_folder": work, "skip_intro": True}
                 if scen.get("zoom"):
                     settings["zoom"] = scen["zoom"]
+                if android:
+                    # Keys come from a keyboard here (adb's): the on-screen one stays down,
+                    # as for a person with a keyboard attached.
+                    settings["android"] = {"on_screen_keyboard": "off"}
                 ide = (AndroidIde if android else Ide)(REPO, run_dir, a.port, settings, a.sdk, a.exe)
                 status = "error"
                 try:

@@ -53,6 +53,19 @@ pub struct AndroidSettings {
     /// The device to run on, by its Wireless debugging name (`adb-<serial>-<id>`);
     /// `None`: the device PeroxIDE runs on.
     pub device: Option<String>,
+    /// When the on-screen keyboard comes up for a text field.
+    pub on_screen_keyboard: OnScreenKeyboard,
+}
+
+/// When the on-screen keyboard comes up (PeroxIDE on Android).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnScreenKeyboard {
+    /// When a text field is tapped, unless a keyboard is attached.
+    #[default]
+    Automatic,
+    /// Never: keys come from a keyboard Android doesn't report (or another program).
+    Off,
 }
 
 /// The IDE's colours (Settings › Appearance).

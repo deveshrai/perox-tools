@@ -768,3 +768,56 @@ pub fn open_developer_options() -> Result<(), String> {
     })
     .map_err(|e| e.to_string())
 }
+
+/// Whether the on-screen keyboard may come up this frame. egui asks for it whenever a
+/// text field has the keyboard focus; on Android that would bring it up for focus the
+/// IDE moves itself (a file opening in the editor, Enter moving on to the next field) and
+/// while a keyboard is attached. It comes up only for a tap on the focused field, stays
+/// while that field keeps the focus, and never when a keyboard is attached or Settings
+/// turns it off. (Keys still reach the field: they come as key events, not through it.)
+pub fn soft_keyboard(ctx: &egui::Context, setting: crate::settings::OnScreenKeyboard) {
+    use std::sync::Mutex;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::time::{Duration, Instant};
+    static SHOWN: AtomicBool = AtomicBool::new(false);
+    // Where the last finger (or mouse) went down or up, and when: the field takes the
+    // focus in that frame or the next.
+    static TAP: Mutex<Option<(Instant, egui::Pos2)>> = Mutex::new(None);
+    let mut tap = TAP.lock().unwrap_or_else(|e| e.into_inner());
+    ctx.input(|i| {
+        for e in &i.events {
+            match e {
+                egui::Event::PointerButton { pos, .. } => *tap = Some((Instant::now(), *pos)),
+                egui::Event::Touch {
+                    pos,
+                    phase: egui::TouchPhase::Start | egui::TouchPhase::End,
+                    ..
+                } => *tap = Some((Instant::now(), *pos)),
+                _ => {}
+            }
+        }
+    });
+    let Some(field) = ctx.output(|o| o.ime.as_ref().map(|i| i.rect)) else {
+        SHOWN.store(false, Ordering::Relaxed);
+        return;
+    };
+    let tapped = tap.is_some_and(|(at, pos)| {
+        at.elapsed() < Duration::from_millis(500) && field.expand(4.0).contains(pos)
+    });
+    let allow = setting == crate::settings::OnScreenKeyboard::Automatic
+        && !keyboard_attached()
+        && (SHOWN.load(Ordering::Relaxed) || tapped);
+    if !allow {
+        ctx.output_mut(|o| o.ime = None);
+    }
+    SHOWN.store(allow, Ordering::Relaxed);
+}
+
+/// A keyboard Android knows of (USB, Bluetooth, DeX) and that isn't folded away.
+fn keyboard_attached() -> bool {
+    use winit::platform::android::activity::ndk::configuration::{Keyboard, KeysHidden};
+    APP.get().is_some_and(|app| {
+        let c = app.config();
+        c.keyboard() == Keyboard::Qwerty && c.keys_hidden() != KeysHidden::Yes
+    })
+}
