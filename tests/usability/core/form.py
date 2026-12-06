@@ -609,10 +609,35 @@ class FormReplay:
             close = el["close_line"]
             indent = len(lines[close - 1]) - len(lines[close - 1].lstrip()) + 4
             block = [(" " * indent + l.rstrip()) if l.strip() else "" for l in reindent(source)]
-            typer.insert_after(close - 1, block)
+            if el.get("open_line") == close:
+                # A one-line element (`Button { text: "+"; }`): its closing brace shares
+                # the line with the rest. The code goes inside it, before that brace, on
+                # lines of its own (Enter, the code, Enter), as a person opens it up.
+                self.type_inside_one_line(typer, close, block)
+            else:
+                typer.insert_after(close - 1, block)
             self.save()
         self.source_view(False)
         self.log("info", f"typed {len(self.code_later)} pieces of code in the Source view")
+
+    def type_inside_one_line(self, typer, line, block):
+        """Opens up the one-line element on `line` (1-based) before its closing brace and
+        types `block` there."""
+        if not typer.focus():
+            self.log("fail", f"line {line}: the editor didn't take the keyboard")
+            return
+        typer.goto(line)
+        self.s.press("end")
+        time.sleep(0.1)
+        text = typer.buffer().split("\n")[line - 1]
+        # Back over the closing brace (and any spaces before it).
+        back = len(text) - len(text.rstrip()[:-1].rstrip())
+        for _ in range(back):
+            self.s.press("left")
+            time.sleep(0.05)
+        typer.type_lines(block, newline_first=True)
+        self.s.press("return")
+        time.sleep(0.2)
 
     def _rect(self, key):
         try:

@@ -999,11 +999,40 @@ impl Lsp {
             return;
         };
         let manifest = root.join("Cargo.toml");
-        self.diagnostics
-            .entry(manifest.clone())
-            .or_default()
-            .retain(|p| p.source != HEALTH_SOURCE);
+        // The last health's problems, wherever they were (a form's errors are in its file).
+        for problems in self.diagnostics.values_mut() {
+            problems.retain(|p| p.source != HEALTH_SOURCE);
+        }
+        self.diagnostics.retain(|_, v| !v.is_empty());
         if let Some((severity, message)) = &health {
+            // A form that doesn't compile stops the build script, so rust-analyzer can't
+            // load the project: each of the form's errors, at its line, as the build
+            // shows them (`error: app@0.1.0: /p/ui/main_window.slint:269: …`).
+            // (One per `error: `, with or without line breaks between them.)
+            let errors = message.split("error: ").skip(1).filter_map(|e| {
+                slint_error(&format!("error: {}", e.lines().next().unwrap_or("").trim()))
+            });
+            for (file, line, text) in errors {
+                let path = if Path::new(&file).is_absolute() {
+                    PathBuf::from(&file)
+                } else {
+                    root.join(&file)
+                };
+                self.diagnostics
+                    .entry(path.clone())
+                    .or_default()
+                    .push(Problem {
+                        path,
+                        line: line.saturating_sub(1),
+                        col: 0,
+                        end_line: line.saturating_sub(1),
+                        end_col: 0,
+                        severity: Severity::Error,
+                        message: text,
+                        source: HEALTH_SOURCE.into(),
+                        raw: Value::Null,
+                    });
+            }
             let message = message
                 .lines()
                 .map(str::trim)
@@ -1761,5 +1790,49 @@ mod tests {
     fn utf16_columns() {
         assert_eq!(utf16_to_col("a😀b", 3), 2);
         assert_eq!(utf16_to_col("abc", 9), 3);
+    }
+}
+
+/// A form's error in cargo's build output: `error: app@0.1.0: /p/ui/x.slint:2: message`
+/// (the package part is optional) as (file, line from 1, message).
+fn slint_error(line: &str) -> Option<(String, usize, String)> {
+    let rest = line.trim().strip_prefix("error: ")?;
+    let rest = match rest.split_once(": ") {
+        Some((pkg, after)) if pkg.contains('@') && !pkg.contains('/') && !pkg.contains('\\') => {
+            after
+        }
+        _ => rest,
+    };
+    let i = rest.find(".slint:")?;
+    let file = rest[..i + 6].to_owned();
+    let (num, message) = rest[i + 7..].split_once(": ")?;
+    Some((file, num.trim().parse().ok()?, message.trim().to_owned()))
+}
+
+#[cfg(test)]
+mod slint_error_tests {
+    use super::slint_error;
+
+    #[test]
+    fn a_forms_error_in_the_build_output_is_found() {
+        assert_eq!(
+            slint_error(
+                "error: barista@0.1.0: /w/barista/ui/main_window.slint:269: 'clicked' is not a callback in HorizontalLayout"
+            ),
+            Some((
+                "/w/barista/ui/main_window.slint".into(),
+                269,
+                "'clicked' is not a callback in HorizontalLayout".into()
+            ))
+        );
+        assert_eq!(
+            slint_error(r"error: app@0.1.0: C:\w\app\ui\x.slint:2: Parse error"),
+            Some((r"C:\w\app\ui\x.slint".into(), 2, "Parse error".into()))
+        );
+        assert_eq!(slint_error("error: build script logged errors"), None);
+        assert_eq!(
+            slint_error("warning: Cargo.toml: file found in multiple targets"),
+            None
+        );
     }
 }
