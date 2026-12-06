@@ -463,15 +463,18 @@ class FormReplay:
         horiz = parent_kind in HORIZONTAL or parent_kind in ("GridBox", "GridLayout")
         if kids[-1] not in CONTAINERS:
             return (last, 0.92, 0.5) if horiz else (last, 0.5, 0.92)
-        # The room after the last child (points).
+        # The room after the last child (points). A finger needs more than a pointer: egui
+        # gives a touch a wider reach, so a narrow gap takes the drop into the container
+        # beside it.
+        least = 12 if self.s.driver.name == "android" else 3
         if horiz:
             gap = (P["x"] + P["w"]) - (L["x"] + L["w"])
-            if gap < 3:
+            if gap < least:
                 self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
                 return self.tree_target(parent_path)
             return (parent, ((L["x"] + L["w"] + gap / 2) - P["x"]) / P["w"], 0.5)
         gap = (P["y"] + P["h"]) - (L["y"] + L["h"])
-        if gap < 3:
+        if gap < least:
             self.log("info", f"{pkey(parent_path)}: no room after its last child; dropped on its row in the Objects tree")
             return self.tree_target(parent_path)
         return (parent, 0.5, ((L["y"] + L["h"] + gap / 2) - P["y"]) / P["h"])
