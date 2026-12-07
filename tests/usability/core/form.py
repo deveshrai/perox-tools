@@ -5,6 +5,12 @@ code" toggle. What the designer can't do is logged as a gap (left for the Source
 what goes wrong is a failure. Then the result is compared with the original."""
 import json, os, re, subprocess, time
 
+
+def unesc(v):
+    """`\\u{b7}` read as `·`: the same string (Android types the escape, adb's input
+    being ASCII only)."""
+    return re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m.group(1), 16)), v) if isinstance(v, str) else v
+
 from core.code import CodeTyper
 from core.session import NotOnScreen
 
@@ -223,7 +229,7 @@ class FormReplay:
             self.s.type_field(name, value)
             self.s.pause(0.6)
             got = self.tree_at(path)["props"].get(name)
-            if (got or "").replace(" ", "") == value.replace(" ", ""):
+            if unesc(got or "").replace(" ", "") == value.replace(" ", ""):
                 return True
         if not self.has_field(f"bind.{name}"):
             self.log("gap", f"{pkey(path)} {kind}.{name}: no way to bind it to `{value[:60]}` in the inspector")
@@ -243,9 +249,9 @@ class FormReplay:
             self.s.press("return")
             self.s.pause(0.6)
             got = self.tree_at(path)["props"].get(name)
-            if (got or "").replace(" ", "") == value.replace(" ", ""):
+            if unesc(got or "").replace(" ", "") == value.replace(" ", ""):
                 break
-        if (got or "").replace(" ", "") != value.replace(" ", ""):
+        if unesc(got or "").replace(" ", "") != value.replace(" ", ""):
             self.log("fail", f"{pkey(path)} {kind}.{name}: bound to `{value[:60]}`, the form has `{got}`")
             return False
         return True
@@ -868,11 +874,6 @@ class FormReplay:
     def compare(self, main):
         """The original against what was made (both as saved)."""
         got = next(c for c in dump(self.slintdump, self.form)["components"] if c["name"] == main["name"])
-
-        # `\u{b7}` and `·` are the same string (Android types the escape: adb's input
-        # is ASCII only).
-        def unesc(v):
-            return re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m.group(1), 16)), v) if isinstance(v, str) else v
 
         def flat(e, path=()):
             yield (list(path), e["kind"], e["id"], sorted((k, unesc(v)) for k, v in e["props"]),
