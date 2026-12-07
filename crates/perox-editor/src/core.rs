@@ -128,6 +128,14 @@ impl EditorCore {
     /// Types text at every cursor (replacing selections), with bracket auto-pairing
     /// and over-typing of closers for single characters.
     pub fn type_text(&mut self, text: &str) {
+        self.type_text_in(text, false);
+    }
+
+    /// [`type_text`](Self::type_text), told whether the cursor is in a string or a
+    /// comment (the view knows from the syntax tree): a `"` typed there closes or is
+    /// part of it, so it isn't paired. (`r#"…"#` across lines: the closing `"` got a
+    /// second one after it.)
+    pub fn type_text_in(&mut self, text: &str, in_string: bool) {
         let mut chars = text.chars();
         let single = match (chars.next(), chars.next()) {
             (Some(c), None) => Some(c),
@@ -163,8 +171,8 @@ impl EditorCore {
                     let next_ok = next.is_none_or(|n| {
                         n.is_whitespace() || matches!(n, ')' | ']' | '}' | ',' | ';')
                     });
-                    let quote_ok =
-                        c != '"' || prev.is_none_or(|p| !p.is_alphanumeric() && p != '"');
+                    let quote_ok = c != '"'
+                        || (!in_string && prev.is_none_or(|p| !p.is_alphanumeric() && p != '"'));
                     if next_ok && quote_ok {
                         return Some((Change::replace(r, format!("{c}{close}")), 1, None));
                     }

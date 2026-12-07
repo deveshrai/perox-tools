@@ -1453,7 +1453,17 @@ fn close_popups(st: &mut EditorState) {
 }
 
 fn type_and_trigger(st: &mut EditorState, text: &str, recency: &Recency, out: &mut Output) {
-    st.core.type_text(text);
+    let head = st.core.sels.primary().head;
+    let in_string = st
+        .syntax
+        .as_ref()
+        .is_some_and(|s| s.is_in_comment_or_string(st.core.doc.rope().char_to_byte(head)))
+        || (st.lang == Lang::Rust
+            && text == "\""
+            && crate::syntax::rust_open_string_or_comment(
+                &st.core.doc.rope().slice(..head).to_string(),
+            ));
+    st.core.type_text_in(text, in_string);
     st.sync();
     st.reveal = true;
     let mut chars = text.chars();
@@ -2055,6 +2065,31 @@ pub fn markdown(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Closing a raw string typed over several lines (not closed yet): the `"` isn't
+    /// paired with a second one (a usability run's line ended `]}"#;"`). A `"` opening a
+    /// string in code still is.
+    #[test]
+    fn a_quote_in_a_string_is_not_paired() {
+        let recency = crate::completion::Recency::default();
+        let text = "fn f() {\n    let s = r#\"\n{\"a\": 1}]}";
+        let mut st = EditorState::new(text, Lang::Rust);
+        let end = st.core.doc.len_chars();
+        st.core.set_cursor(end, false);
+        st.type_text("\"", &recency);
+        st.type_text("#", &recency);
+        st.type_text(";", &recency);
+        assert!(
+            st.core.doc.text().ends_with("]}\"#;"),
+            "{:?}",
+            st.core.doc.text()
+        );
+        // In code: paired as before.
+        let mut st = EditorState::new("fn f() { g(); }", Lang::Rust);
+        st.core.set_cursor(11, false);
+        st.type_text("\"", &recency);
+        assert_eq!(st.core.doc.text(), "fn f() { g(\"\"); }");
+    }
 
     /// Deleting lines with a key mustn't leave that frame drawing lines that are gone
     /// (it panicked on a tablet: "line index 3, line count 2").
