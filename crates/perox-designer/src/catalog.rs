@@ -305,6 +305,11 @@ pub const KINDS: &[Kind] = &[
             p("checkable", Bool, "Stays down when clicked"),
             p("checked", Bool, ""),
             p("icon", Image, "Shown before the text"),
+            p(
+                "colorize-icon",
+                Bool,
+                "Tints the icon with the text's colour",
+            ),
         ],
         events: &[e("clicked", &[])],
     },
@@ -1067,5 +1072,17 @@ mod tests {
         set_custom_containers(vec![("Panel".into(), "Rectangle".into())]);
         assert!(accepts("Panel", "Text") && is_free("Panel"));
         set_custom_containers(Vec::new());
+    }
+
+    /// A Button's icon tint is set in the inspector (Expense Tracker's icon buttons;
+    /// the usability suite found no field for it).
+    #[test]
+    fn a_button_offers_colorize_icon() {
+        let b = kind("Button").unwrap();
+        assert!(
+            b.props
+                .iter()
+                .any(|p| p.name == "colorize-icon" && matches!(p.kind, PropKind::Bool))
+        );
     }
 }
