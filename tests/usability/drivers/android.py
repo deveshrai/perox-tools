@@ -148,8 +148,13 @@ class AndroidDriver(Driver):
         self._guarded = time.time()
 
     def _keys_ok(self):
+        # Checked at most every 1.5 s, as clicks are (each check is a `dumpsys` over adb,
+        # which cost more than the key itself).
+        if time.time() - getattr(self, "_keys_checked", 0) < 1.5:
+            return
         if not self.is_front():
             raise RuntimeError(f"PeroxIDE isn't in front ({self.who_is_front()}): no keys")
+        self._keys_checked = time.time()
 
     # Input
 
