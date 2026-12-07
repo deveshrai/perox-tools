@@ -213,6 +213,12 @@ impl Popup {
                 // in place of the line break.
                 if !typed.is_empty() && it.filter_text == typed {
                     s += 1000;
+                    // Of names that are exactly it, the local variable: after `= args` the
+                    // `args` in scope, not `std::env::args()` taken a few lines up (Enter
+                    // then took the call instead of making the line break).
+                    if it.kind == Kind::Variable {
+                        s += 50;
+                    }
                 }
                 if it.deprecated {
                     s -= 15;
@@ -321,6 +327,23 @@ mod tests {
         let mut p = Popup::new(items, 0, false);
         p.filter("r", &recency);
         assert_eq!(p.items[p.shown[0]].label, "r");
+    }
+
+    /// A local variable typed in full beats a function of the same name taken lately
+    /// (`args` in scope over `std::env::args()`).
+    #[test]
+    fn the_variable_beats_a_recent_function_of_its_name() {
+        let mut f = item("args", "0000");
+        f.kind = Kind::Function;
+        let mut v = item("args", "0001");
+        v.kind = Kind::Variable;
+        let mut recency = Recency::default();
+        for _ in 0..20 {
+            recency.record("args");
+        }
+        let mut p = Popup::new(vec![f, v], 0, false);
+        p.filter("args", &recency);
+        assert_eq!(p.items[p.shown[0]].kind, Kind::Variable);
     }
 
     #[test]
