@@ -233,15 +233,20 @@ def collapse(s, names):
 def open_file(s, rel):
     """Opens a project file as a person does: its row in the explorer when it's showing,
     else quick open (Cmd/Ctrl+P, the name, Enter). Checks the editor has it."""
-    if s.on_screen(f"explorer.{rel}"):
-        s.click(f"explorer.{rel}", settle=1.5)
-    else:
+    def quick_open():
         s.press("p", "primary")
         time.sleep(0.6)
         s.type_text(os.path.basename(rel))
         time.sleep(0.8)
         s.press("return")
         time.sleep(1.5)
+
+    by_row = s.on_screen(f"explorer.{rel}")
+    if by_row:
+        s.click(f"explorer.{rel}", settle=1.5)
+    else:
+        quick_open()
+
     def editing():
         if rel.endswith(".slint"):
             return s.on_screen("designer.panel.canvas") or s.on_screen("panel.editor")
@@ -252,6 +257,11 @@ def open_file(s, rel):
     # Opening should be at once; the first Rust file of a fresh IDE also starts
     # rust-analyzer (seen taking over 10 s on Windows): waited for, and timed.
     t0 = time.time()
+    if by_row and not wait_until(editing, 5):
+        # The explorer's rows moved under the click (files just put in the folder
+        # appeared above it: `ai.rs` opened, not `main.rs`): by name instead.
+        s.report.log("warn", f"clicking {rel} in the explorer opened something else; quick open instead")
+        quick_open()
     ok = wait_until(editing, 60)
     took = time.time() - t0
     if not ok:
@@ -388,6 +398,9 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     if first:
         copy_finished(repo, sample, app, start)
         r.log("info", f"started at `{start}`: the stages before it copied from the sample")
+        # The explorer shows files put in on disk a moment later: given that moment, so
+        # its rows don't move under the first click.
+        time.sleep(3)
 
     if doing("parts"):
         r.step("parts")
