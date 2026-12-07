@@ -72,7 +72,15 @@ def main():
     ap.add_argument("--list", action="store_true", help="list samples and scenarios")
     ap.add_argument("--android", metavar="SERIAL", nargs="?", const="",
                     help="run on an Android device over adb (its serial, or the only one connected)")
+    ap.add_argument("--from", dest="start", choices=flow.STAGES,
+                    help="start at this stage; the ones before it are copied from the sample")
+    ap.add_argument("--to", dest="stop", choices=flow.STAGES, help="stop after this stage")
+    ap.add_argument("--type-lines", type=int,
+                    help="type this many lines of each Rust file key by key, paste the rest")
     a = ap.parse_args()
+    if a.type_lines:
+        from core.code import CodeTyper
+        CodeTyper.TYPE_LINES = a.type_lines
 
     scenarios = json.load(open(os.path.join(HERE, "scenarios.json"), encoding="utf-8"))
     scenarios.pop("_doc", None)
@@ -102,7 +110,7 @@ def main():
     total = len(a.scenario or ["default"]) * len(samples) * a.repeat
     n = 0
     for scen_name in a.scenario or ["default"]:
-        scen = scenarios[scen_name]
+        scen = dict(scenarios[scen_name], **{"from": a.start, "to": a.stop})
         pace = a.pace or scen.get("pace", "test")
         work = os.path.join(a.root, "work", scen_name)
         if android:

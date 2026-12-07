@@ -173,7 +173,11 @@ class CodeTyper:
         wanted for the words of its text)."""
         return open_string_or_comment(getattr(self, "_above", "") + text[:i])
 
-    PASTE_OVER = 160  # characters: longer lines (data) are pasted, as a person would
+    PASTE_OVER = 160
+    # Lines of each file typed key by key, with every check (completions, indentation,
+    # closers); the rest pasted, as a person pastes code they already have. None: all
+    # typed (a sample's full sign-off run). Set by run.py's --type-lines.
+    TYPE_LINES = None  # characters: longer lines (data) are pasted, as a person would
 
     def type_line(self, text):
         # The file above this line (and its indentation), for in_string_or_comment.
@@ -515,7 +519,17 @@ class CodeTyper:
         self.s.press("a", "primary")
         self.s.press("delete")
         time.sleep(0.4)
-        self.type_lines(lines)
+        limit = self.TYPE_LINES
+        if limit and len(lines) > limit:
+            self.type_lines(lines[:limit])
+            # The rest pasted after it: past whatever the editor carried down.
+            self.close_popup()
+            self.s.press("end")
+            self.s.driver.paste("\n" + "\n".join(lines[limit:]))
+            time.sleep(1.0)
+            self.r.log("info", f"typed {limit} of {len(lines)} lines; pasted the rest")
+        else:
+            self.type_lines(lines)
         final = self.buffer()
         got = [l.rstrip() for l in final.rstrip("\n").split("\n")]
         want = [l.rstrip() for l in lines]

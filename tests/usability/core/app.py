@@ -319,10 +319,50 @@ def build_output(s, name):
         s.report.log("info", f"{name}: {e[:200]}")
 
 
+# The stages a run can start or stop at (`--from`, `--to`). Window, New App and the
+# assets always run (seconds); a stage before `--from` isn't made but copied from the
+# sample, finished, so a fix late in a long sample is checked in minutes.
+STAGES = ["parts", "form", "forms", "modules", "code", "test", "run"]
+
+
+def copy_finished(repo, sample, app, upto):
+    """The sample's own files for the stages before `upto`, as if made: its parts (ui/parts),
+    main window, other windows and dialogs (the rest of ui/), modules (src/*.rs)."""
+    src_ui = os.path.join(repo, "examples", sample, "ui")
+    ui = os.path.join(app, "ui")
+    done = STAGES[:STAGES.index(upto)]
+
+    def tree(a, b):
+        for root, dirs, files in os.walk(a):
+            rel = os.path.relpath(root, a)
+            os.makedirs(os.path.join(b, rel), exist_ok=True)
+            for f in files:
+                shutil.copy2(os.path.join(root, f), os.path.join(b, rel, f))
+    if "parts" in done and os.path.isdir(os.path.join(src_ui, "parts")):
+        tree(os.path.join(src_ui, "parts"), os.path.join(ui, "parts"))
+    if "form" in done:
+        shutil.copy2(os.path.join(src_ui, "main_window.slint"), os.path.join(ui, "main_window.slint"))
+    if "forms" in done:
+        tree(src_ui, ui)
+    if "modules" in done:
+        d = os.path.join(repo, "examples", sample, "src")
+        for f in os.listdir(d):
+            if f.endswith(".rs") and f != "main.rs":
+                shutil.copy2(os.path.join(d, f), os.path.join(app, "src", f))
+    if "code" in done:
+        shutil.copy2(os.path.join(repo, "examples", sample, "src", "main.rs"),
+                     os.path.join(app, "src", "main.rs"))
+
+
 def run_sample(s, repo, slintdump, sample, scenario, work):
     r = s.report
     name = sample.replace("-", "_")
     shutil.rmtree(os.path.join(work, name), ignore_errors=True)
+    start, stop = scenario.get("from") or STAGES[0], scenario.get("to") or STAGES[-1]
+    first, last = STAGES.index(start), STAGES.index(stop)
+
+    def doing(stage):
+        return first <= STAGES.index(stage) <= last
 
     r.step("window")
     s.driver.front()
@@ -337,11 +377,44 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.step("assets and dependencies")
     copy_assets(s, repo, sample, app)
     cargo.type_dependencies(s, repo, sample, app, open_file)
+    if first:
+        copy_finished(repo, sample, app, start)
+        r.log("info", f"started at `{start}`: the stages before it copied from the sample")
 
-    r.step("parts")
-    for f, comp in parts(repo, sample, slintdump):
-        make_part(s, slintdump, repo, sample, app, f, comp)
+    if doing("parts"):
+        r.step("parts")
+        for f, comp in parts(repo, sample, slintdump):
+            make_part(s, slintdump, repo, sample, app, f, comp)
+    if last < STAGES.index("form"):
+        return r
 
+    form_result = {"exposed": {}, "differing": []}
+    if doing("form"):
+        form_result = make_main_form(s, slintdump, repo, sample, app)
+    if last < STAGES.index("forms"):
+        return r
+
+    if doing("forms"):
+        r.step("other windows and dialogs")
+        for f, comp, kind in other_forms(repo, sample, slintdump):
+            make_form(s, slintdump, repo, sample, app, f, comp, kind)
+    if last < STAGES.index("modules"):
+        return r
+
+    if doing("modules"):
+        make_modules(s, repo, sample, app)
+    if last < STAGES.index("code"):
+        return r
+
+    if doing("code"):
+        make_code(s, repo, sample, app, name, form_result)
+    if last < STAGES.index("test"):
+        return r
+    return test_and_run(s, app, run=last >= STAGES.index("run"))
+
+
+def make_main_form(s, slintdump, repo, sample, app):
+    r = s.report
     r.step("form")
     open_file(s, "ui/main_window.slint")
     wait_until(lambda: s.on_screen("designer.panel.canvas"), 30)
@@ -354,11 +427,11 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.data["form"] = form_result
     for d in form_result["differing"]:
         r.log("info", f"form differs: original {d['original']} / made {d['made']}")
+    return form_result
 
-    r.step("other windows and dialogs")
-    for f, comp, kind in other_forms(repo, sample, slintdump):
-        make_form(s, slintdump, repo, sample, app, f, comp, kind)
 
+def make_modules(s, repo, sample, app):
+    r = s.report
     r.step("modules")
     mods = sorted(f for f in os.listdir(os.path.join(repo, "examples", sample, "src"))
                   if f.endswith(".rs") and f != "main.rs")
@@ -369,6 +442,9 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     for m in mods:
         stats.append(make_module(s, repo, sample, app, m))
 
+
+def make_code(s, repo, sample, app, name, form_result):
+    r = s.report
     r.step("code")
     target = target_code(repo, sample, form_result)
     with open(os.path.join(os.path.dirname(app), f"{name}.target.rs"), "w", encoding="utf-8") as f:
@@ -380,6 +456,9 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
     r.data["completions"] = typer.stats
     r.screenshot(s, "code")
 
+
+def test_and_run(s, app, run=True):
+    r = s.report
     r.step("save and check")
     s.press("s", "primary")
     time.sleep(3)
@@ -394,6 +473,8 @@ def run_sample(s, repo, slintdump, sample, scenario, work):
         build_output(s, "test-output")
     r.data["test"] = st
     r.screenshot(s, "tested")
+    if not run:
+        return r
 
     r.step("run")
     if s.driver.name == "android":
