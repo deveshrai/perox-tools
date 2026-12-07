@@ -327,6 +327,15 @@ class CodeTyper:
                     self.close_popup()
                     have = self.indent_of(now)
                     key = "tab" if have < need else "delete"
+                # An alignment that isn't a multiple of 4 (27 spaces under `json!({`): the
+                # rest by single spaces, as a person lines it up (Backspace may take a
+                # whole tab stop; spaces then make up the difference).
+                for _ in range(8):
+                    now, _ = self.line_and_col()
+                    if now.strip() or self.indent_of(now) == need:
+                        break
+                    self.s.press("space" if self.indent_of(now) < need else "delete")
+                    time.sleep(0.06)
             if want.strip():
                 self.type_line(want.strip())
             self.close_popup()
