@@ -2418,6 +2418,126 @@
       "template_id": ""
     },
     {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "DatePickerPopup",
+      "events": [
+        {
+          "name": "accepted",
+          "params": [
+            {
+              "name": "date",
+              "rust": null,
+              "rust_name": "date",
+              "type": "Date"
+            }
+          ]
+        },
+        {
+          "name": "canceled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "non-visual",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "DatePickerPopup",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Above the calendar",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the left",
+          "name": "x",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the top",
+          "name": "y",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "TimePickerPopup",
+      "events": [
+        {
+          "name": "accepted",
+          "params": [
+            {
+              "name": "time",
+              "rust": null,
+              "rust_name": "time",
+              "type": "Time"
+            }
+          ]
+        },
+        {
+          "name": "canceled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "non-visual",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "TimePickerPopup",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Above the clock",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "use-24-hour-format",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the left",
+          "name": "x",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the top",
+          "name": "y",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
       "accepts_children": true,
       "defaults": [],
       "element": "Window",

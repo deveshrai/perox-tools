@@ -37,6 +37,8 @@ macro_rules! icons {
 icons! {
     Table => "table",
     Timer => "timer",
+    Calendar => "calendar",
+    Clock => "clock",
     Languages => "languages",
     Menu => "menu",
     SquareMenu => "square-menu",

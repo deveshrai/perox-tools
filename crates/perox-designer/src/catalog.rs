@@ -664,6 +664,33 @@ pub const KINDS: &[Kind] = &[
         ],
         events: &[e("triggered", &[])],
     },
+    // Slint's date and time pickers: popups, drawn only while open (`picker.show()`),
+    // so they sit in the tray with Timer; x and y place them when they open.
+    Kind {
+        name: "DatePickerPopup",
+        icon: Icon::Calendar,
+        group: Group::NonVisual,
+        std: true,
+        props: &[
+            p("title", Text, "Above the calendar"),
+            p("x", Length, "Where it opens, from the left"),
+            p("y", Length, "Where it opens, from the top"),
+        ],
+        events: &[e("accepted", &[("date", "Date")]), e("canceled", &[])],
+    },
+    Kind {
+        name: "TimePickerPopup",
+        icon: Icon::Clock,
+        group: Group::NonVisual,
+        std: true,
+        props: &[
+            p("title", Text, "Above the clock"),
+            p("use-24-hour-format", Bool, ""),
+            p("x", Length, "Where it opens, from the left"),
+            p("y", Length, "Where it opens, from the top"),
+        ],
+        events: &[e("accepted", &[("time", "Time")]), e("canceled", &[])],
+    },
 ];
 
 pub const WINDOW: Kind = Kind {
@@ -865,7 +892,10 @@ pub fn accepts(parent: &str, child: &str) -> bool {
 /// Elements that aren't drawn on the form, shown in the component tray instead: they
 /// live at the top of the root, out of any layout.
 pub fn is_non_visual(kind: &str) -> bool {
-    matches!(kind, "Timer" | "MenuBar")
+    matches!(
+        kind,
+        "Timer" | "MenuBar" | "DatePickerPopup" | "TimePickerPopup"
+    )
 }
 
 /// Menus and their items: no place on the canvas of their own (the menu bar is drawn

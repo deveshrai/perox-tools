@@ -35,6 +35,8 @@ PK, GR, LG, W = "#f28aa5", "#8a9bb4", "#e8edf4", "#ffffff"
 ICONS = {
     "languages": (T, {}, "line"),
     "timer": (Y, {}, None),
+    "calendar": (Y, {}, None),
+    "clock": (Y, {}, None),
     "menu": (B, {}, "line"),
     "square-menu": (LB, {}, None),
     "keyboard": (GR, {}, None),

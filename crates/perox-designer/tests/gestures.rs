@@ -81,6 +81,38 @@ impl Harness {
             .unwrap()
     }
 
+    /// Scrolls the palette with the wheel, as a person does, until `find` gives a rect
+    /// inside its visible part; that rect.
+    fn in_palette(&mut self, find: impl Fn(&Harness) -> Option<Rect>) -> Rect {
+        for _ in 0..40 {
+            let seen = self
+                .designer
+                .layout
+                .panels
+                .iter()
+                .find(|(k, _)| *k == "palette")
+                .map(|(_, r)| *r)
+                .expect("the palette is drawn");
+            if let Some(r) = find(self)
+                && seen.contains(r.center())
+            {
+                return r;
+            }
+            let down = find(self).is_none_or(|r| r.center().y > seen.center().y);
+            self.frame(vec![
+                Event::PointerMoved(seen.center()),
+                Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Point,
+                    delta: egui::vec2(0.0, if down { -60.0 } else { 60.0 }),
+                    modifiers: egui::Modifiers::NONE,
+                    phase: egui::TouchPhase::Move,
+                    source: egui::MouseWheelSource::Wheel,
+                },
+            ]);
+        }
+        panic!("not shown in the palette")
+    }
+
     fn button(at: Pos2, pressed: bool) -> Event {
         Event::PointerButton {
             pos: at,
@@ -699,14 +731,14 @@ fn project_images_drag_onto_the_form_as_image_elements() {
     std::fs::create_dir_all(dir.join("images")).unwrap();
     std::fs::write(dir.join("images/logo.png"), PNG).unwrap();
     let mut h = Harness::at(FORM, &dir.join("main.slint"));
-    let row = h
-        .designer
-        .layout
-        .images
-        .iter()
-        .find(|(rel, _)| rel == "images/logo.png")
-        .expect("the image is in the palette")
-        .1;
+    let row = h.in_palette(|h| {
+        h.designer
+            .layout
+            .images
+            .iter()
+            .find(|(rel, _)| rel == "images/logo.png")
+            .map(|(_, r)| *r)
+    });
     let to = h.rect(&[0, 1]).center();
     h.drag(row.center(), to);
     assert!(
@@ -1170,7 +1202,16 @@ fn the_children_slot_drops_on_the_objects_tree() {
         .find(|(p, _)| p == &vec![0])
         .map(|(_, r)| r.center())
         .expect("the VerticalBox row");
-    let from = h.palette("@children").center();
+    let from = h
+        .in_palette(|h| {
+            h.designer
+                .layout
+                .palette
+                .iter()
+                .find(|(k, _)| *k == "@children")
+                .map(|(_, r)| *r)
+        })
+        .center();
     h.drag(from, to);
     for _ in 0..3 {
         h.frame(vec![]);
@@ -1718,4 +1759,52 @@ fn revealing_a_deep_row_does_not_scroll_the_tree_sideways() {
         h.frame(vec![]);
     }
     assert_eq!(left(&h), before, "the tree scrolled sideways");
+}
+
+/// Slint's date and time pickers are in the palette: dropped, they're imported and go
+/// to the tray (a popup isn't drawn until it's shown). Expense Tracker's date field
+/// uses one; the usability suite found no way to add it.
+#[test]
+fn the_date_and_time_pickers_are_in_the_palette() {
+    for (kind, id) in [
+        ("DatePickerPopup", "date_picker_popup1"),
+        ("TimePickerPopup", "time_picker_popup1"),
+    ] {
+        let mut h = Harness::new(FORM);
+        let from = h
+            .in_palette(|h| {
+                h.designer
+                    .layout
+                    .palette
+                    .iter()
+                    .find(|(k, _)| *k == kind)
+                    .map(|(_, r)| *r)
+            })
+            .center();
+        let to = h.rect(&[0, 1]).center();
+        h.drag(from, to);
+        let c = parse(&h.src);
+        assert!(
+            c.root.children.iter().any(|e| e.kind == kind),
+            "{kind} added: {}",
+            h.src
+        );
+        assert!(
+            h.src.contains(kind) && h.src.contains("std-widgets.slint"),
+            "{}",
+            h.src
+        );
+        h.frame(vec![]);
+        assert!(
+            h.designer.preview.diagnostics.is_empty(),
+            "{kind}: {:?}\n{}",
+            h.designer.preview.diagnostics,
+            h.src
+        );
+        let i = c.root.children.iter().position(|e| e.kind == kind).unwrap();
+        assert!(
+            h.designer.layout.tray.iter().any(|(p, _)| p == &vec![i]),
+            "{kind} in the tray ({id})"
+        );
+    }
 }
