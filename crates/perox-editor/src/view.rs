@@ -1393,6 +1393,17 @@ fn popup_key(
     recency: &mut Recency,
     out: &mut Output,
 ) -> bool {
+    // Enter on a suggestion that is just the word already typed (a local `split`, a
+    // field `recipes`) starts a new line: taking it changes nothing, and typing a word
+    // then Enter otherwise lost the line break. (Tab still takes it.)
+    let unchanged = st.popup.as_ref().is_some_and(|p| {
+        let head = st.core.sels.primary().head;
+        p.current().is_some_and(|it| {
+            !it.is_snippet
+                && p.word_start <= head
+                && st.core.doc.slice(p.word_start..head) == it.insert_text
+        })
+    });
     let Some(popup) = &mut st.popup else {
         return false;
     };
@@ -1400,6 +1411,10 @@ fn popup_key(
         return false;
     }
     match key {
+        Key::Enter if unchanged => {
+            st.popup = None;
+            return false;
+        }
         Key::ArrowDown => popup.move_selection(1),
         Key::ArrowUp => popup.move_selection(-1),
         Key::PageDown => popup.move_selection(8),
@@ -2065,6 +2080,52 @@ pub fn markdown(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Enter on a suggestion that is just the word typed starts a new line; on one that
+    /// would put in more, it takes it (a usability run lost the line break after
+    /// `recipes` and after a local `split`).
+    #[test]
+    fn enter_on_the_word_already_typed_is_a_new_line() {
+        use crate::completion::{Item, Kind, Popup, Recency};
+        let item = |label: &str| Item {
+            label: label.into(),
+            label_detail: None,
+            detail: None,
+            kind: Kind::Variable,
+            filter_text: label.into(),
+            sort_text: "0".into(),
+            insert_text: label.into(),
+            is_snippet: false,
+            prefix_len: 0,
+            suffix_len: 0,
+            additional_edits: vec![],
+            documentation: None,
+            deprecated: false,
+            preselect: false,
+            server_index: 0,
+            resolved: true,
+        };
+        let mut recency = Recency::default();
+        for (offered, handled) in [("recipes", false), ("recipes_all", true)] {
+            let mut st = EditorState::new("let x = recipes", Lang::Rust);
+            let end = st.core.doc.len_chars();
+            st.core.set_cursor(end, false);
+            let mut p = Popup::new(vec![item(offered)], 8, false);
+            p.filter("recipes", &recency);
+            st.popup = Some(p);
+            st.popup_requested_at = end;
+            let mut out = Output::default();
+            let took = popup_key(
+                &mut st,
+                Key::Enter,
+                &Modifiers::NONE,
+                &mut recency,
+                &mut out,
+            );
+            assert_eq!(took, handled, "{offered}");
+            assert!(st.popup.is_none(), "{offered}");
+        }
+    }
 
     /// Closing a raw string typed over several lines (not closed yet): the `"` isn't
     /// paired with a second one (a usability run's line ended `]}"#;"`). A `"` opening a
