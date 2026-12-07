@@ -390,7 +390,10 @@ class CodeTyper:
                     for _ in range((abs(need - have) + 3) // 4):
                         self.s.press(key)
                         time.sleep(0.08)
-                    now, _ = self.line_and_col()
+                    # Before the cursor only: closers the editor carried down (`})`) sit
+                    # after it.
+                    line_now, c = self.line_and_col()
+                    now = line_now[:c - 1]
                     if self.indent_of(now) == need or now.strip():
                         break
                     # The keys didn't indent: what took them (a popup?).
@@ -405,7 +408,8 @@ class CodeTyper:
                 # rest by single spaces, as a person lines it up (Backspace may take a
                 # whole tab stop; spaces then make up the difference).
                 for _ in range(8):
-                    now, _ = self.line_and_col()
+                    line_now, c = self.line_and_col()
+                    now = line_now[:c - 1]
                     if now.strip() or self.indent_of(now) == need:
                         break
                     self.s.press("space" if self.indent_of(now) < need else "delete")
