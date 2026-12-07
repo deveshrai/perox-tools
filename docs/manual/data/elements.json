@@ -1010,6 +1010,14 @@
           "name": "icon",
           "rust": "slint::Image",
           "type": "image"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Tints the icon with the text's colour",
+          "name": "colorize-icon",
+          "rust": "bool",
+          "type": "bool"
         }
       ],
       "template_id": ""
