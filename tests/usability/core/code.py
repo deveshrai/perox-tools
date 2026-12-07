@@ -513,7 +513,25 @@ class CodeTyper:
         time.sleep(0.4)
         self.type_lines(lines)
         final = self.buffer()
-        same = [l.rstrip() for l in final.rstrip("\n").split("\n")] == [l.rstrip() for l in lines]
+        got = [l.rstrip() for l in final.rstrip("\n").split("\n")]
+        want = [l.rstrip() for l in lines]
+        # Closers the editor carried down (`Ok(t.rows` + Enter takes its `)` along) that
+        # end up past the last line: a person deletes them when done, as here. Only
+        # when all else is the target and the rest is nothing but closers.
+        extra = got[len(want):]
+        if (extra and got[:len(want)] == want
+                and all(re.fullmatch(r"[\s)\]};,]*", l) for l in extra)):
+            self.goto(len(want))
+            self.s.press("end")
+            for _ in extra:
+                self.s.press("down", "shift")
+            self.s.press("end", "shift")
+            self.s.press("delete")
+            time.sleep(0.3)
+            self.r.log("info", f"deleted {len(extra)} lines of closers the editor carried past the end")
+            final = self.buffer()
+            got = [l.rstrip() for l in final.rstrip("\n").split("\n")]
+        same = got == want
         st = self.stats
         secs = sorted(st.get("seconds", []))
         timing = (f"; offered within {secs[len(secs) // 2]:.1f}s typically, {secs[-1]:.1f}s at worst"
