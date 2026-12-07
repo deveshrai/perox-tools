@@ -285,7 +285,9 @@ def target_code(repo, sample, form_result):
     src = open(os.path.join(repo, "examples", sample, "src", "main.rs"), encoding="utf-8").read()
     for orig, new in form_result["exposed"].items():
         if new:
-            src = re.sub(rf"\b(get|set)_{orig.replace('-', '_')}\b", rf"\g<1>_{new}", src)
+            # Only on the window (`ui.`): another object's method of the same name
+            # (`self.store.set_weight`) is not the form's.
+            src = re.sub(rf"\bui\.(get|set)_{orig.replace('-', '_')}\b", rf"ui.\g<1>_{new}", src)
     mod = os.path.join(os.path.dirname(os.path.dirname(__file__)), "adapt", sample.replace("-", "_") + ".py")
     if os.path.exists(mod):
         spec = importlib.util.spec_from_file_location("adapt_" + sample.replace("-", "_"), mod)
