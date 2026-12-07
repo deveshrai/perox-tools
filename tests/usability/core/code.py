@@ -410,25 +410,28 @@ class CodeTyper:
             if want.strip() and before.strip() == "" and self.indent_of(before) != self.indent_of(want):
                 self.close_popup()
                 have, need = self.indent_of(cur), self.indent_of(want)
-                key = "tab" if have < need else "delete"
-                for attempt in range(2):
-                    for _ in range((abs(need - have) + 3) // 4):
+                # Tab and Backspace go by tab stops: to the stop at or below `need`; an
+                # alignment past it (27 under `json!({`) is made up by spaces below.
+                stop = need - need % 4
+                key = "tab" if have < stop else "delete"
+                for attempt in range(2 if have != stop else 0):
+                    for _ in range((abs(stop - have) + 3) // 4):
                         self.s.press(key)
                         time.sleep(0.08)
                     # Before the cursor only: closers the editor carried down (`})`) sit
                     # after it.
                     line_now, c = self.line_and_col()
                     now = line_now[:c - 1]
-                    if self.indent_of(now) == need or now.strip():
+                    if self.indent_of(now) == stop or now.strip():
                         break
                     # The keys didn't indent: what took them (a popup?).
                     popup = self.completions()
                     self.r.log("warn", f"{key} on line {line} left it indented {self.indent_of(now)}, "
-                                       f"not {need} (popup: {popup[:5] if popup else 'closed'}); "
+                                       f"not {stop} (popup: {popup[:5] if popup else 'closed'}); "
                                        + ("trying again" if attempt == 0 else "leaving it"))
                     self.close_popup()
                     have = self.indent_of(now)
-                    key = "tab" if have < need else "delete"
+                    key = "tab" if have < stop else "delete"
                 # An alignment that isn't a multiple of 4 (27 spaces under `json!({`): the
                 # rest by single spaces, as a person lines it up (Backspace may take a
                 # whole tab stop; spaces then make up the difference).
