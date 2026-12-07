@@ -4379,7 +4379,27 @@ pub fn wire_event_with(
 ) -> Result<String, EditError> {
     let names: Vec<&str> = params.iter().map(|(n, _)| *n).collect();
     let decl: Vec<(Option<&str>, &str)> = params.iter().map(|(n, t)| (Some(*n), *t)).collect();
-    let body = format!("root.{method}({});", names.join(", "));
+    // A callback that's already declared is called as declared: one with no arguments
+    // (shared by events that give different ones) gets none; one that takes as many as
+    // the event gives gets the event's. Anything else would break the form.
+    let existing = perox_slint::parse(source)
+        .components
+        .iter()
+        .find(|c| c.name == comp)
+        .and_then(|c| c.callback(method).map(|cb| cb.params.len()));
+    let args: &[&str] = match existing {
+        Some(0) => &[],
+        Some(k) if k != names.len() => {
+            return Err(EditError::Arguments(
+                method.to_owned(),
+                k,
+                event.to_owned(),
+                names.len(),
+            ));
+        }
+        _ => &names,
+    };
+    let body = format!("root.{method}({});", args.join(", "));
     let mut work = source.to_owned();
     free::step(
         &mut work,

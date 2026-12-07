@@ -26,6 +26,9 @@ pub enum EditError {
     Root,
     /// The file has a syntax error where the edit would go (an element with no `}`).
     Broken,
+    /// An event wired to an existing callback that takes arguments the event doesn't
+    /// give: (callback, how many it takes, event, how many it gives).
+    Arguments(String, usize, String, usize),
 }
 
 impl std::fmt::Display for EditError {
@@ -39,6 +42,11 @@ impl std::fmt::Display for EditError {
                 "`{n}` isn't a valid name (letters, digits, - and _; not starting with a digit)"
             ),
             EditError::Root => write!(f, "that isn't possible on the component's root"),
+            EditError::Arguments(cb, wants, event, gives) => write!(
+                f,
+                "`{cb}` takes {wants} argument{}, `{event}` gives {gives}: pick another callback, or change `{cb}`'s declaration in Source",
+                if *wants == 1 { "" } else { "s" }
+            ),
             EditError::Broken => write!(
                 f,
                 "the form has a syntax error there (a block that isn't closed): fix it in Source first"

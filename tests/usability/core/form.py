@@ -605,20 +605,28 @@ class FormReplay:
             elif not simple or self.part:
                 lines.append(p["source"])
                 self.typed.add(p["name"])
-        wired = set()
+        wired, by_action = set(), set()
 
         def handlers(e):
             for h in e["handlers"]:
                 # Only those the designer wires (which declares their callback too): the
                 # call forwards the event's own parameters (see wire()).
                 if forwards(h):
-                    wired.add(re.match(r"^root\.(\w+)\(", h["body"].strip()).group(1))
+                    cb = re.match(r"^root\.(\w+)\(", h["body"].strip()).group(1)
+                    wired.add(cb)
+                    if e["kind"] in ("Button", "MenuItem"):
+                        by_action.add(cb)
             for c in e["children"]:
                 handlers(c)
 
         handlers(main["root"])
         for cb in main["callbacks"]:
-            if cb["name"] not in wired:
+            # One with no arguments, shared by events that give some (a LineEdit's
+            # `accepted(text)`) and events that don't: declared first, as a person does,
+            # or the designer would declare it with the first event's arguments.
+            shared = (cb["name"] not in by_action
+                      and re.search(r"callback\s+[\w-]+\s*\(\s*\)", cb["source"]))
+            if cb["name"] not in wired or shared:
                 lines.append(cb["source"])
         return lines
 
