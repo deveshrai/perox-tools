@@ -173,13 +173,15 @@ class AndroidDriver(Driver):
     def type_text(self, text, delay):
         """In runs of plain characters (`input text`, a key each), with Enter for line
         breaks. Inside single quotes the device's shell keeps everything but a single
-        quote; `input` itself reads %s as a space."""
+        quote; `input` itself reads %s as a space (and nothing else)."""
         self._keys_ok()
         for i, line in enumerate(text.split("\n")):
             if i:
                 self.sh(f"input keyboard {self.on}keyevent KEYCODE_ENTER")
             for chunk in re.findall(r".{1,40}", line, re.S):
-                s = chunk.replace("%", "%%").replace(" ", "%s")
+                # Only `%s` is special to `input text` (a space); a `%` stays as it is
+                # (doubling it typed `%%`: `0%%` in a gradient).
+                s = chunk.replace(" ", "%s")
                 self.sh(f"input keyboard {self.on}text " + shlex.quote(s))
                 if delay:
                     time.sleep(delay * len(chunk))
