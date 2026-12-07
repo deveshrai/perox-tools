@@ -208,6 +208,12 @@ impl Popup {
             .filter_map(|(i, it)| {
                 let score = fuzzy_score(typed, &it.filter_text)?;
                 let mut s = score + recency.bonus(&it.label);
+                // Exactly what's typed comes first: after `= r` the variable `r`, not a
+                // longer name used a lot lately (`recipes`), which Enter would then take
+                // in place of the line break.
+                if !typed.is_empty() && it.filter_text == typed {
+                    s += 1000;
+                }
                 if it.deprecated {
                     s -= 15;
                 }
@@ -301,6 +307,20 @@ mod tests {
         let mut p = Popup::new(items, 0, false);
         p.filter(typed, &Recency::default());
         p.shown.iter().map(|i| p.items[*i].label.clone()).collect()
+    }
+
+    /// The name exactly as typed is first, however often a longer one was taken lately
+    /// (`r` over `recipes`: Enter then made the new line instead of taking `recipes`).
+    #[test]
+    fn the_exact_name_beats_a_recent_longer_one() {
+        let items = vec![item("recipes", "0000"), item("r", "0001")];
+        let mut recency = Recency::default();
+        for _ in 0..20 {
+            recency.record("recipes");
+        }
+        let mut p = Popup::new(items, 0, false);
+        p.filter("r", &recency);
+        assert_eq!(p.items[p.shown[0]].label, "r");
     }
 
     #[test]
