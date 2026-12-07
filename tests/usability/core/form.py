@@ -31,6 +31,11 @@ def forwards(h):
     return args == params
 
 
+# CSS colour names Slint takes as brushes (the ones samples use, and the common rest).
+COLOUR_NAMES = {"transparent", "black", "white", "red", "green", "blue", "yellow", "orange",
+                "purple", "gray", "grey", "silver", "maroon", "navy", "teal", "olive", "lime",
+                "aqua", "fuchsia", "cyan", "magenta", "pink", "brown", "gold"}
+
 # Built-in parents that place children freely (by x and y).
 FREE = ("Rectangle", "Window", "Dialog", "PopupWindow", "TouchArea", "Flickable", "ContextMenuArea",
         "Tab", "GroupBox", "ScrollView", "")
@@ -167,7 +172,11 @@ class FormReplay:
         # A choice: `center`, `TextHorizontalAlignment.center`; not `root.cup` or
         # `parent.width`, which are expressions.
         names = self.ids_all | self.loop_vars
-        if (re.match(r"^[a-z][a-z0-9-]*$", value) and value not in names) or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value):
+        # A colour's name (`fill: transparent`) is a brush, set as an expression: a colour
+        # field opens a picker, not a list of choices.
+        colour = value in COLOUR_NAMES
+        if not colour and ((re.match(r"^[a-z][a-z0-9-]*$", value) and value not in names)
+                           or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value)):
             choice = value.rsplit(".", 1)[-1]
             self.s.click(f"designer.field.{name}", settle=0.3)
             # Its choices once the drop-down is drawn (a moment on a busy machine).
