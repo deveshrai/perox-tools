@@ -249,9 +249,15 @@ def open_file(s, rel):
         path = v.get("path", "") if ok and isinstance(v, dict) else ""
         return path.replace(os.sep, "/").endswith(rel)
 
-    ok = wait_until(editing, 10)
+    # Opening should be at once; the first Rust file of a fresh IDE also starts
+    # rust-analyzer (seen taking over 10 s on Windows): waited for, and timed.
+    t0 = time.time()
+    ok = wait_until(editing, 60)
+    took = time.time() - t0
     if not ok:
         s.report.log("fail", f"couldn't open {rel}")
+    elif took > 5:
+        s.report.log("warn", f"opening {rel} took {took:.0f}s")
     return ok
 
 
