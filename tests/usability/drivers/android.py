@@ -175,6 +175,11 @@ class AndroidDriver(Driver):
         breaks. Inside single quotes the device's shell keeps everything but a single
         quote; `input` itself reads %s as a space (and nothing else)."""
         self._keys_ok()
+        if not text.isascii() and self.session is not None:
+            # adb's `input text` types ASCII only: what it does with the rest (`·`, `€`)
+            # is whatever it does; said, so a broken field is read right.
+            odd = sorted({c for c in text if not c.isascii()})
+            self.session.report.log("warn", f"typing {''.join(odd)!r} through adb (ASCII only) in `{text[:60]}`")
         for i, line in enumerate(text.split("\n")):
             if i:
                 self.sh(f"input keyboard {self.on}keyevent KEYCODE_ENTER")

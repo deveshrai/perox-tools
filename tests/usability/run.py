@@ -169,6 +169,17 @@ def main():
                         report.screenshot(s, "stopped")
                     except Exception:
                         pass
+                    # The open file as the editor has it (unsaved edits too): the IDE
+                    # is closed after the run, and a form that stopped compiling is
+                    # read from this.
+                    try:
+                        path = s.x("editor.cursor", {})["path"]
+                        text = s.x("file.read", {"path": path})["text"]
+                        with open(os.path.join(report.dir, "stopped-buffer.txt"), "w", encoding="utf-8") as f:
+                            f.write(f"{path}\n{text}")
+                        report.log("info", f"the open file ({path}) is in stopped-buffer.txt")
+                    except Exception:
+                        pass
                     report.data["traceback"] = traceback.format_exc()
                     driver.release_mods()
                 finally:
