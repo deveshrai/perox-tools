@@ -395,6 +395,11 @@ class CodeTyper:
             time.sleep(0.12)
         while n < len(lines):
             want = lines[n]
+            # Progress now and then: a file of data (strings) has nothing else to log,
+            # and a watcher took its quiet for a hang.
+            if n and n % 50 == 0 and n != getattr(self, "_progress", -1):
+                self._progress = n
+                self.r.log("info", f"typing {self.path}: line {n} of {len(lines)}")
             buf = self.buffer().split("\n")
             line, col = self.cursor()
             first = first or line
