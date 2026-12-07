@@ -18,6 +18,9 @@ pub struct Palette {
     query: String,
     selected: usize,
     was_open: bool,
+    /// Enter came with typed text in one frame: it acts next frame, on the query with
+    /// that text in (Go to Line 628 went to line 62 when the 8 and Enter came together).
+    pending_enter: bool,
 }
 
 /// What opening the palette starts with.
@@ -42,6 +45,7 @@ impl Palette {
         };
         self.selected = 0;
         self.was_open = false;
+        self.pending_enter = false;
     }
 
     /// Shows the palette while `*open`. Returns a command (and its arguments) to run.
@@ -55,6 +59,7 @@ impl Palette {
     ) -> Option<(&'static str, Value)> {
         if !*open {
             self.was_open = false;
+            self.pending_enter = false;
             return None;
         }
         let just_opened = !self.was_open;
@@ -87,6 +92,16 @@ impl Palette {
                 i.consume_key(Modifiers::NONE, Key::Escape),
             )
         });
+        // The query takes this frame's typing only below (its text field): an Enter in the
+        // same frame waits a frame for it.
+        let typed = ctx.input(|i| i.events.iter().any(|e| matches!(e, egui::Event::Text(_))));
+        let enter = if enter && typed {
+            self.pending_enter = true;
+            ctx.request_repaint();
+            false
+        } else {
+            enter || std::mem::take(&mut self.pending_enter)
+        };
         if down {
             self.selected = (self.selected + 1).min(rows.len().saturating_sub(1));
         }
@@ -274,6 +289,47 @@ mod tests {
         assert_eq!(ids("set")[0], "app.settings");
         assert_eq!(ids("qpx"), ["app.quit"]);
         assert!(ids("zzz").is_empty());
+    }
+
+    /// The last digit and Enter in one frame (fast typing): the line typed, not the line
+    /// before it (Go to Line 628 went to 62 in a usability run on Windows).
+    #[test]
+    fn enter_with_the_last_digit_goes_to_the_whole_line() {
+        let ctx = egui::Context::default();
+        let bus = CommandBus::<AppState>::new();
+        let mut p = Palette::default();
+        p.open(Mode::Line);
+        let mut open = true;
+        let key = |k| egui::Event::Key {
+            key: k,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        let frames = vec![
+            vec![],
+            vec![egui::Event::Text("62".into())],
+            vec![egui::Event::Text("8".into()), key(Key::Enter)],
+            vec![],
+            vec![],
+        ];
+        let mut chosen = None;
+        for events in frames {
+            let input = egui::RawInput {
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                if let Some(c) = p.ui(ui.ctx(), &bus, &[], Some(1000), &mut open) {
+                    chosen = Some(c);
+                }
+            });
+            out.textures_delta.clear();
+        }
+        let (id, args) = chosen.expect("a line chosen");
+        assert_eq!(id, "editor.goto_line");
+        assert_eq!(args["line"], 628, "{args}");
     }
 
     #[test]
