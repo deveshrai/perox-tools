@@ -179,6 +179,22 @@ class CodeTyper:
     # typed (a sample's full sign-off run). Set by run.py's --type-lines.
     TYPE_LINES = None  # characters: longer lines (data) are pasted, as a person would
 
+    def insert(self, text):
+        """`text` at the cursor, as a paste puts it in. On Android PeroxIDE has no
+        clipboard yet and adb's `input text` can't type beyond ASCII (`€`): put in
+        through the IDE there."""
+        if self.s.driver.name != "android":
+            self.s.driver.paste(text)
+            return
+        line, col = self.cursor()
+        self.s.x("editor.replace", {"path": self.path, "start_line": line, "start_column": col,
+                                    "end_line": line, "end_column": col, "text": text})
+        # The cursor after it, as after a paste.
+        lines = text.split("\n")
+        end_line = line + len(lines) - 1
+        end_col = (col if len(lines) == 1 else 1) + len(lines[-1])
+        self.s.x("editor.goto_line", {"line": end_line, "column": end_col})
+
     def type_line(self, text):
         # The file above this line (and its indentation), for in_string_or_comment.
         try:
@@ -187,8 +203,8 @@ class CodeTyper:
             self._above = "\n".join(buf[:line - 1]) + "\n" + buf[line - 1][:col - 1]
         except Exception:
             self._above = ""
-        if len(text) > self.PASTE_OVER:
-            self.s.driver.paste(text)
+        if len(text) > self.PASTE_OVER or (self.s.driver.name == "android" and not text.isascii()):
+            self.insert(text)
             self.pasted = getattr(self, "pasted", 0) + 1
             time.sleep(0.3)
             return
