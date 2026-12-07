@@ -142,6 +142,16 @@ class CodeTyper:
                     right, _ = self.s.driver.screen_point(panel, 1.0, 0.5)
                     gutter = (right - left) * 0.08
                     px = min(max(px, left + gutter + 8), right - 12)
+                    # A line at the editor's bottom edge lies under the horizontal
+                    # scrollbar (thick on a touch screen): the click scrolled instead.
+                    # A line above it, as a person clicks one in clear view.
+                    _, bottom = self.s.driver.screen_point(panel, 0.5, 1.0)
+                    lh = max(self.s.driver.screen_point(loc, 0, 1.0)[1] - self.s.driver.screen_point(loc, 0, 0.0)[1], 8)
+                    if line and line > 1 and py > bottom - 2.5 * lh:
+                        ok2, up = self.s.ide.call("view.locate", {"line": max(1, line - 3)})
+                        if ok2:
+                            line = max(1, line - 3)
+                            _, py = self.s.driver.screen_point(up, 0.0, 0.5)
                 self.s.driver.guard(px, py)
                 self.s.driver.click(px, py)
                 time.sleep(0.3)
