@@ -98,11 +98,22 @@ enum Drag {
     Move(Vec<usize>),
 }
 
+type DefCache = (
+    u64,
+    Option<std::time::Instant>,
+    std::collections::HashMap<String, Option<perox_slint::Component>>,
+);
+
 #[derive(Debug, Default)]
 pub struct Designer {
     /// The parsed source, and its hash.
     doc: Document,
     doc_key: u64,
+    /// Project components' definitions by kind, for the source with this hash, read at
+    /// this time (a component's own file can change too: kept a second at most). The
+    /// inspector asks for them for every property of a component, every frame; read
+    /// afresh each time they took a big form's frames to 150 ms.
+    defs: std::cell::RefCell<DefCache>,
     /// The component being designed (default: the file's main one).
     pub component: Option<String>,
     pub preview: preview::Preview,
@@ -377,6 +388,27 @@ impl Designer {
 
     /// Draw the whole designer (palette, canvas, tree, inspector) for `source`, the text
     /// of the `.slint` file at `path` (used to resolve its imports).
+    /// A project or library component's definition (cached: see `defs`).
+    fn definition(&self, source: &str, kind: &str) -> Option<perox_slint::Component> {
+        let mut cache = self.defs.borrow_mut();
+        let fresh = cache.0 == self.doc_key
+            && cache
+                .1
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(1));
+        if !fresh {
+            *cache = (
+                self.doc_key,
+                Some(std::time::Instant::now()),
+                Default::default(),
+            );
+        }
+        cache
+            .2
+            .entry(kind.to_owned())
+            .or_insert_with(|| components::definition(&self.file, source, kind))
+            .clone()
+    }
+
     pub fn show(&mut self, ui: &mut egui::Ui, source: &str, path: &Path) -> Vec<Action> {
         let _whole = prof::scope("designer (all)");
         self.last_shown = Some(std::time::Instant::now());
@@ -2854,7 +2886,7 @@ impl Designer {
         let spec = catalog::kind(&el.kind).or_else(|| base_kind.as_deref().and_then(catalog::kind));
         // A project or library component: its own `in` properties.
         let custom: Vec<PropSpec> = if spec.is_none() && !path.is_empty() {
-            components::definition(&self.file, source, &el.kind)
+            self.definition(source, &el.kind)
                 .map(|d| {
                     d.properties
                         .iter()
@@ -3075,7 +3107,7 @@ impl Designer {
         }
         // A project component's events are the callbacks it declares.
         let events = if spec.is_none() && !path.is_empty() {
-            components::definition(&self.file, source, &el.kind)
+            self.definition(source, &el.kind)
                 .map_or(&[][..], |d| component_events(&el.kind, &d.callbacks))
         } else {
             catalog::events(&el.kind)
@@ -3241,7 +3273,7 @@ impl Designer {
         // Built-in buttons and menu items, and project components with a parameterless
         // callback (a button of the project's own).
         let custom = (catalog::kind(&el.kind).is_none())
-            .then(|| components::definition(&self.file, source, &el.kind))
+            .then(|| self.definition(source, &el.kind))
             .flatten()
             .and_then(|d| actions::component_trigger(&d));
         if let Some(event) = actions::trigger(&el.kind).or(custom.as_deref())
@@ -3604,7 +3636,7 @@ impl Designer {
         let width = 16.0;
         // A project component's property: its declared type (`color`, not the `brush`
         // its field edits; `[LabelLine]`, which has no field), which the `<=>` must match.
-        let declared = components::definition(&self.file, source, &el.kind).and_then(|d| {
+        let declared = self.definition(source, &el.kind).and_then(|d| {
             d.properties
                 .iter()
                 .find(|p| p.name == spec.name)
