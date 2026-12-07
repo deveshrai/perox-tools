@@ -246,7 +246,6 @@ export component MainWindow inherits Window {
         if !root.compact || !root.nav_open : main_scroll := ScrollView {
             horizontal-stretch: 1;
             main := VerticalLayout {
-                horizontal-stretch: 1;
                 padding: root.compact ? 12px : 28px;
                 padding-bottom: (root.compact ? 12px : 24px) + root.safe-area-insets.bottom;
                 padding-right: (root.compact ? 12px : 28px) + root.safe-area-insets.right;
