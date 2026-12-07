@@ -80,17 +80,29 @@ class CodeTyper:
             if ok:
                 px, py = self.s.driver.screen_point(loc, fx, 0.5 if line else 0.25)
                 px += 4
+                # Inside the text, clear of the gutter (a click there sets a breakpoint):
+                # a long line scrolled sideways starts out of sight to the left.
+                pok, panel = self.s.ide.call("view.locate", {"what": "panel.editor"})
+                if pok:
+                    left, _ = self.s.driver.screen_point(panel, 0.0, 0.5)
+                    right, _ = self.s.driver.screen_point(panel, 1.0, 0.5)
+                    gutter = (right - left) * 0.08
+                    px = min(max(px, left + gutter + 8), right - 12)
                 self.s.driver.guard(px, py)
                 self.s.driver.click(px, py)
                 time.sleep(0.3)
+                # Home then End: one of them moves the cursor on any line with text
+                # (End alone didn't when the cursor was already at the end).
+                self.s.press("home")
+                time.sleep(0.15)
                 start = self.cursor()
                 line = line or start[0]
                 self.s.press("end")
                 time.sleep(0.2)
                 end = self.cursor()
                 text = self.buffer().split("\n")[line - 1]
-                # End moved it, or the line is empty and the click put it there.
-                if end != start or (len(text) == 0 and end == (line, 1)):
+                # It moved, or the line is empty and the click put it there.
+                if end != start or (len(text.strip()) == 0 and end[0] == line):
                     return True
             time.sleep(0.6)
         self.r.log("fail", f"the editor of {self.path} didn't take the keyboard")
