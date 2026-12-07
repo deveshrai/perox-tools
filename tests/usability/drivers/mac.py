@@ -252,7 +252,20 @@ class MacDriver(Driver):
 
     def _keys_ok(self):
         if not self.is_front():
+            # Something else took the front (an app's notification, Finder): brought back,
+            # and counted. Each costs up to 2 s, so a thief that keeps at it made typing
+            # crawl unseen; it's reported, and a run it won't leave alone is stopped.
+            thief = self.who_is_front()
             self.front()
+            now = time.time()
+            self._refronts = [t for t in getattr(self, "_refronts", []) if now - t < 60] + [now]
+            self._refronted = getattr(self, "_refronted", 0) + 1
+            n = self._refronted
+            session = getattr(self, "session", None)
+            if session is not None and (n in (1, 10) or n % 100 == 0):
+                session.report.log("warn", f"the IDE lost the front {n} times so far ({thief}); brought back")
+            if len(self._refronts) > 60:
+                raise RuntimeError(f"something keeps taking the front from the IDE ({thief}): over 60 times a minute")
         if not self.is_front():
             raise RuntimeError(f"not typing: the IDE isn't the frontmost app ({self.who_is_front()})")
 
