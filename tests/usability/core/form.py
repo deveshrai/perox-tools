@@ -836,9 +836,13 @@ class FormReplay:
         """The original's imports of its own files (structs it uses), with the path the
         made app has them at: components the replay makes go in ui/ itself."""
         out = []
+        here = os.path.dirname(self.form)
         for i in dump(self.slintdump, original_file)["imports"]:
             if i["from"].endswith(".slint") and i["from"] != "std-widgets.slint":
-                out.append(i["source"].replace(i["from"], os.path.basename(i["from"])))
+                # Where the original has it, when the app has it there too (the sample's
+                # parts copied in, a run started at a later stage); else beside the form.
+                at = i["from"] if os.path.exists(os.path.join(here, i["from"])) else os.path.basename(i["from"])
+                out.append(i["source"].replace(i["from"], at))
         return out
 
     def as_made(self, row, made):
