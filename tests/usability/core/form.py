@@ -163,6 +163,10 @@ class FormReplay:
             self.s.press("return")
             self.s.pause(0.6)
             return True
+        if m and self.s.driver.name == "android" and not m.group(1).isascii():
+            # adb types ASCII only: the string as an expression, where the driver types
+            # `·` as its escape (`"Low so far \\u{b7} average"`), the same string.
+            return self.bind(path, name, value, kind)
         if m:
             self.s.type_field(name, m.group(1).replace('\\"', '"').replace("\\\\", "\\"))
             return True
