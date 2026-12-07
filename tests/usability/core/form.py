@@ -869,8 +869,13 @@ class FormReplay:
         """The original against what was made (both as saved)."""
         got = next(c for c in dump(self.slintdump, self.form)["components"] if c["name"] == main["name"])
 
+        # `\u{b7}` and `·` are the same string (Android types the escape: adb's input
+        # is ASCII only).
+        def unesc(v):
+            return re.sub(r"\\u\{([0-9a-fA-F]+)\}", lambda m: chr(int(m.group(1), 16)), v) if isinstance(v, str) else v
+
         def flat(e, path=()):
-            yield (list(path), e["kind"], e["id"], sorted(map(tuple, e["props"])),
+            yield (list(path), e["kind"], e["id"], sorted((k, unesc(v)) for k, v in e["props"]),
                    [(h["event"], h["body"]) for h in e["handlers"]])
             for i, c in enumerate(e["children"]):
                 yield from flat(c, path + (i,))

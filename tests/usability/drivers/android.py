@@ -25,6 +25,23 @@ KEYS = {
 MODS = {"primary": "CTRL_LEFT", "ctrl": "CTRL_LEFT", "shift": "SHIFT_LEFT", "alt": "ALT_LEFT"}
 
 
+def escape_in_strings(text):
+    r"""Characters beyond ASCII inside "…" as `\u{hex}` escapes (Slint and Rust both read
+    them); the rest untouched."""
+    out, in_str, i = [], False, 0
+    while i < len(text):
+        c = text[i]
+        if in_str and c == "\\" and i + 1 < len(text):
+            out.append(text[i:i + 2])
+            i += 2
+            continue
+        if c == '"':
+            in_str = not in_str
+        out.append(f"\\u{{{ord(c):x}}}" if in_str and not c.isascii() else c)
+        i += 1
+    return "".join(out)
+
+
 class AndroidDriver(Driver):
     name = "android"
 
@@ -175,11 +192,14 @@ class AndroidDriver(Driver):
         breaks. Inside single quotes the device's shell keeps everything but a single
         quote; `input` itself reads %s as a space (and nothing else)."""
         self._keys_ok()
-        if not text.isascii() and self.session is not None:
-            # adb's `input text` types ASCII only: what it does with the rest (`·`, `€`)
-            # is whatever it does; said, so a broken field is read right.
-            odd = sorted({c for c in text if not c.isascii()})
-            self.session.report.log("warn", f"typing {''.join(odd)!r} through adb (ASCII only) in `{text[:60]}`")
+        if not text.isascii():
+            # adb's `input text` types ASCII only (it gave up mid-line at a `·`). In a
+            # string of an expression or code, the character's escape (`\\u{b7}`, the
+            # same string in Slint and Rust); elsewhere it can't be typed: said.
+            text = escape_in_strings(text)
+            if not text.isascii() and self.session is not None:
+                odd = sorted({c for c in text if not c.isascii()})
+                self.session.report.log("warn", f"can't type {''.join(odd)!r} through adb (ASCII only) in `{text[:60]}`")
         for i, line in enumerate(text.split("\n")):
             if i:
                 self.sh(f"input keyboard {self.on}keyevent KEYCODE_ENTER")
