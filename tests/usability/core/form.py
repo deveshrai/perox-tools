@@ -423,6 +423,24 @@ class FormReplay:
             self.trim(path, e)
 
     def drop_point(self, parent_path, parent_kind, kids):
+        """As _drop_point, but a point outside what an enclosing element shows (the end of
+        a ScrollView's content, clipped by the ScrollView: no panning of the canvas brings
+        it into sight) goes to the parent's row in the Objects tree, as a person would."""
+        t = self._drop_point(parent_path, parent_kind, kids)
+        if isinstance(t, tuple) and len(t) == 3 and str(t[0]).startswith("designer.element."):
+            try:
+                r = self.s.rect(t[0])
+                x, y = r["x"] + t[1] * r["w"], r["y"] + t[2] * r["h"]
+                for n in range(len(parent_path)):
+                    a = self.s.rect(f"designer.element.{pkey(parent_path[:n])}")
+                    if not (a["x"] - 1 <= x <= a["x"] + a["w"] + 1 and a["y"] - 1 <= y <= a["y"] + a["h"] + 1):
+                        self.log("info", f"{pkey(parent_path)}: the drop point is outside {pkey(parent_path[:n])}, which clips it; dropped on its row in the Objects tree")
+                        return self.tree_target(parent_path)
+            except Exception:
+                pass
+        return t
+
+    def _drop_point(self, parent_path, parent_kind, kids):
         """Where to drop so the new widget comes last in the parent: inside the trailing
         edge of its last child when that's a plain widget, else the gap after it."""
         parent = f"designer.element.{pkey(parent_path)}"
