@@ -524,8 +524,19 @@ class CodeTyper:
             self.type_lines(lines[:limit])
             # The rest pasted after it: past whatever the editor carried down.
             self.close_popup()
-            self.s.press("end")
-            self.s.driver.paste("\n" + "\n".join(lines[limit:]))
+            rest = "\n" + "\n".join(lines[limit:])
+            if self.s.driver.name == "android":
+                # No clipboard in PeroxIDE on Android yet (its "paste" types, and each
+                # line's indentation then adds to the editor's): put in as a paste does,
+                # through the IDE, from the typed line's end to the file's.
+                buf = self.buffer().split("\n")
+                self.s.x("editor.replace", {"path": self.path, "start_line": limit,
+                                            "start_column": len(buf[limit - 1]) + 1,
+                                            "end_line": len(buf), "end_column": len(buf[-1]) + 1,
+                                            "text": rest})
+            else:
+                self.s.press("end")
+                self.s.driver.paste(rest)
             time.sleep(1.0)
             self.r.log("info", f"typed {limit} of {len(lines)} lines; pasted the rest")
         else:

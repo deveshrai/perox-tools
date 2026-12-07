@@ -219,7 +219,8 @@ class AndroidIde(Ide):
         with open(f"{self.cfg}/settings.json", "w") as f:
             f.write(json.dumps(s, indent=1))
         d.adb("forward", f"tcp:{self.port}", f"tcp:{self.port}")
-        d.adb("shell", "am", "start", "-n", f"{d.PKG}/android.app.NativeActivity")
+        d.adb("shell", "am", "start", *(["--display", d.DISPLAY] if d.DISPLAY else []),
+              "-n", f"{d.PKG}/android.app.NativeActivity")
         self.proc = _DeviceProc()
         for _ in range(240):
             try:

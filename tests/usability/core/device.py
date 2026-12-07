@@ -12,6 +12,9 @@ PKG = "dev.perox.peroxide"
 ROOT = f"/data/user/0/{PKG}/files"
 TRASH = f"{ROOT}/.usability-trash"
 SERIAL = os.environ.get("PEROX_ADB_SERIAL", "")
+# A display other than the phone's own (Samsung DeX on a monitor or TV, a second
+# screen): its logical id, as `dumpsys activity activities` lists it ("Display #7").
+DISPLAY = os.environ.get("PEROX_ADB_DISPLAY", "")
 
 
 def adb(*args, input=None, timeout=120):

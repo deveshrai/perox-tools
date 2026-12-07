@@ -38,6 +38,16 @@ class AndroidDriver(Driver):
     def sh(self, cmd):
         return device.adb("shell", cmd)
 
+    @property
+    def on(self):
+        """`input`'s display option: DeX or another screen (PEROX_ADB_DISPLAY)."""
+        return f"-d {device.DISPLAY} " if device.DISPLAY else ""
+
+    @property
+    def pointer(self):
+        """A finger on the phone's screen; a mouse on a DeX desktop (it has one)."""
+        return "mouse" if device.DISPLAY else "touchscreen"
+
     def attach(self, pid):
         self.pid = pid
         self._frame = None
@@ -79,6 +89,12 @@ class AndroidDriver(Driver):
     # Safety
 
     def top(self):
+        if device.DISPLAY:
+            # The top of that display's own list (each display has one).
+            out = self.sh("dumpsys activity activities")
+            part = out.split(f"Display #{device.DISPLAY} ", 1)
+            m = re.search(r"topResumedActivity=ActivityRecord\{\w+ u\d+ ([\w.]+)/", part[1]) if len(part) > 1 else None
+            return m.group(1) if m else ""
         out = self.sh("dumpsys activity activities | grep -m1 -E 'topResumedActivity|ResumedActivity:'")
         m = re.search(r"u\d+ ([\w.]+)/", out)
         return m.group(1) if m else ""
@@ -91,7 +107,8 @@ class AndroidDriver(Driver):
 
     def front(self):
         if not self.is_front():
-            self.sh(f"am start -n {PKG}/android.app.NativeActivity >/dev/null")
+            d = f"--display {device.DISPLAY} " if device.DISPLAY else ""
+            self.sh(f"am start {d}-n {PKG}/android.app.NativeActivity >/dev/null")
             time.sleep(1.5)
 
     def guard(self, px, py):
@@ -106,7 +123,7 @@ class AndroidDriver(Driver):
         power = self.sh("dumpsys power | grep -m1 -E 'mWakefulness='")
         if "Awake" not in power:
             raise RuntimeError(f"the screen is off ({power.strip()}): no input")
-        if "isKeyguardShowing=true" in self.sh("dumpsys window policy | grep -m1 isKeyguardShowing"):
+        if not device.DISPLAY and "isKeyguardShowing=true" in self.sh("dumpsys window policy | grep -m1 isKeyguardShowing"):
             raise RuntimeError("the screen is locked: no input")
         x0, y0, x1, y1 = self._frame or self.frame()
         if not (x0 <= px < x1 and y0 <= py < y1):
@@ -123,34 +140,35 @@ class AndroidDriver(Driver):
         pass  # no pointer on a touchscreen
 
     def click(self, px, py):
-        self.sh(f"input touchscreen tap {px:.0f} {py:.0f}")
+        self.sh(f"input {self.pointer} {self.on}tap {px:.0f} {py:.0f}")
 
     def drag(self, x0, y0, x1, y1, duration=0.4):
         """A finger: down, a moment's hold, moved in steps, resting over the target before
         it lifts (a swipe lifts the instant it arrives, before the Objects tree has seen the
         dragged widget over a row). One shell command, so the timing holds over adb."""
         steps = 8
-        cmds = [f"input touchscreen motionevent DOWN {x0:.0f} {y0:.0f}", "sleep 0.15"]
+        i_ = f"input {self.pointer} {self.on}motionevent"
+        cmds = [f"{i_} DOWN {x0:.0f} {y0:.0f}", "sleep 0.15"]
         for i in range(1, steps + 1):
             t = i / steps
-            cmds.append(f"input touchscreen motionevent MOVE {x0 + (x1 - x0) * t:.0f} {y0 + (y1 - y0) * t:.0f}")
-        cmds += ["sleep 0.4", f"input touchscreen motionevent UP {x1:.0f} {y1:.0f}"]
+            cmds.append(f"{i_} MOVE {x0 + (x1 - x0) * t:.0f} {y0 + (y1 - y0) * t:.0f}")
+        cmds += ["sleep 0.4", f"{i_} UP {x1:.0f} {y1:.0f}"]
         self.sh("; ".join(cmds))
 
     def scroll(self, px, py, lines):
-        self.sh(f"input mouse scroll {px:.0f} {py:.0f} --axis VSCROLL,{lines}")
+        self.sh(f"input mouse {self.on}scroll {px:.0f} {py:.0f} --axis VSCROLL,{lines}")
 
     def scroll_x(self, px, py, columns):
-        self.sh(f"input mouse scroll {px:.0f} {py:.0f} --axis HSCROLL,{-columns}")
+        self.sh(f"input mouse {self.on}scroll {px:.0f} {py:.0f} --axis HSCROLL,{-columns}")
 
     def press(self, name, mods=()):
         self._keys_ok()
         key = KEYS.get(name) or (name.upper() if len(name) == 1 else name.upper())
         codes = [f"KEYCODE_{MODS[m]}" for m in mods] + [f"KEYCODE_{key}"]
         if len(codes) == 1:
-            self.sh(f"input keyboard keyevent {codes[0]}")
+            self.sh(f"input keyboard {self.on}keyevent {codes[0]}")
         else:
-            self.sh("input keyboard keycombination " + " ".join(codes))
+            self.sh(f"input keyboard {self.on}keycombination " + " ".join(codes))
 
     def type_text(self, text, delay):
         """In runs of plain characters (`input text`, a key each), with Enter for line
@@ -159,10 +177,10 @@ class AndroidDriver(Driver):
         self._keys_ok()
         for i, line in enumerate(text.split("\n")):
             if i:
-                self.sh("input keyboard keyevent KEYCODE_ENTER")
+                self.sh(f"input keyboard {self.on}keyevent KEYCODE_ENTER")
             for chunk in re.findall(r".{1,40}", line, re.S):
                 s = chunk.replace("%", "%%").replace(" ", "%s")
-                self.sh("input keyboard text " + shlex.quote(s))
+                self.sh(f"input keyboard {self.on}text " + shlex.quote(s))
                 if delay:
                     time.sleep(delay * len(chunk))
 

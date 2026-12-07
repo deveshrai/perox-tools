@@ -72,6 +72,8 @@ def main():
     ap.add_argument("--list", action="store_true", help="list samples and scenarios")
     ap.add_argument("--android", metavar="SERIAL", nargs="?", const="",
                     help="run on an Android device over adb (its serial, or the only one connected)")
+    ap.add_argument("--android-display", metavar="ID",
+                    help="on Android: the display to use (DeX: its id in `dumpsys activity activities`)")
     ap.add_argument("--from", dest="start", choices=flow.STAGES,
                     help="start at this stage; the ones before it are copied from the sample")
     ap.add_argument("--to", dest="stop", choices=flow.STAGES, help="stop after this stage")
@@ -98,8 +100,11 @@ def main():
     android = a.android is not None
     if android:
         os.environ["PEROX_ADB_SERIAL"] = a.android or os.environ.get("PEROX_ADB_SERIAL", "")
+        if a.android_display:
+            os.environ["PEROX_ADB_DISPLAY"] = a.android_display
         from core import device
         device.SERIAL = os.environ["PEROX_ADB_SERIAL"]
+        device.DISPLAY = os.environ.get("PEROX_ADB_DISPLAY", "")
         device.install()
         plat = "android"
     driver = base.get(plat)
