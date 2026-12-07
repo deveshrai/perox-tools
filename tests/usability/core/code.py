@@ -12,6 +12,60 @@ IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 DECLARES = re.compile(r"(\b(let|fn|mod|struct|enum|impl|use|for|mut|as|const|static|type|trait)\s+|\|)$")
 
 
+def open_string_or_comment(before):
+    """Whether Rust text ending at `before` leaves the end in a string, raw string or
+    comment (as the editor's rust_open_string_or_comment)."""
+    i, n = 0, len(before)
+    ident = lambda c: c.isalnum() or c == "_"
+    while i < n:
+        c = before[i]
+        if before.startswith("//", i):
+            j = before.find("\n", i)
+            if j < 0:
+                return True
+            i = j + 1
+        elif before.startswith("/*", i):
+            j = before.find("*/", i + 2)
+            if j < 0:
+                return True
+            i = j + 2
+        elif c == "r" and (i == 0 or not ident(before[i - 1]) or (before[i - 1] == "b" and (i < 2 or not ident(before[i - 2])))):
+            j = i + 1
+            while j < n and before[j] == "#":
+                j += 1
+            if j < n and before[j] == '"':
+                close = '"' + "#" * (j - i - 1)
+                k = before.find(close, j + 1)
+                if k < 0:
+                    return True
+                i = k + len(close)
+            else:
+                i += 1
+        elif c == '"':
+            j = i + 1
+            while True:
+                if j >= n:
+                    return True
+                if before[j] == "\\":
+                    j += 2
+                elif before[j] == '"':
+                    break
+                else:
+                    j += 1
+            i = j + 1
+        elif c == "'":
+            if i + 1 < n and before[i + 1] == "\\":
+                j = before.find("'", i + 2)
+                i = (j + 1) if j >= 0 else n
+            elif i + 2 < n and before[i + 2] == "'":
+                i += 3
+            else:
+                i += 1
+        else:
+            i += 1
+    return False
+
+
 class CodeTyper:
     def __init__(self, session, path, check=True):
         """`check`: watch the completion popup (Rust files; off for .slint)."""
@@ -113,14 +167,22 @@ class CodeTyper:
 
     # Typing
 
-    @staticmethod
-    def in_string_or_comment(text, i):
-        before = text[:i]
-        return "//" in before or before.count('"') % 2 == 1
+    def in_string_or_comment(self, text, i):
+        """Whether position `i` of the line being typed is in a string or comment, the
+        file's lines above counted (a raw string over several lines: no completion is
+        wanted for the words of its text)."""
+        return open_string_or_comment(getattr(self, "_above", "") + text[:i])
 
     PASTE_OVER = 160  # characters: longer lines (data) are pasted, as a person would
 
     def type_line(self, text):
+        # The file above this line (and its indentation), for in_string_or_comment.
+        try:
+            line, col = self.cursor()
+            buf = self.buffer().split("\n")
+            self._above = "\n".join(buf[:line - 1]) + "\n" + buf[line - 1][:col - 1]
+        except Exception:
+            self._above = ""
         if len(text) > self.PASTE_OVER:
             self.s.driver.paste(text)
             self.pasted = getattr(self, "pasted", 0) + 1
