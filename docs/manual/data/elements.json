@@ -1753,6 +1753,14 @@
         {
           "choices": [],
           "enum": null,
+          "help": "[{ text: \"a\" }, …]",
+          "name": "model",
+          "rust": null,
+          "type": "[StandardListViewItem]"
+        },
+        {
+          "choices": [],
+          "enum": null,
           "help": "Selected row (-1: none)",
           "name": "current-item",
           "rust": "i32",

@@ -488,7 +488,14 @@ pub const KINDS: &[Kind] = &[
         icon: Icon::List,
         group: Group::Widget,
         std: true,
-        props: &[p("current-item", Int, "Selected row (-1: none)")],
+        props: &[
+            p(
+                "model",
+                Data("[StandardListViewItem]"),
+                "[{ text: \"a\" }, …]",
+            ),
+            p("current-item", Int, "Selected row (-1: none)"),
+        ],
         events: &[e("current-item-changed", &[("current-item", "int")])],
     },
     Kind {
@@ -1114,5 +1121,14 @@ mod tests {
                 .iter()
                 .any(|p| p.name == "colorize-icon" && matches!(p.kind, PropKind::Bool))
         );
+    }
+
+    /// A StandardListView's rows can be set and used from code (Graphing Calculator's
+    /// history; the usability suite found no way to expose them).
+    #[test]
+    fn a_standard_list_view_offers_its_model() {
+        let k = kind("StandardListView").unwrap();
+        let m = k.props.iter().find(|p| p.name == "model").expect("model");
+        assert_eq!(slint_type(m), Some("[StandardListViewItem]"));
     }
 }
