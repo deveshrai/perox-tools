@@ -25,6 +25,7 @@ pub mod icons;
 pub mod keys;
 pub mod preview;
 pub mod prof;
+pub mod ready;
 pub mod resources;
 pub mod responsive;
 pub mod sidebar;
@@ -398,6 +399,12 @@ impl Designer {
     }
 
     /// The form's breakpoint, when it's responsive.
+    /// Opens an inspector section that holds the property to reveal (designer.reveal_property).
+    fn reveals(&self, props: &[PropSpec]) -> Option<bool> {
+        let name = self.reveal_prop.as_deref()?;
+        props.iter().any(|p| p.name == name).then_some(true)
+    }
+
     pub fn breakpoint(&self) -> Option<&responsive::Breakpoint> {
         self.breakpoint.as_ref()
     }
@@ -766,6 +773,38 @@ impl Designer {
                         );
                     }
                 }
+                ui.add_space(6.0);
+                ui.label(RichText::new("Responsive").small().weak()).on_hover_text(
+                    "Ready-made pieces that change with the window's width",
+                );
+                for (name, icon, help) in [
+                    (
+                        ready::NAV,
+                        Icon::PanelLeftOpen,
+                        "Navigation: a sidebar on a wide window, a tab bar or menu on a narrow one. Adds parts/adaptive_nav.slint to the project.",
+                    ),
+                    (
+                        ready::MASTER_DETAIL,
+                        Icon::Columns3,
+                        "A list beside its details; on a narrow window one at a time, with Back",
+                    ),
+                ] {
+                    if !filter.is_empty() && !name.to_lowercase().contains(&filter) {
+                        continue;
+                    }
+                    let r = palette_row(ui, icon, name);
+                    let shown = seen.intersect(r.rect);
+                    if shown.is_positive() && shown.height() >= r.rect.height() * 0.5 {
+                        self.layout.palette.push((name, shown));
+                    }
+                    if r.drag_started() {
+                        DragAndDrop::set_payload(ui.ctx(), Drag::New(name.to_owned()));
+                    }
+                    if r.double_clicked() {
+                        self.insert_at_selection(source, name, actions);
+                    }
+                    r.on_hover_text(help);
+                }
                 // Designing a component (not a window): where forms' elements go.
                 if self.current().is_some_and(|c| !c.is_window() && c.children_slot().is_none())
                     && (filter.is_empty() || "children".contains(&filter))
@@ -784,7 +823,8 @@ impl Designer {
                 }
                 let offers = self.component_offers(source);
                 let mut group = String::new();
-                for o in offers {
+                // The navigation's under Responsive already.
+                for o in offers.into_iter().filter(|o| o.name != ready::NAV) {
                     if !filter.is_empty() && !o.name.to_lowercase().contains(&filter) {
                         continue;
                     }
@@ -957,6 +997,10 @@ impl Designer {
             self.apply(actions, r);
             return;
         }
+        if ready::is_ready(kind) {
+            self.add_ready(source, kind, parent, index, actions);
+            return;
+        }
         // Non-visual elements live at the top of the root: the menu bar first, then
         // timers, before anything drawn.
         let (parent, index) = if catalog::is_non_visual(kind) {
@@ -1049,6 +1093,30 @@ impl Designer {
             let mut path = parent.to_vec();
             path.push(index.min(count));
             self.selected = Some(path);
+        }
+    }
+
+    /// Adds a ready-made responsive piece (see [`ready`]) and selects it.
+    fn add_ready(
+        &mut self,
+        source: &str,
+        kind: &str,
+        parent: &[usize],
+        index: usize,
+        actions: &mut Vec<Action>,
+    ) {
+        let dir = self.form_dir();
+        let comp = self.component_name();
+        let bp = self.breakpoint.clone();
+        match ready::add(source, &comp, parent, index, kind, &dir, bp.as_ref()) {
+            Ok((work, path)) => {
+                if self.apply_text(actions, source, Ok(work)) {
+                    self.selected = Some(path);
+                    // List the new part in the palette.
+                    self.offers = None;
+                }
+            }
+            Err(e) => self.error = Some(e),
         }
     }
 
@@ -3143,6 +3211,7 @@ impl Designer {
         if !known.is_empty() {
             let r = egui::CollapsingHeader::new("Properties")
                 .default_open(true)
+                .open(self.reveals(&known))
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &known, source, actions)
                 });
@@ -3190,6 +3259,7 @@ impl Designer {
         if !layout.is_empty() {
             let r = egui::CollapsingHeader::new("Size and layout")
                 .default_open(free_child || part_root)
+                .open(self.reveals(&layout))
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &layout, source, actions)
                 });
@@ -3214,6 +3284,7 @@ impl Designer {
         if !other.is_empty() {
             let r = egui::CollapsingHeader::new("Other")
                 .default_open(true)
+                .open(self.reveals(&other))
                 .show(ui, |ui| {
                     self.prop_rows(ui, &c.name, &el, &path, &other, source, actions)
                 });
@@ -3787,11 +3858,19 @@ impl Designer {
                     }
                 }
                 if differs {
+                    let tail = bp
+                        .as_ref()
+                        .zip(written.as_deref())
+                        .and_then(|(bp, w)| responsive::tail(w, bp, at_root))
+                        .map(|t| format!("\nAt both sizes it adds: {t}"))
+                        .unwrap_or_default();
                     let r = ui
                         .add(Icon::Smartphone.image(ui).max_height(14.0))
                         .on_hover_text(match size {
-                            responsive::Size::Wide => "Different at the compact size",
-                            responsive::Size::Compact => "Changed for the compact size (x: back to the wide value)",
+                            responsive::Size::Wide => format!("Different at the compact size{tail}"),
+                            responsive::Size::Compact => format!(
+                                "Changed for the compact size (x: back to the wide value){tail}"
+                            ),
                         });
                     self.layout
                         .fields
@@ -3809,7 +3888,10 @@ impl Designer {
                     // At the compact size, a value changed for it goes back to the wide one.
                     let wide = match (&bp, written.as_deref(), size) {
                         (Some(bp), Some(w), responsive::Size::Compact) => {
-                            responsive::split(w, bp, at_root).map(|(_, wide)| wide.to_owned())
+                            responsive::split(w, bp, at_root).and_then(|(_, wide)| {
+                                let (name, wide) = (&spec.name, wide.to_owned());
+                                responsive::write(Some(w), &wide, size, name, bp, at_root).ok()
+                            })
                         }
                         _ => None,
                     };

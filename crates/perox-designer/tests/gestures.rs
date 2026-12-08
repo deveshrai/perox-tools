@@ -1984,3 +1984,95 @@ fn the_flexbox_layout_is_in_the_palette() {
     }
     assert!(h.src.contains("FlexboxLayout {"), "{}", h.src);
 }
+
+/// Revealing a property opens the section it's in (Size and layout starts closed).
+#[test]
+fn revealing_a_property_opens_its_section() {
+    let mut h = Harness::new(RESPONSIVE);
+    let r = h.rect(&[0, 1]).center();
+    h.click(r);
+    h.frame(vec![]);
+    let shown = |h: &Harness| {
+        h.designer
+            .layout
+            .props
+            .iter()
+            .any(|(k, _)| k == "min-width")
+    };
+    assert!(!shown(&h), "Size and layout starts closed");
+    h.designer.reveal_prop = Some("min-width".into());
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(shown(&h));
+    assert_eq!(h.designer.reveal_prop, None);
+}
+
+fn palette_entry(h: &mut Harness, name: &str) -> Pos2 {
+    h.in_palette(|h| {
+        h.designer
+            .layout
+            .palette
+            .iter()
+            .find(|(k, _)| *k == name)
+            .map(|(_, r)| *r)
+    })
+    .center()
+}
+
+/// The responsive navigation drops in as a part of the project, with a page per name.
+#[test]
+fn the_navigation_drops_in_as_a_part() {
+    let dir = std::env::temp_dir().join(format!("perox-nav-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("main.slint");
+    std::fs::write(&path, RESPONSIVE).unwrap();
+    let mut h = Harness::at(RESPONSIVE, &path);
+    let from = palette_entry(&mut h, "AdaptiveNav");
+    let to = h.rect(&[0]).min + vec2(6.0, 6.0);
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(dir.join("parts/adaptive_nav.slint").exists());
+    for want in [
+        "import { AdaptiveNav } from \"parts/adaptive_nav.slint\";",
+        "nav := AdaptiveNav {",
+        "compact: root.compact;",
+        "inset-top: root.safe-area-insets.top;",
+        "if nav.current == 0 : home := VerticalLayout {",
+        "if nav.current == 1 : settings := VerticalLayout {",
+    ] {
+        assert!(h.src.contains(want), "{want}\n{}", h.src);
+    }
+    let diags = &h.designer.preview.diagnostics;
+    assert!(diags.is_empty(), "{diags:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// A list with details drops in shown by size, and makes the form responsive if it wasn't.
+#[test]
+fn a_list_with_details_is_shown_by_size() {
+    let src = "export component W inherits Window {\n    preferred-width: 900px;\n    preferred-height: 500px;\n    VerticalLayout {\n        padding: 28px;\n    }\n}\n";
+    let mut h = Harness::new(src);
+    let from = palette_entry(&mut h, "ListAndDetails");
+    let to = h.rect(&[0]).center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    for want in [
+        "out property <bool> compact: self.width < 720px;",
+        "in-out property <bool> show-details;",
+        "if !root.compact || !root.show-details : list := VerticalLayout {",
+        "if !root.compact || root.show-details : details := VerticalLayout {",
+        "if root.compact : back := Button {",
+        "import { Button } from \"std-widgets.slint\";",
+    ] {
+        assert!(h.src.contains(want), "{want}\n{}", h.src);
+    }
+    let diags = &h.designer.preview.diagnostics;
+    assert!(diags.is_empty(), "{diags:?}");
+    assert!(h.designer.breakpoint().is_some());
+}

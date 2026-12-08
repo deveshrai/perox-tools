@@ -210,16 +210,58 @@ fn is_breakpoint(cond: &str, bp: &Breakpoint, at_root: bool) -> Option<bool> {
     ok.then_some(!neg)
 }
 
-/// A value that differs by size: `(compact, wide)` as written.
+/// `(cond ? a : b) + rest`: the bracketed choice and what's added to it (`+ rest`),
+/// the way padding takes the safe area on top of a per-size value.
+fn with_tail(expr: &str) -> Option<(&str, &str)> {
+    let e = expr.trim();
+    if !e.starts_with('(') {
+        return None;
+    }
+    let mut depth = 0i32;
+    let mut close = None;
+    let mut in_str = false;
+    for (i, c) in e.char_indices() {
+        match c {
+            '"' => in_str = !in_str,
+            '(' if !in_str => depth += 1,
+            ')' if !in_str => {
+                depth -= 1;
+                if depth == 0 {
+                    close = Some(i);
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    let close = close?;
+    let rest = e[close + 1..].trim();
+    let ok = (rest.starts_with('+') || rest.starts_with('-'))
+        && top_level(rest, 1, |c| c == '?').is_none();
+    (ok && ternary(&e[1..close]).is_some()).then(|| (&e[1..close], rest))
+}
+
+/// A value that differs by size: `(compact, wide)` as written. For
+/// `(root.compact ? 12px : 28px) + root.safe-area-insets.left` it's the bracketed part
+/// (see [`tail`]).
 pub fn split<'a>(expr: &'a str, bp: &Breakpoint, at_root: bool) -> Option<(&'a str, &'a str)> {
-    let (cond, a, b) = ternary(expr)?;
+    let (cond, a, b) = match ternary(expr) {
+        Some(t) => t,
+        None => ternary(with_tail(expr)?.0)?,
+    };
     match is_breakpoint(cond, bp, at_root)? {
         true => Some((a, b)),
         false => Some((b, a)),
     }
 }
 
-/// The value shown at a size: the side of a split, else the value itself.
+/// What a split value adds at every size: `+ root.safe-area-insets.left`.
+pub fn tail<'a>(expr: &'a str, bp: &Breakpoint, at_root: bool) -> Option<&'a str> {
+    let (head, tail) = with_tail(expr)?;
+    split(head, bp, at_root)?;
+    Some(tail)
+}
+
 pub fn shown<'a>(expr: &'a str, size: Size, bp: &Breakpoint, at_root: bool) -> &'a str {
     match (split(expr, bp, at_root), size) {
         (Some((c, _)), Size::Compact) => strip_parens(c),
@@ -282,6 +324,20 @@ pub fn write(
     at_root: bool,
 ) -> Result<String, NoBase> {
     let split = old.and_then(|o| split(o, bp, at_root));
+    if let Some(t) = old.and_then(|o| tail(o, bp, at_root)) {
+        let v = write(
+            with_tail(old.unwrap()).map(|h| h.0),
+            new,
+            size,
+            name,
+            bp,
+            at_root,
+        )?;
+        return Ok(match ternary(&v) {
+            Some(_) => format!("({v}) {t}"),
+            None => format!("{v} {t}"),
+        });
+    }
     Ok(match (size, split, old) {
         (Size::Wide, Some((c, _)), _) => join(bp, c, new),
         (Size::Compact, Some((_, w)), _) => join(bp, new, w),
@@ -410,8 +466,24 @@ mod tests {
     #[test]
     fn padding_with_the_safe_area_splits_too() {
         let e = "(root.compact ? 12px : 28px) + root.safe-area-insets.bottom";
-        // Not a ternary at the top: it's a sum. Left as an expression.
-        assert_eq!(split(e, &bp(), false), None);
+        assert_eq!(split(e, &bp(), false), Some(("12px", "28px")));
+        assert_eq!(
+            tail(e, &bp(), false),
+            Some("+ root.safe-area-insets.bottom")
+        );
+        assert_eq!(shown(e, Size::Compact, &bp(), false), "12px");
+        assert_eq!(
+            write(Some(e), "8px", Size::Compact, "padding", &bp(), false).unwrap(),
+            "(root.compact ? 8px : 28px) + root.safe-area-insets.bottom"
+        );
+        assert_eq!(
+            write(Some(e), "12px", Size::Wide, "padding", &bp(), false).unwrap(),
+            "12px + root.safe-area-insets.bottom"
+        );
+        // Other sums aren't.
+        let f = "(root.page == 1 ? 1px : 2px) + 3px";
+        assert_eq!(split(f, &bp(), false), None);
+        assert_eq!(split("(root.compact ? 1px : 2px) * 2", &bp(), false), None);
     }
 
     #[test]

@@ -935,7 +935,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("designer.add_widget", "Add Element", Access::Edit)
-                .description("Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".")
+                .description("Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root); responsive (the form's sizes, see designer.size): AdaptiveNav (a sidebar on a wide window, a tab bar or menu on a narrow one; copies parts/adaptive_nav.slint into the project and adds a page per name, shown by `if nav.current == i`), ListAndDetails (a list beside its details, one at a time with Back on a narrow window; declares show-details and makes the form responsive if it isn't). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".")
                 .params(path_schema(json!({
                     "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "parent": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
@@ -968,6 +968,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     (widget_path(&doc, &comp, inv.str_arg("parent")?)?, usize::MAX)
                 };
                 let index = opt_usize(inv, "index").unwrap_or(default_index);
+                // Ready-made responsive pieces, as the designer's palette adds them.
+                if perox_designer::ready::is_ready(kind) {
+                    let file = resolve(s, inv, "path")?;
+                    let dir = file.parent().unwrap_or(std::path::Path::new("."));
+                    let bp = doc.component(&comp).and_then(|c| perox_designer::responsive::breakpoint(&text, c));
+                    let (work, path) = perox_designer::ready::add(&text, &comp, &parent, index, kind, dir, bp.as_ref())
+                        .map_err(err)?;
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
+                    return Ok(json!({ "added": path_key(&path) }));
+                }
                 let mut props = Vec::new();
                 for (k, v) in inv.args["props"].as_object().into_iter().flatten() {
                     let src = v.as_str().ok_or_else(|| err(format!("`{k}` must be a string with a .slint expression")))?;
@@ -1670,8 +1680,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                         ),
                         // Null at compact: back to the wide value.
                         (None, Size::Compact) => written
-                            .and_then(|w| responsive::split(w, &bp, at_root))
-                            .map(|(_, w)| w.to_owned())
+                            .and_then(|w| {
+                                let wide = responsive::split(w, &bp, at_root)?.1;
+                                responsive::write(Some(w), wide, size, name, &bp, at_root).ok()
+                            })
                             .or_else(|| written.map(str::to_owned)),
                         (None, Size::Wide) => None,
                     };
