@@ -47,7 +47,7 @@ FREE = ("Rectangle", "Window", "Dialog", "PopupWindow", "TouchArea", "Flickable"
         "Tab", "GroupBox", "ScrollView", "")
 CONTAINERS = ("VerticalBox", "HorizontalBox", "GridBox", "VerticalLayout", "HorizontalLayout",
               "GridLayout", "Rectangle", "GroupBox", "ScrollView", "TabWidget", "Tab", "Flickable",
-              "TouchArea")
+              "TouchArea", "ListView")
 
 
 def pkey(path):
