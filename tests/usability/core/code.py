@@ -569,7 +569,12 @@ class CodeTyper:
                                             "end_line": len(buf), "end_column": len(buf[-1]) + 1,
                                             "text": rest})
             else:
+                # From the typed line's end to the file's selected first (Ctrl/Cmd+Shift+
+                # End): the closers the editor carried down below the cursor (`}` after
+                # `{`) would otherwise stay, doubled by the pasted rest's own.
                 self.s.press("end")
+                self.s.press("end", "shift", "primary")
+                time.sleep(0.2)
                 self.s.driver.paste(rest)
             time.sleep(1.0)
             self.r.log("info", f"typed {limit} of {len(lines)} lines; pasted the rest")
