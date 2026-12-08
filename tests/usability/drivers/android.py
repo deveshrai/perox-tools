@@ -25,14 +25,16 @@ KEYS = {
 MODS = {"primary": "CTRL_LEFT", "ctrl": "CTRL_LEFT", "shift": "SHIFT_LEFT", "alt": "ALT_LEFT"}
 
 
-def chunks(line, size=1000):
+def chunks(line, size=10):
     """`line` in pieces of about `size` for `input text`, each ending just after a letter
-    or digit. Characters were lost where two pieces met (` + `, then `pct`), so a line
-    goes in one piece unless it's very long (adb takes long commands)."""
+    or digit where it can, sent with a pause between them. A burst of key events loses
+    one now and then before PeroxIDE sees it (1 of 43 in one of 3 bursts on DeX, in
+    winit's Android input or Android's injection; none in 10-character pieces 0.3 s
+    apart)."""
     out = []
     while len(line) > size:
         cut = size
-        while cut > size // 2 and not line[cut - 1].isalnum():
+        while cut > max(1, size // 2) and not line[cut - 1].isalnum():
             cut -= 1
         if not line[cut - 1].isalnum():
             cut = size
@@ -231,8 +233,7 @@ class AndroidDriver(Driver):
                 # (doubling it typed `%%`: `0%%` in a gradient).
                 s = chunk.replace(" ", "%s")
                 self.sh(f"input keyboard {self.on}text " + shlex.quote(s))
-                if delay:
-                    time.sleep(delay * len(chunk))
+                time.sleep(max(0.3, delay * len(chunk)))
 
     def paste(self, text):
         # No system clipboard in PeroxIDE on Android (yet): typed instead.
