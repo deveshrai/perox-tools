@@ -24,6 +24,7 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [How an app is made](guide/project.md)
 - [Windows and code](guide/code.md)
 - [Layouts and placement](guide/layouts.md)
+- [Responsive apps](guide/responsive.md)
 - [Dialogs and message boxes](guide/dialogs.md)
 - [Opening and saving files](guide/files.md)
 - [Slow work in the background](guide/background.md)

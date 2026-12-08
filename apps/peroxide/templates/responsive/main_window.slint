@@ -1,0 +1,127 @@
+import { Button, LineEdit, Palette, StandardListView, TextEdit } from "std-widgets.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+
+// One figure on the Overview page.
+component Figure inherits Rectangle {
+    in property <string> label;
+    in property <string> value;
+    width: 180px;
+    height: 88px;
+    border-radius: 10px;
+    background: Palette.alternate-background;
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+        Text { text: root.label; color: Palette.foreground.transparentize(0.35); }
+        Text { text: root.value; font-size: 26px; font-weight: 700; }
+    }
+}
+
+// An app that fits any window. Below 720 px wide (a phone, a narrow window) it's
+// compact: the sidebar becomes a tab bar and a note's details take the whole page.
+// See both in the designer with the Wide and Compact buttons; a value changed at the
+// compact size is for that size only.
+export component MainWindow inherits Window {
+    title: "{{TITLE}}";
+    preferred-width: 900px;
+    preferred-height: 560px;
+
+    out property <bool> compact: self.width < 720px;
+    // Compact only: the details are showing instead of the list.
+    in-out property <bool> show-details;
+    in property <[StandardListViewItem]> titles;
+    in-out property <int> current: -1;
+    in-out property <string> note-title;
+    in-out property <string> note-text;
+    in property <string> notes-count: "0";
+    in property <string> words-count: "0";
+    in property <string> longest: "0";
+
+    callback picked();
+    callback add_clicked();
+    callback delete_clicked();
+    callback note_edited();
+    callback about_clicked();
+
+    nav := AdaptiveNav {
+        title: "{{TITLE}}";
+        pages: ["Notes", "Overview", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        if nav.current == 0 : notes := HorizontalLayout {
+            padding: root.compact ? 12px : 20px;
+            spacing: 20px;
+            if !root.compact || !root.show-details : list := VerticalLayout {
+                max-width: root.compact ? 100000px : 280px;
+                spacing: 8px;
+                note_list := StandardListView {
+                    model: root.titles;
+                    current-item <=> root.current;
+                    current-item-changed(index) => {
+                        root.picked();
+                        root.show-details = true;
+                    }
+                }
+                add_button := Button {
+                    text: "New note";
+                    clicked => { root.add_clicked(); }
+                }
+            }
+            if !root.compact || root.show-details : details := VerticalLayout {
+                spacing: 8px;
+                if root.compact : back := Button {
+                    text: "Back";
+                    // Clears the pick too: the list ignores a tap on the picked note.
+                    clicked => {
+                        root.show-details = false;
+                        root.current = -1;
+                    }
+                }
+                title_edit := LineEdit {
+                    text <=> root.note-title;
+                    placeholder-text: "Title";
+                    enabled: root.current >= 0;
+                    edited(text) => { root.note_edited(); }
+                }
+                text_edit := TextEdit {
+                    text <=> root.note-text;
+                    enabled: root.current >= 0;
+                    edited(text) => { root.note_edited(); }
+                }
+                delete_button := Button {
+                    text: "Delete";
+                    enabled: root.current >= 0;
+                    clicked => { root.delete_clicked(); }
+                }
+            }
+        }
+        if nav.current == 1 : overview := VerticalLayout {
+            padding: root.compact ? 12px : 20px;
+            spacing: 12px;
+            alignment: start;
+            Text { text: "Overview"; font-size: root.compact ? 20px : 24px; font-weight: 700; }
+            // Side by side while they fit, then onto the next line.
+            figures := FlexboxLayout {
+                spacing: 12px;
+                Figure { label: "Notes"; value: root.notes-count; }
+                Figure { label: "Words"; value: root.words-count; }
+                Figure { label: "Longest note"; value: root.longest; }
+            }
+        }
+        if nav.current == 2 : settings := VerticalLayout {
+            padding: root.compact ? 12px : 20px;
+            spacing: 12px;
+            alignment: start;
+            Text { text: "Settings"; font-size: root.compact ? 20px : 24px; font-weight: 700; }
+            Text {
+                text: "Make the window narrower than 720 px to see the compact layout.";
+                wrap: word-wrap;
+            }
+            about_button := Button {
+                text: "About";
+                clicked => { root.about_clicked(); }
+            }
+        }
+    }
+}

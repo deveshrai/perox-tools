@@ -3377,6 +3377,7 @@
             "enum": [
               "empty",
               "starter",
+              "responsive",
               "document",
               "records",
               "dashboard",

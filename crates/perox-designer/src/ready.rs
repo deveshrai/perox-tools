@@ -23,6 +23,8 @@ pub const MASTER_DETAIL: &str = "ListAndDetails";
 pub const NAV_SOURCE: &str = include_str!("../ready/adaptive_nav.slint");
 /// Where it goes, relative to the form's folder (and what the form imports).
 pub const NAV_FILE: &str = "parts/adaptive_nav.slint";
+/// Where it is in a new app made from the Responsive App template.
+pub const NAV_PATH: &str = "ui/parts/adaptive_nav.slint";
 
 pub fn is_ready(kind: &str) -> bool {
     kind == NAV || kind == MASTER_DETAIL

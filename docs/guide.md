@@ -24,6 +24,7 @@ app's name):
 |---|---|
 | Empty Form | You'd rather start from a blank window and design it yourself. |
 | Starter | You want the smallest app: a window, a field, a button, an About dialog. |
+| Responsive App | The app runs on phones and desktops: its layout changes with the window's width. |
 | Document Editor | The app opens and saves files: menu, text area, unsaved-changes question. |
 | List and Details | The app manages records: a searchable list and a form for the picked one. |
 | Dashboard | The app shows figures and a chart (drawn in Rust). |

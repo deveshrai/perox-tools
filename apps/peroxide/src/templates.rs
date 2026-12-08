@@ -1,4 +1,4 @@
-//! New projects, from templates: an empty window, six GUI apps (a Slint window and an About dialog,
+//! New projects, from templates: an empty window, seven GUI apps (a Slint window and an About dialog,
 //! their code-behind, and a `build.rs` that compiles them; ADR 0011) and a console
 //! program. The templates' own files are in `apps/peroxide/templates/`.
 
@@ -93,6 +93,25 @@ pub const TEMPLATES: &[Template] = &[
                 file!("starter", "main_window.slint"),
             ),
             ("src/main.rs", file!("starter", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
+        id: "responsive",
+        title: "Responsive App",
+        icon: perox_icons::Icon::Smartphone,
+        summary: "Fits any window, phone to desktop: a sidebar that becomes a tab bar, notes whose details open over the list when narrow, and figures that wrap.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("responsive", "main_window.slint"),
+            ),
+            (
+                perox_designer::ready::NAV_PATH,
+                perox_designer::ready::NAV_SOURCE,
+            ),
+            ("src/main.rs", file!("responsive", "main.rs")),
         ],
         open: "ui/main_window.slint",
     },
