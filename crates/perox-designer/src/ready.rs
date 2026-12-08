@@ -53,13 +53,17 @@ const OLD_NAV: &[u64] = &[0xb3bc_f42a_538a_d95a, 0xb713_50bb_23ef_ff33];
 fn fingerprint(text: &str) -> u64 {
     text.replace("\r\n", "\n")
         .bytes()
-        .fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ b as u64).wrapping_mul(0x100_0000_01b3))
+        .fold(0xcbf2_9ce4_8422_2325, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x100_0000_01b3)
+        })
 }
 
 /// Replaces `file` with the current navigation part if it's an unchanged older one.
 /// True when it did.
 fn upgrade_file(file: &Path) -> std::io::Result<bool> {
-    let Ok(text) = std::fs::read_to_string(file) else { return Ok(false) };
+    let Ok(text) = std::fs::read_to_string(file) else {
+        return Ok(false);
+    };
     if OLD_NAV.contains(&fingerprint(&text)) {
         std::fs::write(file, NAV_SOURCE)?;
         return Ok(true);
@@ -71,7 +75,9 @@ fn upgrade_file(file: &Path) -> std::io::Result<bool> {
 /// navigation part under `root` (not in `target`). Returns the files replaced.
 pub fn upgrade(root: &Path) -> Vec<std::path::PathBuf> {
     fn walk(dir: &Path, out: &mut Vec<std::path::PathBuf>, depth: usize) {
-        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let Ok(rd) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in rd.flatten() {
             let p = e.path();
             let name = e.file_name();
@@ -286,7 +292,10 @@ mod tests {
 
     #[test]
     fn unchanged_old_copies_are_upgraded_and_edited_ones_kept() {
-        assert!(!OLD_NAV.contains(&fingerprint(NAV_SOURCE)), "the current version is listed as old");
+        assert!(
+            !OLD_NAV.contains(&fingerprint(NAV_SOURCE)),
+            "the current version is listed as old"
+        );
         let dir = std::env::temp_dir().join(format!("nav-upgrade-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let parts = dir.join("ui/parts");
@@ -296,14 +305,23 @@ mod tests {
             .replace("    /// Behind the pages, and the lines between the navigation and them (a dark app sets\n    /// both).\n    in property <brush> content-background: Palette.background;\n    in property <color> divider-color: Palette.border;\n", "")
             .replace("background: root.content-background;", "background: Palette.background;")
             .replace("background: root.divider-color;", "background: Palette.border;");
-        assert!(OLD_NAV.contains(&fingerprint(&old)), "the previous version isn't recognised");
+        assert!(
+            OLD_NAV.contains(&fingerprint(&old)),
+            "the previous version isn't recognised"
+        );
         std::fs::write(parts.join("adaptive_nav.slint"), &old).unwrap();
         assert_eq!(upgrade(&dir).len(), 1);
-        assert_eq!(std::fs::read_to_string(parts.join("adaptive_nav.slint")).unwrap(), NAV_SOURCE);
+        assert_eq!(
+            std::fs::read_to_string(parts.join("adaptive_nav.slint")).unwrap(),
+            NAV_SOURCE
+        );
         let edited = format!("{old}\n// mine\n");
         std::fs::write(parts.join("adaptive_nav.slint"), &edited).unwrap();
         assert!(upgrade(&dir).is_empty());
-        assert_eq!(std::fs::read_to_string(parts.join("adaptive_nav.slint")).unwrap(), edited);
+        assert_eq!(
+            std::fs::read_to_string(parts.join("adaptive_nav.slint")).unwrap(),
+            edited
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
