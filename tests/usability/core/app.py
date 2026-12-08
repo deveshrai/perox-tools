@@ -451,11 +451,37 @@ def make_main_form(s, slintdump, repo, sample, app):
     return form_result
 
 
+def dependency_order(src, mods):
+    """The modules in the order a person writes them: each after the ones it uses
+    (`crate::store::…`, `use crate::money`), so what it names exists as it's typed and
+    completion has something to offer (alphabetically, `csvio.rs` came before the
+    `store.rs` it uses, and its fields were "missed")."""
+    names = {m[:-3]: m for m in mods}
+    uses = {}
+    for m in mods:
+        with open(os.path.join(src, m), encoding="utf-8") as f:
+            text = f.read()
+        uses[m] = {names[n] for n in re.findall(r"\b(?:crate|super)::(\w+)", text) if n in names and names[n] != m}
+    out, seen = [], set()
+
+    def visit(m, path=()):
+        if m in seen or m in path:
+            return
+        for d in sorted(uses[m]):
+            visit(d, path + (m,))
+        seen.add(m)
+        out.append(m)
+
+    for m in mods:
+        visit(m)
+    return out
+
+
 def make_modules(s, repo, sample, app):
     r = s.report
     r.step("modules")
-    mods = sorted(f for f in os.listdir(os.path.join(repo, "examples", sample, "src"))
-                  if f.endswith(".rs") and f != "main.rs")
+    src = os.path.join(repo, "examples", sample, "src")
+    mods = dependency_order(src, sorted(f for f in os.listdir(src) if f.endswith(".rs") and f != "main.rs"))
     if mods:
         open_file(s, "src/main.rs")
         wait_analyzer(s)
