@@ -6733,7 +6733,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perox-adb"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "base64 0.22.1",
  "curve25519-dalek",
@@ -6750,14 +6750,14 @@ dependencies = [
 
 [[package]]
 name = "perox-brand"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
 name = "perox-build"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "perox-platform",
  "serde_json",
@@ -6765,7 +6765,7 @@ dependencies = [
 
 [[package]]
 name = "perox-bundle"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "flate2",
  "perox-build",
@@ -6776,7 +6776,7 @@ dependencies = [
 
 [[package]]
 name = "perox-core"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "serde",
  "serde_json",
@@ -6785,7 +6785,7 @@ dependencies = [
 
 [[package]]
 name = "perox-dap"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "perox-build",
  "perox-platform",
@@ -6794,7 +6794,7 @@ dependencies = [
 
 [[package]]
 name = "perox-designer"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "eframe",
  "fontique 0.12.0",
@@ -6815,7 +6815,7 @@ dependencies = [
 
 [[package]]
 name = "perox-editor"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "eframe",
  "perox-icons",
@@ -6829,18 +6829,18 @@ dependencies = [
 
 [[package]]
 name = "perox-icons"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "eframe",
 ]
 
 [[package]]
 name = "perox-ld"
-version = "0.8.15"
+version = "0.8.16"
 
 [[package]]
 name = "perox-lsp"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "perox-platform",
  "serde_json",
@@ -6848,7 +6848,7 @@ dependencies = [
 
 [[package]]
 name = "perox-manual"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "pulldown-cmark",
  "serde_json",
@@ -6859,7 +6859,7 @@ dependencies = [
 
 [[package]]
 name = "perox-mcp"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "perox-core",
  "rand 0.10.4",
@@ -6868,7 +6868,7 @@ dependencies = [
 
 [[package]]
 name = "perox-package"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "ab_glyph",
  "editpe",
@@ -6887,11 +6887,11 @@ dependencies = [
 
 [[package]]
 name = "perox-platform"
-version = "0.8.15"
+version = "0.8.16"
 
 [[package]]
 name = "perox-project"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "ignore",
  "perox-platform",
@@ -6900,7 +6900,7 @@ dependencies = [
 
 [[package]]
 name = "perox-set-check"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6947,7 +6947,7 @@ dependencies = [
 
 [[package]]
 name = "perox-slint"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "i-slint-compiler",
  "rowan",
@@ -6957,7 +6957,7 @@ dependencies = [
 
 [[package]]
 name = "perox-slintdump"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "perox-slint",
  "serde_json",
@@ -6965,7 +6965,7 @@ dependencies = [
 
 [[package]]
 name = "perox-terminal"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "alacritty_terminal",
  "eframe",
@@ -6974,7 +6974,7 @@ dependencies = [
 
 [[package]]
 name = "perox-ui"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "glow 0.18.0",
  "image",
@@ -6997,7 +6997,7 @@ dependencies = [
 
 [[package]]
 name = "peroxide"
-version = "0.8.15"
+version = "0.8.16"
 dependencies = [
  "android_logger",
  "chrono",

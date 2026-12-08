@@ -128,6 +128,10 @@ export component MainWindow inherits Window {
         padding-left: self.padding + root.safe-area-insets.left;
         padding-right: self.padding + root.safe-area-insets.right;
         spacing: 0px;
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
         toolbar_box := Rectangle {
             background: #1b1e24;
             height: 48px;

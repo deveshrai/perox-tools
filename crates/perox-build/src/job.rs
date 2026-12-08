@@ -249,6 +249,10 @@ pub struct PlainErrors {
     /// A build script that failed (`ring v0.17.14`), waiting for the line in its output
     /// that says why.
     build_script: Option<String>,
+    /// A build script's warning (Slint's, from `build.rs`), waiting for its `-->` place.
+    script_warning: Option<String>,
+    /// Build-script warnings already reported: cargo prints them once per target.
+    seen: std::collections::HashSet<(PathBuf, usize, String)>,
 }
 
 impl PlainErrors {
@@ -265,6 +269,41 @@ impl PlainErrors {
             end_column: c + 1,
             rendered: line.clone(),
         };
+        // A build script's warning with a place, as Slint's compiler gives them from
+        // build.rs: `warning: app@0.1.0: The binding for … is part of a binding loop`,
+        // indented lines of detail, then `warning: app@0.1.0:    --> /p/ui/x.slint:57:34`.
+        if let Some(rest) = text.strip_prefix("warning: ")
+            && let Some((pkg, _)) = rest.split_once(':')
+            && pkg.contains('@')
+            && !pkg.contains(' ')
+        {
+            let after = &rest[pkg.len() + 1..];
+            let body = after.trim();
+            if let Some(place) = body.strip_prefix("--> ") {
+                let message = self.script_warning.take()?;
+                let mut parts = place.rsplitn(3, ':');
+                let c: usize = parts.next()?.trim().parse().ok()?;
+                let l: usize = parts.next()?.trim().parse().ok()?;
+                let file = root.join(parts.next()?.trim());
+                if !self.seen.insert((file.clone(), l, message.clone())) {
+                    return None;
+                }
+                return Some(Diagnostic {
+                    level: Level::Warning,
+                    ..diag(file, l, c, message)
+                });
+            }
+            // A new message starts one space in; its detail and the source excerpt are
+            // indented further, and a `note:` belongs to the message before it.
+            let one_space = after.starts_with(' ') && !after.starts_with("  ");
+            if one_space && !body.is_empty() && !body.starts_with('|') && !body.starts_with("note:")
+            {
+                self.script_warning = Some(body.to_owned());
+            } else if body.starts_with("note:") {
+                self.script_warning = None;
+            }
+            return None;
+        }
         // error: /path/ui/main_window.slint:2: Parse error
         if let Some(rest) = text.strip_prefix("error: ")
             && let Some(i) = rest.find(".slint:")
@@ -455,6 +494,41 @@ pub fn strip_ansi(s: &str) -> String {
 #[cfg(test)]
 mod build_script_tests {
     use super::*;
+
+    #[test]
+    fn a_slint_warning_from_build_rs_is_a_problem_once() {
+        let mut p = PlainErrors::default();
+        let root = Path::new("/p");
+        let block = [
+            "warning: music-player@0.1.0: The binding for the property 'compact' is part of a binding loop (root.compact -> page)",
+            "warning: music-player@0.1.0:          Compute 'compact' without depending on a size or a position the layout produces",
+            "warning: music-player@0.1.0:          This was allowed in previous version of Slint, but is deprecated and may cause panic at runtime",
+            "warning: music-player@0.1.0:    --> /p/ui/main_window.slint:12:34",
+            "warning: music-player@0.1.0:     |",
+            "warning: music-player@0.1.0:  12 |     out property <bool> compact: self.width < 860px;",
+            "warning: music-player@0.1.0: note: setting an 'x' or a 'y' here takes 'VerticalLayout' out of its parent's size",
+            "warning: music-player@0.1.0:    --> /p/ui/main_window.slint:716:9",
+        ];
+        let mut got: Vec<Diagnostic> = block.iter().filter_map(|l| p.feed(l, root)).collect();
+        // cargo prints it again for the next target: not a second problem.
+        got.extend(block.iter().filter_map(|l| p.feed(l, root)));
+        assert_eq!(got.len(), 1, "{got:?}");
+        let d = &got[0];
+        assert_eq!(d.level, Level::Warning);
+        assert_eq!((d.line, d.column), (12, 34));
+        assert_eq!(
+            d.file.as_deref(),
+            Some(Path::new("/p/ui/main_window.slint"))
+        );
+        assert!(
+            d.message
+                .starts_with("The binding for the property 'compact'")
+        );
+        assert!(
+            p.feed("warning: `x` (manifest) generated 1 warning", root)
+                .is_none()
+        );
+    }
 
     #[test]
     fn a_failed_build_script_is_a_problem_with_its_reason() {
