@@ -105,6 +105,10 @@ export component AdaptiveNav inherits Rectangle {
     in property <color> selected-background: Palette.selection-background;
     in property <color> selected-foreground: Palette.selection-foreground;
     in property <color> accent: Palette.accent-background;
+    /// Behind the pages, and the lines between the navigation and them (a dark app sets
+    /// both).
+    in property <brush> content-background: Palette.background;
+    in property <color> divider-color: Palette.border;
     /// Narrow: a tab bar or a menu instead of the sidebar. Give it the form's own
     /// (`root.compact`) so the whole form changes at the same width.
     in property <bool> compact: self.width < 720px;
@@ -129,7 +133,7 @@ export component AdaptiveNav inherits Rectangle {
         }
     }
 
-    background: Palette.background;
+    background: root.content-background;
 
     // The pages.
     VerticalLayout {
@@ -193,7 +197,7 @@ export component AdaptiveNav inherits Rectangle {
         Rectangle {
             x: parent.width;
             width: 1px;
-            background: Palette.border;
+            background: root.divider-color;
         }
     }
 
@@ -206,7 +210,7 @@ export component AdaptiveNav inherits Rectangle {
         Rectangle {
             y: 0px;
             height: 1px;
-            background: Palette.border;
+            background: root.divider-color;
         }
         HorizontalLayout {
             padding-bottom: root.inset-bottom;
@@ -260,7 +264,7 @@ export component AdaptiveNav inherits Rectangle {
         Rectangle {
             y: parent.height - 1px;
             height: 1px;
-            background: Palette.border;
+            background: root.divider-color;
         }
     }
 

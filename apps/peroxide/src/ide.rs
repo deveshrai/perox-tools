@@ -302,6 +302,8 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             let _ = close_doc(s, id, false);
         }
     }
+    // Ready-made parts an older PeroxIDE copied in, unchanged since, are brought up to date.
+    let upgraded = perox_designer::ready::upgrade(&project.root);
     s.tree = Some(project.file_tree(20_000));
     s.files = project.files(50_000);
     s.lsp.start(&project.root);
@@ -326,6 +328,13 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             why.lines().next().unwrap_or("cargo couldn't read it")
         ),
     };
+    if !upgraded.is_empty() {
+        s.status.push_str(&format!(
+            " · updated the navigation part ({} file{})",
+            upgraded.len(),
+            if upgraded.len() == 1 { "" } else { "s" }
+        ));
+    }
     s.settings.remember_project(&project.root);
     s.watcher = crate::watcher::Watcher::new(&project.root, s.ctx.clone());
     s.git = crate::git::Git::open(&project.root);
