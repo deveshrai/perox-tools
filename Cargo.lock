@@ -5047,6 +5047,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "kamadak-exif"
+version = "0.6.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8772c92c0f41c4a672cbdee6728253e5ae8fcc1c5eb5c6c676579565684bbf68"
+dependencies = [
+ "mutate_once",
+]
+
+[[package]]
 name = "keyboard-types"
 version = "0.8.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5650,6 +5659,12 @@ dependencies = [
  "slint",
  "ureq",
 ]
+
+[[package]]
+name = "mutate_once"
+version = "0.1.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "13d2233c9842d08cfe13f9eac96e207ca6a2ea10b80259ebe8ad0268be27d2af"
 
 [[package]]
 name = "naga"
@@ -6733,7 +6748,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "perox-adb"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "base64 0.22.1",
  "curve25519-dalek",
@@ -6750,14 +6765,14 @@ dependencies = [
 
 [[package]]
 name = "perox-brand"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
 name = "perox-build"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "perox-platform",
  "serde_json",
@@ -6765,7 +6780,7 @@ dependencies = [
 
 [[package]]
 name = "perox-bundle"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "flate2",
  "perox-build",
@@ -6776,7 +6791,7 @@ dependencies = [
 
 [[package]]
 name = "perox-core"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "serde",
  "serde_json",
@@ -6785,7 +6800,7 @@ dependencies = [
 
 [[package]]
 name = "perox-dap"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "perox-build",
  "perox-platform",
@@ -6794,7 +6809,7 @@ dependencies = [
 
 [[package]]
 name = "perox-designer"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "eframe",
  "fontique 0.12.0",
@@ -6815,7 +6830,7 @@ dependencies = [
 
 [[package]]
 name = "perox-editor"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "eframe",
  "perox-icons",
@@ -6829,18 +6844,18 @@ dependencies = [
 
 [[package]]
 name = "perox-icons"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "eframe",
 ]
 
 [[package]]
 name = "perox-ld"
-version = "0.8.16"
+version = "0.8.17"
 
 [[package]]
 name = "perox-lsp"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "perox-platform",
  "serde_json",
@@ -6848,7 +6863,7 @@ dependencies = [
 
 [[package]]
 name = "perox-manual"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "pulldown-cmark",
  "serde_json",
@@ -6859,7 +6874,7 @@ dependencies = [
 
 [[package]]
 name = "perox-mcp"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "perox-core",
  "rand 0.10.4",
@@ -6868,7 +6883,7 @@ dependencies = [
 
 [[package]]
 name = "perox-package"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "ab_glyph",
  "editpe",
@@ -6887,11 +6902,11 @@ dependencies = [
 
 [[package]]
 name = "perox-platform"
-version = "0.8.16"
+version = "0.8.17"
 
 [[package]]
 name = "perox-project"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "ignore",
  "perox-platform",
@@ -6900,7 +6915,7 @@ dependencies = [
 
 [[package]]
 name = "perox-set-check"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "anyhow",
  "arboard",
@@ -6947,7 +6962,7 @@ dependencies = [
 
 [[package]]
 name = "perox-slint"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "i-slint-compiler",
  "rowan",
@@ -6957,7 +6972,7 @@ dependencies = [
 
 [[package]]
 name = "perox-slintdump"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "perox-slint",
  "serde_json",
@@ -6965,7 +6980,7 @@ dependencies = [
 
 [[package]]
 name = "perox-terminal"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "alacritty_terminal",
  "eframe",
@@ -6974,7 +6989,7 @@ dependencies = [
 
 [[package]]
 name = "perox-ui"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "glow 0.18.0",
  "image",
@@ -6997,7 +7012,7 @@ dependencies = [
 
 [[package]]
 name = "peroxide"
-version = "0.8.16"
+version = "0.8.17"
 dependencies = [
  "android_logger",
  "chrono",
@@ -7134,6 +7149,20 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c6fd9027e2d9319be6349febd1db4e8d02aa544921200c9b777720ac34a3aa89"
 dependencies = [
  "siphasher",
+]
+
+[[package]]
+name = "photo-organizer"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "image",
+ "kamadak-exif",
+ "perox-slint",
+ "perox-ui",
+ "serde",
+ "serde_json",
+ "slint",
 ]
 
 [[package]]

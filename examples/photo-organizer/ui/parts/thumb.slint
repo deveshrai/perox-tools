@@ -1,0 +1,49 @@
+export struct PhotoItem { id: int, image: image, loaded: bool, favorite: bool, picked: bool, label: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Thumb inherits Rectangle {
+    in property <PhotoItem> photo: { id: 1, favorite: true, label: "IMG_2041" };
+    in property <bool> picking: false;
+    callback clicked(id: int);
+    callback long_pressed(id: int);
+    background: thumb_area.has-hover ? #d1d5db : #e5e7eb;
+    clip: true;
+    border-radius: 4px;
+
+    if root.photo.loaded : image1 := Image {
+        height: 100%;
+        image-fit: cover;
+        source: root.photo.image;
+        width: 100%;
+    }
+    if root.photo.picked : Rectangle {
+        background: #2563eb33;
+        border-color: #2563eb;
+        border-width: 3px;
+    }
+    if root.picking : Rectangle {
+        background: root.photo.picked ? #2563eb : #00000040;
+        border-color: #ffffff;
+        border-radius: 11px;
+        border-width: 2px;
+        height: 22px;
+        width: 22px;
+        x: parent.width - 28px;
+        y: 6px;
+        if root.photo.picked : Text {
+            color: #ffffff;
+            font-size: 12px;
+            font-weight: 700;
+            text: "✓";
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+        }
+    }
+    if root.photo.favorite && !root.picking : Text {
+        color: #ffffff;
+        font-size: 16px;
+        text: "♥";
+        x: 6px;
+        y: parent.height - self.height - 4px;
+    }
+    thumb_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.photo.id); } }
+}

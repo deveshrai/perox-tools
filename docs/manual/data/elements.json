@@ -2355,6 +2355,69 @@
     },
     {
       "accepts_children": false,
+      "defaults": [],
+      "element": "FocusScope",
+      "events": [
+        {
+          "name": "key-pressed",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "KeyEvent"
+            }
+          ]
+        },
+        {
+          "name": "key-released",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "KeyEvent"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "FocusScope",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Takes keys at all",
+          "name": "enabled",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "A click inside gives it the keys",
+          "name": "focus-on-click",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Tab can give it the keys",
+          "name": "focus-on-tab-navigation",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
       "defaults": [
         [
           "alignment",

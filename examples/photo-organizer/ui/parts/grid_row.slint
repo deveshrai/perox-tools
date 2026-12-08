@@ -1,0 +1,42 @@
+import { PhotoItem, Thumb } from "thumb.slint";
+export struct Row { header: bool, title: string, note: string, photos: [PhotoItem] }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component GridRow inherits Rectangle {
+    in property <Row> data: { header: true, title: "December 2026", note: "48 photos" };
+    in property <length> size: 160px;
+    in property <length> gap: 4px;
+    in property <bool> picking: false;
+    callback clicked(id: int);
+    height: root.data.header ? 52px : root.size + root.gap;
+
+    if root.data.header : HorizontalLayout {
+        padding-bottom: 8px;
+        padding-top: 18px;
+        spacing: 10px;
+        Text {
+            color: #111827;
+            font-size: 17px;
+            font-weight: 700;
+            text: root.data.title;
+            vertical-alignment: bottom;
+        }
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            horizontal-stretch: 1;
+            text: root.data.note;
+            vertical-alignment: bottom;
+        }
+    }
+    if !root.data.header : HorizontalLayout {
+        alignment: start;
+        spacing: root.gap;
+        for ph in root.data.photos : thumb1 := Thumb {
+            height: root.size;
+            photo: ph;
+            picking: root.picking;
+            width: root.size;
+            clicked(id) => { root.clicked(id); }
+        }
+    }
+}

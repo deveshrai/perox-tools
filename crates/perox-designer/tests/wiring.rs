@@ -50,3 +50,14 @@ fn a_new_callback_takes_the_events_arguments() {
     assert!(src.contains("root.changed(text);"), "{src}");
     assert!(src.contains("callback changed(text: string);"), "{src}");
 }
+
+/// A FocusScope's `key-pressed` answers whether it took the key, so it can't call a
+/// callback by itself: wiring it says how to write it instead, and leaves the form.
+#[test]
+fn a_key_event_asks_for_code() {
+    let src = "export component W inherits Window {\n    callback close();\n    keys := FocusScope { }\n}\n";
+    let e = perox_designer::wire_event(src, "W", &[0], "key-pressed", "close").unwrap_err();
+    assert!(e.to_string().contains("return accept"), "{e}");
+    let kind = perox_designer::catalog::kind("FocusScope").expect("FocusScope is in the palette");
+    assert!(kind.events.iter().all(|e| e.code_only));
+}

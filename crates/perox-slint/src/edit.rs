@@ -29,6 +29,9 @@ pub enum EditError {
     /// An event wired to an existing callback that takes arguments the event doesn't
     /// give: (callback, how many it takes, event, how many it gives).
     Arguments(String, usize, String, usize),
+    /// An event that must answer (`key-pressed` returns `accept` or `reject`) can't be
+    /// wired straight to a callback: its code does the answering.
+    NeedsCode(String),
 }
 
 impl std::fmt::Display for EditError {
@@ -42,6 +45,10 @@ impl std::fmt::Display for EditError {
                 "`{n}` isn't a valid name (letters, digits, - and _; not starting with a digit)"
             ),
             EditError::Root => write!(f, "that isn't possible on the component's root"),
+            EditError::NeedsCode(e) => write!(
+                f,
+                "`{e}` answers whether it handled the key, so it can't call Rust directly: write its code, calling your callbacks from it, e.g. `if event.text == Key.Escape {{ root.close(); return accept; }} return reject;`"
+            ),
             EditError::Arguments(cb, wants, event, gives) => write!(
                 f,
                 "`{cb}` takes {wants} argument{}, `{event}` gives {gives}: pick another callback, or change `{cb}`'s declaration in Source",

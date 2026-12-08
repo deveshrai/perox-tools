@@ -60,10 +60,26 @@ pub struct Event {
     pub name: &'static str,
     /// `(name, type)`.
     pub params: &'static [(&'static str, &'static str)],
+    /// It answers (a FocusScope's `key-pressed` returns `accept` or `reject`), so it's
+    /// written as code that calls callbacks, not wired to one.
+    pub code_only: bool,
 }
 
 const fn e(name: &'static str, params: &'static [(&'static str, &'static str)]) -> Event {
-    Event { name, params }
+    Event {
+        name,
+        params,
+        code_only: false,
+    }
+}
+
+/// An event that answers: see [`Event::code_only`].
+const fn answers(name: &'static str, params: &'static [(&'static str, &'static str)]) -> Event {
+    Event {
+        name,
+        params,
+        code_only: true,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -698,6 +714,21 @@ pub const KINDS: &[Kind] = &[
             e("double-clicked", &[]),
             e("moved", &[]),
             e("pointer-event", &[("event", "PointerEvent")]),
+        ],
+    },
+    Kind {
+        name: "FocusScope",
+        icon: Icon::Keyboard,
+        group: Group::Container,
+        std: false,
+        props: &[
+            p("enabled", Bool, "Takes keys at all"),
+            p("focus-on-click", Bool, "A click inside gives it the keys"),
+            p("focus-on-tab-navigation", Bool, "Tab can give it the keys"),
+        ],
+        events: &[
+            answers("key-pressed", &[("event", "KeyEvent")]),
+            answers("key-released", &[("event", "KeyEvent")]),
         ],
     },
     Kind {

@@ -4686,10 +4686,11 @@ pub fn wire_event(
         .and_then(|c| c.at(path))
         .map(|e| e.kind.clone())
         .ok_or(EditError::NoSuchElement)?;
-    let params: &[(&str, &str)] = catalog::events(&kind)
-        .iter()
-        .find(|e| e.name == event)
-        .map_or(&[], |e| e.params);
+    let spec = catalog::events(&kind).iter().find(|e| e.name == event);
+    if spec.is_some_and(|e| e.code_only) {
+        return Err(EditError::NeedsCode(event.to_owned()));
+    }
+    let params: &[(&str, &str)] = spec.map_or(&[], |e| e.params);
     wire_event_with(source, comp, path, event, params, method)
 }
 
@@ -5083,6 +5084,8 @@ fn component_events(
             catalog::Event {
                 name: leak(c.name.clone()),
                 params: Box::leak(params.into_boxed_slice()),
+                // A part's own callback that returns a value is answered by its code.
+                code_only: c.ret.is_some(),
             }
         })
         .collect();
