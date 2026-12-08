@@ -541,8 +541,13 @@ class FormReplay:
                 self.log("fail", f"no place to drop {c['kind']} into {pkey(parent_path)}: {str(e)[:120]} "
                                  f"(drawn on the canvas: {drawn})")
                 return
+            # A 3D View: in Slint an Image holding the gesture handler and touch area the
+            # designer's View3D item writes; a person drops that one item.
+            view3d = c["kind"] == "Image" and any(k["kind"] == "ScaleRotateGestureHandler" for k in c["children"])
+            if view3d and self.s.find("designer.palette.View3D", "designer.panel.palette", tries=24):
+                source = "designer.palette.View3D"
             # In the palette (scrolled to), else the project's components.
-            if self.s.find(f"designer.palette.{c['kind']}", "designer.panel.palette", tries=24):
+            elif self.s.find(f"designer.palette.{c['kind']}", "designer.panel.palette", tries=24):
                 source = f"designer.palette.{c['kind']}"
             elif self.s.find(f"designer.component.{c['kind']}", "designer.panel.palette", tries=24):
                 source = f"designer.component.{c['kind']}"
@@ -576,7 +581,8 @@ class FormReplay:
                 self.unplace(path, c)
             kids.append(c["kind"])
             self.element(path, c)
-            if c["children"]:
+            # The View3D item made its own gesture handler and touch area.
+            if c["children"] and not view3d:
                 self.add_children(path, c["children"], parent_kind=c["kind"])
                 # Its placeholder size (an empty box has none of its own) once the
                 # children give it one.
