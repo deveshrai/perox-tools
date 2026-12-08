@@ -187,6 +187,13 @@ impl EditorCore {
     /// and, if the closer follows, puts it on its own line. A line left blank keeps no
     /// indentation (no trailing spaces): it moves to the new line.
     pub fn newline(&mut self) {
+        self.newline_from(None);
+    }
+
+    /// Enter, with the indentation to go by when it isn't the current line's: a closure
+    /// whose parameters ran over lines goes by its first line (see
+    /// [`crate::syntax::Syntax::closure_start_row`]).
+    pub fn newline_from(&mut self, base: Option<String>) {
         self.edit_each(EditKind::Other, |doc, sel| {
             let mut r = sel.range();
             let line = doc.pos_of(r.start).line;
@@ -197,11 +204,14 @@ impl EditorCore {
                     col: usize::MAX,
                 });
             }
-            let indent: String = line_text
-                .chars()
-                .take_while(|c| *c == ' ' || *c == '\t')
-                .collect();
             let prev = r.start.checked_sub(1).and_then(|i| doc.char_at(i));
+            let indent: String = match &base {
+                Some(b) if prev == Some('{') => b.clone(),
+                _ => line_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect(),
+            };
             let next = doc.char_at(r.end);
             let opens = matches!(prev, Some('{' | '(' | '['));
             let closes = matches!(

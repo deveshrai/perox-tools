@@ -262,6 +262,22 @@ impl Syntax {
     }
 
     /// Smallest node kinds around a byte offset (for "in string or comment" checks).
+    /// For a `{` at `byte` that opens a closure's body: the row the closure starts on.
+    /// Its parameters can run over several lines (`let add = |a: i64,` … `b: i64| {`),
+    /// and the body and its `}` go by the closure's first line, as rustfmt writes them,
+    /// not by the continuation line the `{` ends.
+    pub fn closure_start_row(&self, byte: usize) -> Option<usize> {
+        let tree = self.tree.as_ref()?;
+        let node = tree.root_node().descendant_for_byte_range(byte, byte + 1)?;
+        if node.kind() != "{" {
+            return None;
+        }
+        let block = node.parent()?;
+        let closure = block.parent()?;
+        (block.kind() == "block" && closure.kind() == "closure_expression")
+            .then(|| closure.start_position().row)
+    }
+
     pub fn is_in_comment_or_string(&self, byte: usize) -> bool {
         let Some(tree) = &self.tree else { return false };
         let Some(node) = tree

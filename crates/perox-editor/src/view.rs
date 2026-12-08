@@ -1535,6 +1535,26 @@ fn type_and_trigger(st: &mut EditorState, text: &str, recency: &Recency, out: &m
 }
 
 fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) {
+    // Enter after a closure's `{` whose parameters ran over lines: by the closure's
+    // first line.
+    let enter_base = (key == Key::Enter && st.lang == Lang::Rust && st.core.sels.len() == 1)
+        .then(|| {
+            let head = st.core.sels.primary().head;
+            let brace = head.checked_sub(1)?;
+            let rope = st.core.doc.rope();
+            let row = st
+                .syntax
+                .as_ref()?
+                .closure_start_row(rope.char_to_byte(brace))?;
+            let here = rope.char_to_line(brace);
+            (row != here).then(|| {
+                rope.line(row)
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect::<String>()
+            })
+        })
+        .flatten();
     let core = &mut st.core;
     let shift = m.shift;
     let mut moved = true;
@@ -1588,7 +1608,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             edited = true;
         }
         Key::Enter => {
-            core.newline();
+            core.newline_from(enter_base);
             edited = true;
         }
         Key::Tab if shift => {
@@ -2084,6 +2104,32 @@ mod tests {
     /// Enter on a suggestion that is just the word typed starts a new line; on one that
     /// would put in more, it takes it (a usability run lost the line break after
     /// `recipes` and after a local `split`).
+    #[test]
+    fn enter_in_a_closure_over_lines_goes_by_its_first_line() {
+        // Its parameters ran over lines: the body and its `}` go by the `let` line, as
+        // rustfmt writes them, not by the continuation line the `{` ends (16 spaces).
+        let head = "fn f() {\n    let rule = |payee: &str,\n                active: bool| {}\n}\n";
+        let mut st = EditorState::new(head, Lang::Rust);
+        let brace = head.find("| {").unwrap() + 3;
+        st.core.set_cursor(brace, false);
+        st.sync();
+        let mut out = Output::default();
+        key_command(&mut st, Key::Enter, &Modifiers::NONE, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert!(
+            text.contains("active: bool| {\n        \n    }\n}"),
+            "{text:?}"
+        );
+        // On one line (`.map(|x| {`): by that line, as before.
+        let one = "fn f() {\n    v.iter().map(|x| {})\n}\n";
+        let mut st = EditorState::new(one, Lang::Rust);
+        st.core.set_cursor(one.find("| {").unwrap() + 3, false);
+        st.sync();
+        key_command(&mut st, Key::Enter, &Modifiers::NONE, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert!(text.contains("|x| {\n        \n    })"), "{text:?}");
+    }
+
     #[test]
     fn enter_on_the_word_already_typed_is_a_new_line() {
         use crate::completion::{Item, Kind, Popup, Recency};
