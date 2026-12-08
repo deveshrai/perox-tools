@@ -1,0 +1,46 @@
+export struct TopicItem { id: int, topic: string, payload: string, meta: string, selected: bool, fresh: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component TopicRow inherits Rectangle {
+    in property <TopicItem> item: { id: 1, topic: "home/living/temperature", payload: "21.4", meta: "38 messages · 2 s ago", fresh: true };
+    callback clicked(id: int);
+    border-radius: 8px;
+    background: root.item.selected ? #e0f2fe : topic_area.has-hover ? #f8fafc : transparent;
+
+    topic_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding: 10px;
+        padding-left: 12px;
+        spacing: 10px;
+        Rectangle {
+            background: root.item.fresh ? #22c55e : #e2e8f0;
+            border-radius: 3px;
+            height: 6px;
+            width: 6px;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #0f172a;
+                font-family: "monospace";
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.item.topic;
+            }
+            Text {
+                color: #64748b;
+                font-size: 12px;
+                overflow: elide;
+                text: root.item.payload;
+            }
+        }
+        Text {
+            color: #94a3b8;
+            font-size: 11px;
+            text: root.item.meta;
+            vertical-alignment: center;
+        }
+    }
+}

@@ -1,0 +1,242 @@
+export struct TileItem { id: int, kind: int, title: string, value: string, unit: string, detail: string, spark: string, arc: string, level: float, on: bool, color: color, stale: bool, alert: bool, low: string, high: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Tile inherits Rectangle {
+    in property <TileItem> tile: { id: 1, kind: 0, title: "Living room", value: "21.4", unit: "°C", detail: "home/living/temperature · 12 s ago", spark: "M 0 20 L 10 18 L 20 19 L 30 14 L 40 15 L 50 10 L 60 12 L 70 8 L 80 9 L 90 6 L 100 4", color: #0284c7, low: "15", high: "30" };
+    in property <bool> editing: false;
+    out property <bool> dragging: false;
+    out property <float> drag_level: 0;
+    callback toggled(id: int);
+    callback set(id: int, value: float);
+    callback edit(id: int);
+    min-height: 170px;
+    background: #ffffff;
+    border-radius: 16px;
+    border-width: 1px;
+    border-color: root.tile.alert ? #fecaca : #e2e8f0;
+    drop-shadow-blur: 10px;
+    drop-shadow-color: #0f172a0d;
+    drop-shadow-offset-y: 2px;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 8px;
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle {
+                background: root.tile.alert ? #ef4444 : root.tile.stale ? #94a3b8 : #22c55e;
+                border-radius: 4px;
+                height: 8px;
+                width: 8px;
+                y: (parent.height - self.height) / 2;
+            }
+            Text {
+                color: #64748b;
+                font-size: 13px;
+                font-weight: 600;
+                horizontal-stretch: 1;
+                overflow: elide;
+                text: root.tile.title;
+                vertical-alignment: center;
+            }
+            if root.editing : Rectangle {
+                border-radius: 6px;
+                height: 26px;
+                width: 26px;
+                background: edit_area.has-hover ? #f1f5f9 : transparent;
+                Text {
+                    color: #64748b;
+                    font-size: 11px;
+                    text: "•••";
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                edit_area := TouchArea { mouse-cursor: pointer; clicked => { root.edit(root.tile.id); } }
+            }
+        }
+        if root.tile.kind == 0 : VerticalLayout {
+            alignment: start;
+            spacing: 6px;
+            vertical-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                height: 42px;
+                spacing: 4px;
+                vertical-stretch: 0;
+                Text {
+                    color: root.tile.alert ? #dc2626 : #0f172a;
+                    font-size: 34px;
+                    font-weight: 700;
+                    text: root.tile.value;
+                    vertical-alignment: bottom;
+                }
+                Text {
+                    color: #64748b;
+                    font-size: 15px;
+                    text: root.tile.unit;
+                    vertical-alignment: bottom;
+                }
+            }
+            path1 := Path {
+                commands: root.tile.spark;
+                fill: transparent;
+                height: self.width / 4;
+                stroke: root.tile.color;
+                stroke-width: 2px;
+                viewbox-height: 25;
+                viewbox-width: 100;
+            }
+        }
+        if root.tile.kind == 1 : Rectangle {
+            height: 118px;
+            vertical-stretch: 1;
+            path2 := Path {
+                commands: "M 10 50 A 40 40 0 0 1 90 50";
+                fill: transparent;
+                height: self.width * 0.55;
+                stroke: #e2e8f0;
+                stroke-width: 10px;
+                viewbox-height: 55;
+                viewbox-width: 100;
+                width: min(parent.width, 200px);
+                x: (parent.width - self.width) / 2;
+                y: 0;
+            }
+            path3 := Path {
+                commands: root.tile.arc;
+                fill: transparent;
+                height: self.width * 0.55;
+                stroke: root.tile.alert ? #ef4444 : root.tile.color;
+                stroke-width: 10px;
+                viewbox-height: 55;
+                viewbox-width: 100;
+                width: min(parent.width, 200px);
+                x: (parent.width - self.width) / 2;
+                y: 0;
+            }
+            HorizontalLayout {
+                alignment: center;
+                height: 34px;
+                spacing: 3px;
+                y: parent.height - 50px;
+                Text {
+                    color: #0f172a;
+                    font-size: 24px;
+                    font-weight: 700;
+                    text: root.tile.value;
+                }
+                Text {
+                    color: #64748b;
+                    font-size: 13px;
+                    text: root.tile.unit;
+                    vertical-alignment: bottom;
+                }
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 11px;
+                text: root.tile.low;
+                x: (parent.width - min(parent.width, 200px)) / 2 + 4px;
+                y: parent.height - 16px;
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 11px;
+                text: root.tile.high;
+                x: (parent.width + min(parent.width, 200px)) / 2 - self.width - 4px;
+                y: parent.height - 16px;
+            }
+        }
+        if root.tile.kind == 2 : HorizontalLayout {
+            spacing: 12px;
+            vertical-stretch: 1;
+            Text {
+                color: #0f172a;
+                font-size: 28px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                text: root.tile.value;
+                vertical-alignment: center;
+            }
+            switch_track := Rectangle {
+                background: root.tile.on ? root.tile.color : #cbd5e1;
+                border-radius: 16px;
+                height: 32px;
+                width: 56px;
+                y: (parent.height - self.height) / 2;
+                Rectangle {
+                    background: #ffffff;
+                    border-radius: 13px;
+                    drop-shadow-blur: 3px;
+                    drop-shadow-color: #0000002e;
+                    height: 26px;
+                    width: 26px;
+                    x: root.tile.on ? parent.width - self.width - 3px : 3px;
+                    y: 3px;
+                }
+                touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(root.tile.id); } }
+            }
+        }
+        if root.tile.kind == 3 : VerticalLayout {
+            alignment: center;
+            spacing: 10px;
+            vertical-stretch: 1;
+            HorizontalLayout {
+                alignment: start;
+                spacing: 4px;
+                Text {
+                    color: #0f172a;
+                    font-size: 28px;
+                    font-weight: 700;
+                    text: root.dragging ? round(root.drag-level * 100) + "%" : root.tile.value;
+                }
+                if !root.dragging : Text {
+                    color: #64748b;
+                    font-size: 14px;
+                    text: root.tile.unit;
+                    vertical-alignment: bottom;
+                }
+            }
+            slider := Rectangle {
+                height: 24px;
+                Rectangle {
+                    background: #e2e8f0;
+                    border-radius: 3px;
+                    height: 6px;
+                    y: (parent.height - self.height) / 2;
+                    Rectangle {
+                        background: root.tile.color;
+                        border-radius: 3px;
+                        height: parent.height;
+                        width: parent.width * max(0, min(1, (root.dragging ? root.drag-level : root.tile.level)));
+                        x: 0;
+                    }
+                }
+                Rectangle {
+                    background: #ffffff;
+                    border-color: root.tile.color;
+                    border-radius: 10px;
+                    border-width: 2px;
+                    height: 20px;
+                    width: 20px;
+                    x: parent.width * max(0, min(1, (root.dragging ? root.drag-level : root.tile.level))) - self.width / 2;
+                    y: 2px;
+                }
+                touch_area2 := TouchArea { mouse-cursor: pointer; pointer-event(event) => { if event.kind == PointerEventKind.down { root.dragging = true; root.drag-level = max(0, min(1, self.mouse-x / self.width)); } else if event.kind == PointerEventKind.up && root.dragging { root.dragging = false; root.set(root.tile.id, root.drag-level); } } moved => { if root.dragging { root.drag-level = max(0, min(1, self.mouse-x / self.width)); } } }
+            }
+        }
+        if root.tile.kind == 4 : Text {
+            color: #0f172a;
+            font-size: 15px;
+            max-lines: 4;
+            text: root.tile.value;
+            vertical-stretch: 1;
+            wrap: word-wrap;
+        }
+        Text {
+            color: #94a3b8;
+            font-size: 11px;
+            overflow: elide;
+            text: root.tile.detail;
+        }
+    }
+}
