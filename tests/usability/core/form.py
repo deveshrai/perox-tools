@@ -580,6 +580,11 @@ class FormReplay:
             if parent_kind not in LAYOUTS:
                 self.unplace(path, c)
             kids.append(c["kind"])
+            if view3d:
+                # The View3D item wrote its image's source, size and resize handlers (all
+                # tied to code by its id): the rest is the person's.
+                c = dict(c, props=[pv for pv in c["props"] if pv[0] not in ("source", "width", "height")],
+                         handlers=[h for h in c["handlers"] if not h["event"].startswith(("changed", "init"))])
             self.element(path, c)
             # The View3D item made its own gesture handler and touch area.
             if c["children"] and not view3d:
