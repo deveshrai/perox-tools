@@ -1435,7 +1435,7 @@ fn accept_completion(st: &mut EditorState, recency: &mut Recency, out: &mut Outp
     // The item's edit started `prefix_len` chars before the request position.
     let start = st.popup_requested_at.saturating_sub(item.prefix_len);
     let prefix_len = head.saturating_sub(start);
-    recency.record(&item.label);
+    recency.record(&item.recency_key());
     // A name typed after `path::` is already qualified: an import with it (`use
     // std::fmt::Result` for `fmt::Result`) only changes what the bare name means in the
     // whole file (`Result<T, E>` then failed). Its imports, and resolving it for more,

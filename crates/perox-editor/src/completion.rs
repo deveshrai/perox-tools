@@ -173,6 +173,18 @@ impl Recency {
     }
 }
 
+impl Item {
+    /// What "used lately" goes by: the label with where it would be imported from, so
+    /// `Result` taken after `fmt::` doesn't lift `Result (use std::fmt::Result)`, whose
+    /// import would change every bare `Result<T, E>` in the file.
+    pub fn recency_key(&self) -> String {
+        match &self.label_detail {
+            Some(d) if d.contains("(use ") => format!("{} {d}", self.label),
+            _ => self.label.clone(),
+        }
+    }
+}
+
 /// The open completion popup.
 #[derive(Debug, Clone)]
 pub struct Popup {
@@ -207,7 +219,7 @@ impl Popup {
             .enumerate()
             .filter_map(|(i, it)| {
                 let score = fuzzy_score(typed, &it.filter_text)?;
-                let mut s = score + recency.bonus(&it.label);
+                let mut s = score + recency.bonus(&it.recency_key());
                 // Exactly what's typed comes first: after `= r` the variable `r`, not a
                 // longer name used a lot lately (`recipes`), which Enter would then take
                 // in place of the line break.
@@ -344,6 +356,22 @@ mod tests {
         let mut p = Popup::new(vec![f, v], 0, false);
         p.filter("args", &recency);
         assert_eq!(p.items[p.shown[0]].kind, Kind::Variable);
+    }
+
+    /// `fmt::Result` taken a moment ago doesn't make the importing `Result` beat the
+    /// prelude's: it would add `use std::fmt::Result` and break every `Result<T, E>`.
+    #[test]
+    fn a_name_used_lately_doesnt_lift_an_import_of_it() {
+        let mut prelude = item("Result<…>", "7fffffe7");
+        prelude.filter_text = "Result".into();
+        prelude.kind = Kind::Enum;
+        let mut fmt = item("Result", "80000002");
+        fmt.label_detail = Some("(use std::fmt::Result)".into());
+        let mut recency = Recency::default();
+        recency.record("Result");
+        let mut p = Popup::new(vec![fmt, prelude], 0, false);
+        p.filter("Result", &recency);
+        assert_eq!(p.items[p.shown[0]].label, "Result<…>");
     }
 
     #[test]
