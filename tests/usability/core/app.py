@@ -91,6 +91,20 @@ def copy_assets(s, repo, sample, app):
                     n += 1
     if n:
         s.report.log("info", f"copied {n} images and fonts into ui/ (a file manager's drop)")
+    # Data the sample's tests read (tests/fixtures/*.json): files, not code to type.
+    t, m = os.path.join(repo, "examples", sample, "tests"), 0
+    for root, _, files in (os.walk(t) if os.path.isdir(t) else ()):
+        for f in files:
+            if f.endswith(".rs"):
+                continue
+            rel = os.path.relpath(os.path.join(root, f), t)
+            dst = os.path.join(app, "tests", rel)
+            os.makedirs(os.path.dirname(dst), exist_ok=True)
+            if not os.path.exists(dst):
+                shutil.copy2(os.path.join(root, f), dst)
+                m += 1
+    if m:
+        s.report.log("info", f"copied {m} test data files into tests/ (a file manager's drop)")
 
 
 def other_forms(repo, sample, slintdump):
