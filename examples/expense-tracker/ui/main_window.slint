@@ -118,6 +118,14 @@ export component MainWindow inherits Window {
     background: #f5f6fa;
     icon: @image-url("images/app-icon.svg");
 
+    // A popup, drawn only while open: first, where the designer puts its tray items.
+    picker := DatePickerPopup {
+        title: "Date";
+        x: parent.width - 470px;
+        y: 140px;
+        accepted(date) => { root.date_picked(date.year, date.month, date.day); picker.close(); }
+        canceled => { picker.close(); }
+    }
     body := HorizontalLayout {
         spacing: 0px;
         x: 0px;
@@ -887,13 +895,6 @@ export component MainWindow inherits Window {
             text: root.toast;
             vertical-alignment: center;
         }
-    }
-    picker := DatePickerPopup {
-        title: "Date";
-        x: parent.width - 470px;
-        y: 140px;
-        accepted(date) => { root.date_picked(date.year, date.month, date.day); picker.close(); }
-        canceled => { picker.close(); }
     }
     if root.editing : scrim := Rectangle {
         background: #0f172a59;
