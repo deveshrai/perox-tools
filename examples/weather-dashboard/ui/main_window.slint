@@ -42,7 +42,7 @@ export component MainWindow inherits Window {
     in-out property <[Tile]> tiles: [{ icon: @image-url("images/droplets.svg"), label: "HUMIDITY", value: "84%", detail: "Dew point 10°" }, { icon: @image-url("images/wind.svg"), label: "WIND", value: "6 km/h", detail: "From the NNE" }, { icon: @image-url("images/gauge.svg"), label: "PRESSURE", value: "1028 hPa", detail: "Rising" }, { icon: @image-url("images/sun.svg"), label: "UV INDEX", value: "0", detail: "Low" }, { icon: @image-url("images/eye.svg"), label: "VISIBILITY", value: "26 km", detail: "Clear" }, { icon: @image-url("images/leaf.svg"), label: "AIR QUALITY", value: "32", detail: "Good (US AQI)" }];
     in-out property <image> radar;
     in-out property <string> radar_time: "18:40";
-    in-out property <int> radar_frame: 0;
+    in-out property <float> radar_frame: 0;
     in-out property <int> radar_frames: 1;
     in-out property <bool> radar_playing: true;
     in-out property <string> radar_note: "Radar shows the last two hours";

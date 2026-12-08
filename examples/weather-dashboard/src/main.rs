@@ -342,7 +342,7 @@ fn render_radar(ui: &MainWindow, sh: &Shared) {
     ui.set_radar_note(sh.radar_note.clone().into());
     if let Some((t, buf)) = sh.radar.get(sh.radar_index) {
         ui.set_radar(Image::from_rgba8(buf.clone()));
-        ui.set_radar_frame(sh.radar_index as i32);
+        ui.set_radar_frame(sh.radar_index as f32);
         let local = chrono::DateTime::from_timestamp(*t, 0).map(|d| d.with_timezone(&Local));
         let ago = (Utc::now().timestamp() - t) / 60;
         ui.set_radar_time(
