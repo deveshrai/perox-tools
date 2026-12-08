@@ -111,6 +111,61 @@ const BOX: &[PropSpec] = &[
     ),
 ];
 
+/// A row (or column) that wraps onto more lines when it runs out of room: cards that
+/// sit side by side on a wide window and stack on a phone.
+const FLEX: &[PropSpec] = &[
+    p(
+        "flex-direction",
+        Choice(&["row", "column", "row-reverse", "column-reverse"]),
+        "The way items flow (row: left to right, wrapping downwards)",
+    ),
+    p(
+        "flex-wrap",
+        Choice(&["wrap", "no-wrap", "wrap-reverse"]),
+        "Wrap onto more lines when items don't fit (wrap)",
+    ),
+    p("spacing", Length, "Gap between items and lines"),
+    p("spacing-horizontal", Length, "Overrides spacing across"),
+    p("spacing-vertical", Length, "Overrides spacing down"),
+    p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
+    p(
+        "alignment",
+        Choice(&[
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "space-between",
+            "space-around",
+            "space-evenly",
+        ]),
+        "Where spare space on a line goes (stretch: items grow by their stretch)",
+    ),
+    p(
+        "cross-axis-alignment",
+        Choice(&["stretch", "start", "center", "end"]),
+        "How items sit within their line",
+    ),
+];
+
+/// Extra properties for an item of a `FlexboxLayout`.
+pub const FLEX_CHILD: &[PropSpec] = &[
+    p(
+        "layout-order",
+        Int,
+        "Shown in this order (lower first), whatever the order in the file",
+    ),
+    p(
+        "cross-axis-self-alignment",
+        Choice(&["auto", "stretch", "start", "center", "end"]),
+        "How it sits within its line (auto: as the layout says)",
+    ),
+];
+
 const GRID: &[PropSpec] = &[
     p("spacing", Length, "Gap between cells"),
     p(
@@ -204,6 +259,14 @@ pub const KINDS: &[Kind] = &[
         group: Group::Layout,
         std: false,
         props: GRID,
+        events: &[],
+    },
+    Kind {
+        name: "FlexboxLayout",
+        icon: Icon::WrapText,
+        group: Group::Layout,
+        std: false,
+        props: FLEX,
         events: &[],
     },
     Kind {
@@ -764,6 +827,9 @@ pub fn enum_type(prop: &str) -> Option<&'static str> {
         "alignment" => "LayoutAlignment",
         "mouse-cursor" => "MouseCursor",
         "kind" => "StandardButtonKind",
+        "flex-direction" => "FlexboxLayoutDirection",
+        "flex-wrap" => "FlexboxLayoutWrap",
+        "cross-axis-alignment" | "cross-axis-self-alignment" => "CrossAxisAlignment",
         _ => return None,
     })
 }
@@ -865,6 +931,7 @@ pub fn is_layout(kind: &str) -> bool {
             | "VerticalLayout"
             | "HorizontalLayout"
             | "GridLayout"
+            | "FlexboxLayout"
             | "GroupBox"
     )
 }
@@ -926,7 +993,8 @@ pub fn is_horizontal(kind: &str) -> bool {
     if let Some(slot) = custom_slot(kind) {
         return is_horizontal(&slot);
     }
-    matches!(kind, "HorizontalBox" | "HorizontalLayout")
+    // A FlexboxLayout flows across first (row), unless told otherwise.
+    matches!(kind, "HorizontalBox" | "HorizontalLayout" | "FlexboxLayout")
 }
 
 pub fn is_grid(kind: &str) -> bool {
@@ -1006,7 +1074,9 @@ pub fn layout_default_size(kind: &str) -> Option<(f64, f64)> {
             Some((200.0, 120.0))
         }
         // An empty plain layout has no size at all; children give it one.
-        "VerticalLayout" | "HorizontalLayout" | "GridLayout" => Some((160.0, 60.0)),
+        "VerticalLayout" | "HorizontalLayout" | "GridLayout" | "FlexboxLayout" => {
+            Some((160.0, 60.0))
+        }
         "TabWidget" => Some((280.0, 180.0)),
         "TextEdit" => Some((160.0, 120.0)),
         "Path" => Some((160.0, 100.0)),
@@ -1061,6 +1131,7 @@ pub fn wants_id(kind: &str) -> bool {
             | "VerticalLayout"
             | "HorizontalLayout"
             | "GridLayout"
+            | "FlexboxLayout"
             | "Rectangle"
             | "GroupBox"
             | "Tab"

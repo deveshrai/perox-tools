@@ -568,6 +568,140 @@
     },
     {
       "accepts_children": true,
+      "defaults": [],
+      "element": "FlexboxLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "FlexboxLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [
+            "row",
+            "column",
+            "row-reverse",
+            "column-reverse"
+          ],
+          "enum": "FlexboxLayoutDirection",
+          "help": "The way items flow (row: left to right, wrapping downwards)",
+          "name": "flex-direction",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "wrap",
+            "no-wrap",
+            "wrap-reverse"
+          ],
+          "enum": "FlexboxLayoutWrap",
+          "help": "Wrap onto more lines when items don't fit (wrap)",
+          "name": "flex-wrap",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between items and lines",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides spacing across",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides spacing down",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space on a line goes (stretch: items grow by their stretch)",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end"
+          ],
+          "enum": "CrossAxisAlignment",
+          "help": "How items sit within their line",
+          "name": "cross-axis-alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
       "defaults": [
         [
           "border-width",

@@ -1828,7 +1828,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.",
+      "description": "Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes. On a responsive form (see designer.size), `size` sets it for one window size: `compact` writes `root.compact ? value : wide value`, `wide` changes the wide side and keeps a compact one; null at `compact` drops the compact value.",
       "id": "designer.set_property",
       "params": {
         "properties": {
@@ -1842,6 +1842,14 @@
           },
           "path": {
             "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "size": {
+            "description": "On a responsive form: the window size the value is for (default: every size, as written)",
+            "enum": [
+              "wide",
+              "compact"
+            ],
             "type": "string"
           },
           "value": {
@@ -1864,6 +1872,35 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Set Element Property"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The window size a responsive form is previewed and edited at, as the Wide / Compact buttons in the designer's toolbar. At `compact` the form shows at a phone's width, and property changes made in the designer apply at that size only (written as `root.compact ? compact : wide`); at `wide` they apply to every size unless changed for compact. Without `size`, says which it is. A form is responsive when its root has `out property <bool> compact: self.width < 720px;` (add it with designer.declare_property, or the toolbar's Make responsive).",
+      "id": "designer.size",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size to switch to",
+            "enum": [
+              "wide",
+              "compact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Design for Size"
     },
     {
       "access": "edit",

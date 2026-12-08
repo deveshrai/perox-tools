@@ -26,6 +26,7 @@ pub mod keys;
 pub mod preview;
 pub mod prof;
 pub mod resources;
+pub mod responsive;
 pub mod sidebar;
 pub mod taborder;
 pub mod translations;
@@ -159,6 +160,10 @@ pub struct Designer {
     widget_resize: Option<(Vec<usize>, [i8; 2], Rect)>,
     /// Snap free placement to the grid. On unless turned off.
     snap_off: bool,
+    /// The form's breakpoint, when it's responsive (see `responsive`).
+    breakpoint: Option<responsive::Breakpoint>,
+    /// The window size being previewed and edited for.
+    size: responsive::Size,
     /// Inspector text fields while they're being edited.
     buffers: HashMap<String, String>,
     palette_filter: String,
@@ -251,6 +256,9 @@ pub struct DrawnLayout {
     pub objects: Vec<(Vec<usize>, Rect)>,
     /// The inspector's buttons that add a part (Add menu, Add item…), by the kind added.
     pub adds: Vec<(&'static str, Rect)>,
+    /// The toolbar's size buttons: `size.wide`, `size.compact`, or `size.make` (Make
+    /// responsive) on a form that isn't.
+    pub sizes: Vec<(String, Rect)>,
     /// The selection the Objects tree last scrolled to.
     tree_shown: Option<Vec<usize>>,
 }
@@ -383,6 +391,99 @@ impl Designer {
             && self.element(sel).is_none()
         {
             self.selected = None;
+        }
+        self.breakpoint = self
+            .current()
+            .and_then(|c| responsive::breakpoint(source, c));
+    }
+
+    /// The form's breakpoint, when it's responsive.
+    pub fn breakpoint(&self) -> Option<&responsive::Breakpoint> {
+        self.breakpoint.as_ref()
+    }
+
+    /// The size being previewed and edited for (always wide for a form that isn't
+    /// responsive).
+    pub fn size(&self) -> responsive::Size {
+        if self.breakpoint.is_some() {
+            self.size
+        } else {
+            responsive::Size::Wide
+        }
+    }
+
+    /// Previews and edits for one size (no effect on a form that isn't responsive).
+    pub fn set_size(&mut self, size: responsive::Size) {
+        if self.breakpoint.is_some() {
+            self.size = size;
+        }
+    }
+
+    fn sizes_ui(&mut self, ui: &mut egui::Ui, source: &str, actions: &mut Vec<Action>) {
+        use responsive::Size;
+        self.layout.sizes.clear();
+        match self.breakpoint.clone() {
+            Some(bp) => {
+                let at = match bp.below {
+                    Some(b) => format!("{} px", b),
+                    None => "the size the form using it says".into(),
+                };
+                for (size, icon, tip) in [
+                    (
+                        Size::Wide,
+                        Icon::Monitor,
+                        format!(
+                            "Wide: the form at {at} and up. Changes here apply to every size, unless changed for compact."
+                        ),
+                    ),
+                    (
+                        Size::Compact,
+                        Icon::Smartphone,
+                        format!(
+                            "Compact: the form below {at} (root.{}). Changes here apply only there.",
+                            bp.prop
+                        ),
+                    ),
+                ] {
+                    let on = self.size() == size;
+                    let r = ui
+                        .add(
+                            egui::Button::image(if on { icon.image(ui) } else { icon.faded(ui) })
+                                .selected(on),
+                        )
+                        .on_hover_text(tip);
+                    self.layout
+                        .sizes
+                        .push((format!("size.{size:?}").to_lowercase(), r.rect));
+                    if r.clicked() {
+                        self.size = size;
+                    }
+                }
+            }
+            None => {
+                let r = ui
+                    .add(egui::Button::image(Icon::Smartphone.faded(ui)))
+                    .on_hover_text("Make responsive: design how the form looks below 720 px wide (a phone, a narrow window) as well");
+                self.layout.sizes.push(("size.make".into(), r.rect));
+                if r.clicked()
+                    && let Some(c) = self.current()
+                {
+                    let name = c.name.clone();
+                    let value = responsive::declaration_value(responsive::DEFAULT_BELOW);
+                    self.apply(
+                        actions,
+                        edit::declare_property(
+                            source,
+                            &name,
+                            "out",
+                            responsive::PROP,
+                            "bool",
+                            Some(&value),
+                        ),
+                    );
+                    self.size = Size::Compact;
+                }
+            }
         }
     }
 
@@ -889,7 +990,11 @@ impl Designer {
         if let Some(p) = c.at(parent)
             && matches!(
                 p.kind.as_str(),
-                "VerticalBox" | "HorizontalBox" | "VerticalLayout" | "HorizontalLayout"
+                "VerticalBox"
+                    | "HorizontalBox"
+                    | "VerticalLayout"
+                    | "HorizontalLayout"
+                    | "FlexboxLayout"
             )
             && !props.iter().any(|(k, _)| k == "source")
             && let Some((w, h)) = catalog::layout_default_size(kind)
@@ -1063,6 +1168,7 @@ impl Designer {
             if icon_button(ui, icon, tip).clicked() {
                 self.dark = Some(!dark);
             }
+            self.sizes_ui(ui, source, actions);
             let r = ui
                 .add(
                     egui::Button::image(if self.show_tab_order {
@@ -1909,8 +2015,24 @@ impl Designer {
         work
     }
 
-    /// The window's size: being resized, else from its properties, else its natural size.
+    /// The window's size: being resized, else from its properties, else its natural
+    /// size; at the width for the size being designed for, on a responsive form.
     fn window_size(&self) -> Vec2 {
+        let s = self.form_size();
+        match &self.breakpoint {
+            // Dragging the corner shows the form at the width being dragged to.
+            Some(_) if self.resize.is_some() => s,
+            Some(bp) => vec2(responsive::preview_width(self.size(), bp, s.x), s.y),
+            None => s,
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn window_size_for_tests(&self) -> Vec2 {
+        self.window_size()
+    }
+
+    fn form_size(&self) -> Vec2 {
         if let Some(s) = self.resize {
             return s;
         }
@@ -2124,7 +2246,10 @@ impl Designer {
             }
             self.drop_onto(ui, content, &rects, source, actions);
             self.resize_widget(ui, source, actions);
-            self.resize_handle(ui, window, size, source, actions);
+            // The compact preview is a phone's width: the form's own size is set at wide.
+            if self.size() == responsive::Size::Wide {
+                self.resize_handle(ui, window, size, source, actions);
+            }
         });
         // Keep a spinner or an indeterminate progress bar moving, if the form has one
         // (and only then: this would otherwise redraw ten times a second for nothing).
@@ -2949,6 +3074,33 @@ impl Designer {
                     }
                 }
             });
+            if let Some(bp) = self.breakpoint.clone()
+                && let Some(at) = responsive::show_at(el.header.as_deref(), &bp, false)
+            {
+                use responsive::ShowAt;
+                ui.horizontal(|ui| {
+                    label_cell(ui, RichText::new("Show at")).on_hover_text(
+                        "The window sizes it's there at: compact is below the form's breakpoint (a phone, a narrow window)",
+                    );
+                    for (to, label) in [
+                        (ShowAt::All, "All sizes"),
+                        (ShowAt::WideOnly, "Wide"),
+                        (ShowAt::CompactOnly, "Compact"),
+                    ] {
+                        let r = ui.selectable_label(at == to, label);
+                        self.layout
+                            .fields
+                            .push((format!("showat.{to:?}").to_lowercase(), r.rect));
+                        if r.clicked() && at != to {
+                            let h = responsive::header_for(to, &bp);
+                            self.apply(
+                                actions,
+                                edit::set_header(source, &c.name, &path, h.as_deref()),
+                            );
+                        }
+                    }
+                });
+            }
         }
 
         self.menu_buttons(ui, &el, &path, source, actions);
@@ -3015,7 +3167,9 @@ impl Designer {
         // placed itself (a badge centred in its row: `y: (parent.height - self.height) / 2`).
         if geometry && !free_child {
             match parent_kind.as_deref() {
-                Some(k) if catalog::is_layout(k) && !catalog::is_grid(k) => {
+                Some(k)
+                    if catalog::is_layout(k) && !catalog::is_grid(k) && k != "FlexboxLayout" =>
+                {
                     let cross = if catalog::is_horizontal(k) { "y" } else { "x" };
                     layout.extend(
                         catalog::FREE_CHILD
@@ -3029,6 +3183,9 @@ impl Designer {
         }
         if geometry && parent_kind.as_deref().is_some_and(catalog::is_grid) {
             layout.extend_from_slice(catalog::GRID_CHILD);
+        }
+        if geometry && parent_kind.as_deref() == Some("FlexboxLayout") {
+            layout.extend_from_slice(catalog::FLEX_CHILD);
         }
         if !layout.is_empty() {
             let r = egui::CollapsingHeader::new("Size and layout")
@@ -3491,8 +3648,25 @@ impl Designer {
         source: &str,
         actions: &mut Vec<Action>,
     ) {
+        let bp = self.breakpoint.clone();
+        let size = self.size();
+        let at_root = path.is_empty();
         for spec in specs {
             let value = el.prop(&spec.name).cloned();
+            // The text written, for a value that may differ by size.
+            let written = el
+                .props
+                .iter()
+                .find(|p| p.name == spec.name)
+                .and_then(|p| source.get(p.value_span.clone()))
+                .map(str::to_owned);
+            let by_size = bp.as_ref().and_then(|bp| {
+                let w = written.as_deref()?;
+                responsive::split(w, bp, at_root)?;
+                Some(Value::parse(responsive::shown(w, size, bp, at_root)))
+            });
+            let differs = by_size.is_some();
+            let value = by_size.or(value);
             let name = if value.is_some() {
                 RichText::new(spec.name.as_ref()).strong()
             } else {
@@ -3514,6 +3688,24 @@ impl Designer {
                     ));
                 }
                 let edited = self.value_editor(ui, path, spec, value.as_ref());
+                // A value for this size only: the other's in the text as well.
+                let edited = match (edited, &bp) {
+                    (Some(v), Some(bp)) => match responsive::write(
+                        written.as_deref(),
+                        &v,
+                        size,
+                        &spec.name,
+                        bp,
+                        at_root,
+                    ) {
+                        Ok(v) => Some(v),
+                        Err(e) => {
+                            self.error = Some(e.to_string());
+                            None
+                        }
+                    },
+                    (e, _) => e,
+                };
                 let wrote = edited.is_some();
                 self.layout.fields.push((
                     spec.name.to_string(),
@@ -3594,6 +3786,17 @@ impl Designer {
                         }
                     }
                 }
+                if differs {
+                    let r = ui
+                        .add(Icon::Smartphone.image(ui).max_height(14.0))
+                        .on_hover_text(match size {
+                            responsive::Size::Wide => "Different at the compact size",
+                            responsive::Size::Compact => "Changed for the compact size (x: back to the wide value)",
+                        });
+                    self.layout
+                        .fields
+                        .push((format!("bysize.{}", spec.name), r.rect));
+                }
                 let reset = value
                     .is_some()
                     .then(|| small_icon_button(ui, Icon::X, "Reset to the default"));
@@ -3603,10 +3806,18 @@ impl Designer {
                         .push((format!("reset.{}", spec.name), r.rect));
                 }
                 if reset.is_some_and(|r| r.clicked()) {
-                    self.apply(
-                        actions,
-                        edit::remove_property(source, comp, path, &spec.name),
-                    );
+                    // At the compact size, a value changed for it goes back to the wide one.
+                    let wide = match (&bp, written.as_deref(), size) {
+                        (Some(bp), Some(w), responsive::Size::Compact) => {
+                            responsive::split(w, bp, at_root).map(|(_, wide)| wide.to_owned())
+                        }
+                        _ => None,
+                    };
+                    let r = match wide {
+                        Some(w) => edit::set_property(source, comp, path, &spec.name, &w),
+                        None => edit::remove_property(source, comp, path, &spec.name),
+                    };
+                    self.apply(actions, r);
                 }
             });
             if self.reveal_prop.as_deref() == Some(spec.name.as_ref()) {

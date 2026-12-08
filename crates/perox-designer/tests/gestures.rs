@@ -96,7 +96,12 @@ impl Harness {
             if let Some(r) = find(self)
                 && seen.contains(r.center())
             {
-                return r;
+                // Scrolling eases in over a few frames: only where it has settled.
+                self.frame(vec![]);
+                if find(self) == Some(r) {
+                    return r;
+                }
+                continue;
             }
             let down = find(self).is_none_or(|r| r.center().y > seen.center().y);
             self.frame(vec![
@@ -1807,4 +1812,175 @@ fn the_date_and_time_pickers_are_in_the_palette() {
             "{kind} in the tray ({id})"
         );
     }
+}
+
+impl Harness {
+    fn size_button(&self, key: &str) -> Pos2 {
+        self.designer
+            .layout
+            .sizes
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no {key} button"))
+    }
+
+    fn field(&self, key: &str) -> Pos2 {
+        self.designer
+            .layout
+            .fields
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, r)| r.center())
+            .unwrap_or_else(|| panic!("no {key} field"))
+    }
+
+    fn type_in(&mut self, field: &str, text: &str) {
+        let at = self.field(field);
+        self.click(at);
+        self.frame(vec![
+            Event::Key {
+                key: egui::Key::A,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::COMMAND,
+            },
+            Event::Text(text.into()),
+        ]);
+        self.key(egui::Key::Enter);
+        for _ in 0..3 {
+            self.frame(vec![]);
+        }
+    }
+}
+
+const RESPONSIVE: &str = "export component W inherits Window {\n    out property <bool> compact: self.width < 720px;\n    preferred-width: 900px;\n    preferred-height: 500px;\n    VerticalLayout {\n        padding: 28px;\n        Rectangle { background: #888; }\n        Rectangle { background: #444; }\n    }\n}\n";
+
+/// A value changed at the compact size is that size's only; the wide one stays.
+#[test]
+fn a_value_changed_at_the_compact_size_is_for_that_size() {
+    let mut h = Harness::new(RESPONSIVE);
+    assert_eq!(h.designer.window_size_for_tests().x, 900.0);
+    let at = h.size_button("size.compact");
+    h.click(at);
+    h.frame(vec![]);
+    assert_eq!(
+        h.designer.window_size_for_tests().x,
+        390.0,
+        "previewed at a phone's width"
+    );
+    // In its padding, clear of the rectangles.
+    let r = h.rect(&[0]).min + vec2(6.0, 6.0);
+    h.click(r);
+    h.type_in("padding", "12");
+    assert!(
+        h.src.contains("padding: root.compact ? 12px : 28px;"),
+        "{}",
+        h.src
+    );
+    // Back at the wide size: the wide value is what's edited.
+    let at = h.size_button("size.wide");
+    h.click(at);
+    h.frame(vec![]);
+    h.type_in("padding", "32");
+    assert!(
+        h.src.contains("padding: root.compact ? 12px : 32px;"),
+        "{}",
+        h.src
+    );
+}
+
+/// The hand-written pattern apps already have is read as per-size values.
+#[test]
+fn an_existing_split_shows_its_side() {
+    let src = RESPONSIVE.replace("padding: 28px;", "padding: root.compact ? 12px : 28px;");
+    let mut h = Harness::new(&src);
+    let r = h.rect(&[0]).min + vec2(6.0, 6.0);
+    h.click(r);
+    h.frame(vec![]);
+    assert!(
+        h.designer
+            .layout
+            .fields
+            .iter()
+            .any(|(k, _)| k == "bysize.padding")
+    );
+    // Reset at the compact size: back to the wide value.
+    let at = h.size_button("size.compact");
+    h.click(at);
+    h.frame(vec![]);
+    let x = h.field("reset.padding");
+    h.click(x);
+    h.frame(vec![]);
+    assert!(h.src.contains("padding: 28px;"), "{}", h.src);
+}
+
+/// A form that isn't responsive becomes so in one click.
+#[test]
+fn make_responsive_adds_the_breakpoint() {
+    let src = RESPONSIVE.replace("    out property <bool> compact: self.width < 720px;\n", "");
+    let mut h = Harness::new(&src);
+    assert!(
+        h.designer
+            .layout
+            .sizes
+            .iter()
+            .all(|(k, _)| k == "size.make")
+    );
+    let at = h.size_button("size.make");
+    h.click(at);
+    h.frame(vec![]);
+    assert!(
+        h.src
+            .contains("out property <bool> compact: self.width < 720px;"),
+        "{}",
+        h.src
+    );
+    assert!(
+        h.designer
+            .layout
+            .sizes
+            .iter()
+            .any(|(k, _)| k == "size.compact")
+    );
+}
+
+/// An element can be shown at one size only.
+#[test]
+fn an_element_shown_at_the_wide_size_only() {
+    let mut h = Harness::new(RESPONSIVE);
+    let r = h.rect(&[0, 1]).center();
+    h.click(r);
+    let at = h.field("showat.wideonly");
+    h.click(at);
+    h.frame(vec![]);
+    assert!(
+        h.src
+            .contains("if !root.compact : Rectangle { background: #444; }"),
+        "{}",
+        h.src
+    );
+}
+
+/// A wrapping layout is in the palette, with its items' order.
+#[test]
+fn the_flexbox_layout_is_in_the_palette() {
+    let mut h = Harness::new(RESPONSIVE);
+    let from = h
+        .in_palette(|h| {
+            h.designer
+                .layout
+                .palette
+                .iter()
+                .find(|(k, _)| *k == "FlexboxLayout")
+                .map(|(_, r)| *r)
+        })
+        .center();
+    let to = h.rect(&[0]).center();
+    h.drag(from, to);
+    for _ in 0..3 {
+        h.frame(vec![]);
+    }
+    assert!(h.src.contains("FlexboxLayout {"), "{}", h.src);
 }

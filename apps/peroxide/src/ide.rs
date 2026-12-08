@@ -1634,20 +1634,49 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("designer.set_property", "Set Element Property", Access::Edit)
-                .description("Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.")
+                .description("Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes. On a responsive form (see designer.size), `size` sets it for one window size: `compact` writes `root.compact ? value : wide value`, `wide` changes the wide side and keeps a compact one; null at `compact` drops the compact value.")
                 .params(path_schema(json!({
                     "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "name": { "description": "The property: `text`, `width`…", "type": "string" },
-                    "value": { "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting", "type": ["string", "null"] }
+                    "value": { "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting", "type": ["string", "null"] },
+                    "size": { "description": "On a responsive form: the window size the value is for (default: every size, as written)", "type": "string", "enum": ["wide", "compact"] }
                 }))),
             |s, inv| {
+                use perox_designer::responsive::{self, Size};
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
                 let comp = component_name(&doc, inv)?;
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
                 let name = inv.str_arg("name")?;
-                let edits = match inv.args["value"].as_str() {
+                let mut value = inv.args["value"].as_str().map(str::to_owned);
+                if let Some(size) = inv.args["size"].as_str() {
+                    let size = if size == "compact" { Size::Compact } else { Size::Wide };
+                    let c = doc.component(&comp).ok_or_else(|| err("No such component."))?;
+                    let bp = responsive::breakpoint(&text, c).ok_or_else(|| {
+                        err("This form isn't responsive: give its root `out property <bool> compact: self.width < 720px;` first (designer.declare_property).")
+                    })?;
+                    let el = c.at(&path).ok_or_else(|| err("No such element."))?;
+                    let written = el
+                        .props
+                        .iter()
+                        .find(|p| p.name == name)
+                        .and_then(|p| text.get(p.value_span.clone()));
+                    let at_root = path.is_empty();
+                    value = match (value, size) {
+                        (Some(v), _) => Some(
+                            responsive::write(written, &v, size, name, &bp, at_root)
+                                .map_err(|e| err(e.to_string()))?,
+                        ),
+                        // Null at compact: back to the wide value.
+                        (None, Size::Compact) => written
+                            .and_then(|w| responsive::split(w, &bp, at_root))
+                            .map(|(_, w)| w.to_owned())
+                            .or_else(|| written.map(str::to_owned)),
+                        (None, Size::Wide) => None,
+                    };
+                }
+                let edits = match value.as_deref() {
                     Some(v) => perox_slint::edit::set_property(&text, &comp, &path, name, v),
                     None => perox_slint::edit::remove_property(&text, &comp, &path, name),
                 }
@@ -1908,6 +1937,34 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     }
                 }
                 Ok(json!({ "view": if design { "design" } else { "source" } }))
+            },
+        ),
+        (
+            CommandSpec::new("designer.size", "Design for Size", Access::Read)
+                .description("The window size a responsive form is previewed and edited at, as the Wide / Compact buttons in the designer's toolbar. At `compact` the form shows at a phone's width, and property changes made in the designer apply at that size only (written as `root.compact ? compact : wide`); at `wide` they apply to every size unless changed for compact. Without `size`, says which it is. A form is responsive when its root has `out property <bool> compact: self.width < 720px;` (add it with designer.declare_property, or the toolbar's Make responsive).")
+                .params(path_schema(json!({ "size": { "type": "string", "enum": ["wide", "compact"], "description": "The size to switch to" } }))),
+            |s, inv| {
+                use perox_designer::responsive::Size;
+                let (id, _) = form_text(s, inv)?;
+                let d = s
+                    .docs
+                    .get_mut(id)
+                    .and_then(|doc| doc.designer.as_mut())
+                    .ok_or_else(|| err("The form isn't open in the designer."))?;
+                let Some(bp) = d.breakpoint().cloned() else {
+                    return Err(err("This form isn't responsive: it has no `out property <bool> compact: self.width < 720px;` (or another bool property bound to the window's width)."));
+                };
+                match inv.args["size"].as_str() {
+                    Some("compact") => d.set_size(Size::Compact),
+                    Some("wide") => d.set_size(Size::Wide),
+                    _ => {}
+                }
+                s.ctx.request_repaint();
+                Ok(json!({
+                    "size": if d.size() == Size::Compact { "compact" } else { "wide" },
+                    "property": bp.prop,
+                    "below": bp.below,
+                }))
             },
         ),
         // ── projects ──
