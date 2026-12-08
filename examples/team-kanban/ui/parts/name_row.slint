@@ -1,0 +1,42 @@
+export struct Named { id: int, name: string, color: color }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component NameRow inherits Rectangle {
+    in property <Named> item: { id: 1, name: "Dana Reyes", color: #0ea5e9 };
+    callback removed(id: int);
+
+    HorizontalLayout {
+        padding-bottom: 3px;
+        padding-top: 3px;
+        spacing: 10px;
+        Rectangle {
+            background: root.item.color;
+            border-radius: 7px;
+            height: 14px;
+            width: 14px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            color: #0f172a;
+            font-size: 13px;
+            horizontal-stretch: 1;
+            overflow: elide;
+            text: root.item.name;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            border-radius: 6px;
+            height: 24px;
+            width: 24px;
+            y: (parent.height - self.height) / 2;
+            background: nm_area.has-hover ? #fee2e2 : transparent;
+            Text {
+                color: #dc2626;
+                font-size: 16px;
+                text: "×";
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            nm_area := TouchArea { mouse-cursor: pointer; clicked => { root.removed(root.item.id); } }
+        }
+    }
+}

@@ -1,0 +1,91 @@
+import { Avatar } from "avatar.slint";
+export struct Tag { name: string, color: color }
+export struct CardData { id: int, title: string, tags: [Tag], due: string, due_tint: color, checklist: string, done: bool, has_notes: bool, initials: string, person: color }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component KanbanCard inherits Rectangle {
+    in property <CardData> card: { id: 1, title: "Design the onboarding screens", tags: [{ name: "Design", color: #ec4899 }, { name: "Mobile", color: #0ea5e9 }], due: "Dec 12", due_tint: #d97706, checklist: "2/5", has_notes: true, initials: "DR", person: #0ea5e9 };
+    in property <bool> dim: false;
+    in property <bool> draggable: true;
+    property <length> pressed_x: 0px;
+    property <length> pressed_y: 0px;
+    property <bool> dragging: false;
+    callback clicked(id: int);
+    callback drag-start(id: int, x: length, y: length);
+    callback drag-move(x: length, y: length);
+    callback drag-end();
+    height: 112px;
+    border-radius: 10px;
+    background: #ffffff;
+    border-width: 1px;
+    border-color: card_area.has-hover ? #c4b5fd : #e2e8f0;
+    opacity: root.dim ? 0.35 : 1;
+    drop-shadow-blur: card_area.has-hover ? 8px : 2px;
+    drop-shadow-color: #0f172a14;
+    drop-shadow-offset-y: 1px;
+    accessible-role: button;
+    accessible-label: root.card.title;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        tag_row := HorizontalLayout {
+            alignment: start;
+            height: 8px;
+            spacing: 6px;
+            for tag in root.card.tags : Rectangle {
+                background: tag.color;
+                border-radius: 3px;
+                height: 6px;
+                width: 34px;
+            }
+        }
+        title := Text {
+            color: root.card.done ? #64748b : #0f172a;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+            text: root.card.title;
+            vertical-stretch: 1;
+            wrap: word-wrap;
+        }
+        foot := HorizontalLayout {
+            height: 26px;
+            spacing: 10px;
+            if root.card.due != "" : Rectangle {
+                background: root.card.due_tint.transparentize(88%);
+                border-radius: 6px;
+                HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 7px;
+                    Text {
+                        color: root.card.due_tint;
+                        font-size: 11px;
+                        font-weight: 600;
+                        text: root.card.due;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            if root.card.checklist != "" : Text {
+                color: #64748b;
+                font-size: 11px;
+                font-weight: 600;
+                text: "✓ " + root.card.checklist;
+                vertical-alignment: center;
+            }
+            if root.card.has_notes : Text {
+                color: #64748b;
+                font-size: 14px;
+                text: "≡";
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; }
+            if root.card.initials != "" : avatar1 := Avatar {
+                initials: root.card.initials;
+                size: 26px;
+                tint: root.card.person;
+            }
+        }
+    }
+    card_area := TouchArea { mouse-cursor: root.draggable ? MouseCursor.grab : MouseCursor.pointer; pointer-event(event) => { if event.kind == PointerEventKind.down { root.pressed-x = self.mouse-x; root.pressed-y = self.mouse-y; } else if event.kind == PointerEventKind.up && root.dragging { root.dragging = false; root.drag-end(); } } moved => { if root.dragging { root.drag-move(self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } else if root.draggable && self.pressed && (abs(self.mouse-x - root.pressed-x) > 6px || abs(self.mouse-y - root.pressed-y) > 6px) { root.dragging = true; root.drag-start(root.card.id, self.absolute-position.x + self.mouse-x, self.absolute-position.y + self.mouse-y); } } clicked => { if !root.dragging { root.clicked(root.card.id); } } }
+}

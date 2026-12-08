@@ -1,0 +1,59 @@
+import { Avatar } from "avatar.slint";
+export struct BoardItem { id: int, name: string, color: color, detail: string, updated: string, people: [string] }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component BoardTile inherits Rectangle {
+    in property <BoardItem> board: { id: 1, name: "Website relaunch", color: #7c3aed, detail: "14 cards · 4 columns", updated: "Edited 2 h ago" };
+    callback clicked(id: int);
+    width: 260px;
+    height: 170px;
+    border-radius: 14px;
+    background: #ffffff;
+    border-width: 1px;
+    border-color: tile_area.has-hover ? #c4b5fd : #e2e8f0;
+    drop-shadow-blur: tile_area.has-hover ? 12px : 0px;
+    drop-shadow-color: #0f172a1a;
+
+    VerticalLayout {
+        spacing: 0px;
+        Rectangle {
+            background: root.board.color;
+            border-top-left-radius: 14px;
+            border-top-right-radius: 14px;
+            height: 8px;
+        }
+        VerticalLayout {
+            alignment: start;
+            padding: 16px;
+            spacing: 6px;
+            Text {
+                color: #0f172a;
+                font-size: 16px;
+                font-weight: 700;
+                overflow: elide;
+                text: root.board.name;
+            }
+            Text {
+                color: #64748b;
+                font-size: 12px;
+                text: root.board.detail;
+            }
+            Rectangle { height: 10px; }
+            HorizontalLayout {
+                alignment: start;
+                height: 26px;
+                spacing: -6px;
+                for p in root.board.people : avatar1 := Avatar {
+                    initials: p;
+                    size: 26px;
+                    tint: root.board.color;
+                }
+            }
+            Text {
+                color: #64748b;
+                font-size: 11px;
+                text: root.board.updated;
+            }
+        }
+    }
+    tile_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.board.id); } }
+}
