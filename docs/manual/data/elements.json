@@ -1087,6 +1087,107 @@
       "defaults": [
         [
           "text",
+          "@markdown(\"Some **bold** and *italic* text\")"
+        ]
+      ],
+      "element": "StyledText",
+      "events": [
+        {
+          "name": "link-clicked",
+          "params": [
+            {
+              "name": "link",
+              "rust": "slint::SharedString",
+              "rust_name": "link",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "StyledText",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Markdown: **bold**, *italic*, `code`, [a link](https://…); from code, a slint::StyledText",
+          "name": "text",
+          "rust": null,
+          "type": "expression"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The colour of text without one of its own",
+          "name": "default-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The size of text without one of its own",
+          "name": "default-font-size",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "default-font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The colour of links",
+          "name": "link-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enum": "TextHorizontalAlignment",
+          "help": "",
+          "name": "horizontal-alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Lines at most (0: no limit)",
+          "name": "max-lines",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Text can be selected and copied",
+          "name": "selectable",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
           "\"Button\""
         ]
       ],

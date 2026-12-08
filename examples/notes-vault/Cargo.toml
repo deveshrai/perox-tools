@@ -1,0 +1,39 @@
+[package]
+name = "notes-vault"
+description = "PeroxIDE showcase sample: a folder of Markdown notes, searched as you type (SQLite FTS5), linked with [[double brackets]] with backlinks, tagged, edited and read side by side, and picking up changes made by other apps. Responsive. Made in PeroxIDE's form designer (see BUILDING.md)."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+perox-ui = { workspace = true, features = ["sqlite"] }
+slint = { version = "=1.19.0" }
+chrono = { workspace = true, default-features = false, features = ["clock", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true
+
+[package.metadata.peroxide]
+display-name = "Notes Vault"
+identifier = "dev.perox.notes-vault"
+category = "productivity"
+
+# The same app on Android: also a library, which Android starts (perox_ui::include_ui!
+# gives it its entry point), with Slint's Android backend there.
+[lib]
+name = "notes_vault"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "notes-vault"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }

@@ -185,6 +185,34 @@ const GRID: &[PropSpec] = &[
     p("padding-bottom", Length, ""),
 ];
 
+/// Text with Markdown styling (bold, italics, code, links) and clickable links.
+const STYLED: &[PropSpec] = &[
+    p(
+        "text",
+        Source,
+        "Markdown: **bold**, *italic*, `code`, [a link](https://…); from code, a slint::StyledText",
+    ),
+    p(
+        "default-color",
+        Color,
+        "The colour of text without one of its own",
+    ),
+    p(
+        "default-font-size",
+        Length,
+        "The size of text without one of its own",
+    ),
+    p("default-font-family", Font, ""),
+    p("link-color", Color, "The colour of links"),
+    p(
+        "horizontal-alignment",
+        Choice(&["left", "center", "right"]),
+        "",
+    ),
+    p("max-lines", Int, "Lines at most (0: no limit)"),
+    p("selectable", Bool, "Text can be selected and copied"),
+];
+
 const FONT: &[PropSpec] = &[
     p("text", Text, ""),
     p(
@@ -356,6 +384,14 @@ pub const KINDS: &[Kind] = &[
         std: false,
         props: FONT,
         events: &[],
+    },
+    Kind {
+        name: "StyledText",
+        icon: Icon::LetterText,
+        group: Group::Widget,
+        std: false,
+        props: STYLED,
+        events: &[e("link-clicked", &[("link", "string")])],
     },
     Kind {
         name: "Button",
@@ -1010,6 +1046,7 @@ pub fn defaults(kind: &str) -> Vec<(String, String)> {
     let n = |k: &str, v: &str| (k.to_owned(), v.to_owned());
     match kind {
         "Text" => vec![s("text", "Label")],
+        "StyledText" => vec![n("text", "@markdown(\"Some **bold** and *italic* text\")")],
         "Button" => vec![s("text", "Button")],
         "StandardButton" => vec![n("kind", "ok")],
         "CheckBox" => vec![s("text", "Check box")],

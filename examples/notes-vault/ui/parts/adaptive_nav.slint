@@ -1,0 +1,304 @@
+// Navigation that fits the window, added by PeroxIDE's designer (Responsive in the
+// palette). Yours to change: the designer won't write over it.
+//
+// Wide: a sidebar with the pages. Narrow (compact): a tab bar at the bottom for up to five
+// pages; more than that, a bar at the top whose menu button opens the list over the page.
+// Put the pages inside it, each shown for its index:
+//
+//     nav := AdaptiveNav {
+//         pages: ["Home", "Settings"];
+//         compact: root.compact;
+//         if nav.current == 0 : home := VerticalLayout { }
+//         if nav.current == 1 : settings := VerticalLayout { }
+//     }
+
+import { Palette } from "std-widgets.slint";
+
+component NavRow inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <color> foreground: Palette.foreground;
+    in property <color> selected-background: Palette.selection-background;
+    in property <color> selected-foreground: Palette.selection-foreground;
+    callback clicked();
+    height: 40px;
+    border-radius: 8px;
+    background: root.selected ? root.selected-background : touch.has-hover ? root.foreground.transparentize(92%) : transparent;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+    touch := TouchArea {
+        clicked => { root.clicked(); }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        if root.icon.width > 0 : Image {
+            source: root.icon;
+            width: 18px;
+            image-fit: contain;
+            colorize: root.selected ? root.selected-foreground : root.foreground;
+        }
+        Text {
+            text: root.text;
+            vertical-alignment: center;
+            overflow: elide;
+            font-weight: root.selected ? 600 : 400;
+            color: root.selected ? root.selected-foreground : root.foreground;
+        }
+    }
+}
+
+component TabItem inherits Rectangle {
+    in property <string> text;
+    in property <image> icon;
+    in property <bool> selected;
+    in property <color> foreground: Palette.foreground;
+    in property <color> accent: Palette.accent-background;
+    callback clicked();
+    accessible-role: tab;
+    accessible-label: root.text;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+    TouchArea {
+        clicked => { root.clicked(); }
+    }
+    VerticalLayout {
+        padding: 6px;
+        spacing: 2px;
+        alignment: center;
+        if root.icon.width > 0 : Image {
+            source: root.icon;
+            height: 22px;
+            image-fit: contain;
+            colorize: root.selected ? root.accent : root.foreground;
+        }
+        Text {
+            text: root.text;
+            font-size: root.icon.width > 0 ? 11px : 14px;
+            font-weight: root.selected ? 700 : 400;
+            horizontal-alignment: center;
+            overflow: elide;
+            color: root.selected ? root.accent : root.foreground;
+        }
+    }
+}
+
+export component AdaptiveNav inherits Rectangle {
+    /// The pages, by name.
+    in property <[string]> pages: ["Home", "Settings"];
+    /// The pages' icons, in the same order (optional).
+    in property <[image]> icons;
+    /// The page shown.
+    in-out property <int> current: 0;
+    /// The app's name, at the top of the sidebar, with a line under it and a picture
+    /// before it (optional).
+    in property <string> title;
+    in property <string> subtitle;
+    in property <image> logo;
+    /// The navigation's colours (by default the style's): the sidebar and the bars, their
+    /// text, the picked page's, and the tab bar's picked page.
+    in property <brush> sidebar-background: Palette.alternate-background;
+    in property <color> sidebar-foreground: Palette.foreground;
+    in property <color> selected-background: Palette.selection-background;
+    in property <color> selected-foreground: Palette.selection-foreground;
+    in property <color> accent: Palette.accent-background;
+    /// Narrow: a tab bar or a menu instead of the sidebar. Give it the form's own
+    /// (`root.compact`) so the whole form changes at the same width.
+    in property <bool> compact: self.width < 720px;
+    in property <length> sidebar-width: 220px;
+    /// Room the system takes at the top and bottom (a phone's status bar):
+    /// `root.safe-area-insets.top` and `.bottom`.
+    in property <length> inset-top;
+    in property <length> inset-bottom;
+    /// A different page was picked.
+    callback page-changed(index: int);
+
+    // At most five pages fit a tab bar.
+    property <bool> tabs: root.pages.length <= 5;
+    property <bool> menu-open;
+    property <length> bar: 56px;
+
+    function pick(index: int) {
+        root.menu-open = false;
+        if index != root.current {
+            root.current = index;
+            root.page-changed(index);
+        }
+    }
+
+    background: Palette.background;
+
+    // The pages.
+    VerticalLayout {
+        x: root.compact ? 0px : root.sidebar-width + 1px;
+        y: root.compact && !root.tabs ? root.bar + root.inset-top : 0px;
+        width: root.width - self.x;
+        height: root.height - self.y - (root.compact && root.tabs ? root.bar + root.inset-bottom : 0px);
+        @children
+    }
+
+    // Wide: the sidebar.
+    if !root.compact : Rectangle {
+        x: 0px;
+        y: 0px;
+        width: root.sidebar-width;
+        height: root.height;
+        background: root.sidebar-background;
+        VerticalLayout {
+            padding: 12px;
+            padding-top: 16px + root.inset-top;
+            padding-bottom: 12px + root.inset-bottom;
+            spacing: 4px;
+            alignment: start;
+            if root.title != "" : HorizontalLayout {
+                spacing: 10px;
+                padding-left: 4px;
+                padding-bottom: 12px;
+                if root.logo.width > 0 : Image {
+                    source: root.logo;
+                    width: 32px;
+                    height: 32px;
+                    image-fit: contain;
+                }
+                VerticalLayout {
+                    alignment: center;
+                    Text {
+                        text: root.title;
+                        font-size: 17px;
+                        font-weight: 700;
+                        color: root.sidebar-foreground;
+                        overflow: elide;
+                    }
+                    if root.subtitle != "" : Text {
+                        text: root.subtitle;
+                        font-size: 11px;
+                        color: root.sidebar-foreground.transparentize(40%);
+                        overflow: elide;
+                    }
+                }
+            }
+            for page[i] in root.pages : NavRow {
+                text: page;
+                icon: root.icons[i];
+                selected: i == root.current;
+                foreground: root.sidebar-foreground;
+                selected-background: root.selected-background;
+                selected-foreground: root.selected-foreground;
+                clicked => { root.pick(i); }
+            }
+        }
+        Rectangle {
+            x: parent.width;
+            width: 1px;
+            background: Palette.border;
+        }
+    }
+
+    // Narrow, five pages or fewer: the tab bar.
+    if root.compact && root.tabs : Rectangle {
+        y: root.height - self.height;
+        width: root.width;
+        height: root.bar + root.inset-bottom;
+        background: root.sidebar-background;
+        Rectangle {
+            y: 0px;
+            height: 1px;
+            background: Palette.border;
+        }
+        HorizontalLayout {
+            padding-bottom: root.inset-bottom;
+            for page[i] in root.pages : TabItem {
+                text: page;
+                icon: root.icons[i];
+                selected: i == root.current;
+                foreground: root.sidebar-foreground;
+                accent: root.accent;
+                clicked => { root.pick(i); }
+            }
+        }
+    }
+
+    // Narrow, more pages: a bar at the top with a menu button.
+    if root.compact && !root.tabs : Rectangle {
+        y: 0px;
+        width: root.width;
+        height: root.bar + root.inset-top;
+        background: root.sidebar-background;
+        HorizontalLayout {
+            padding-top: root.inset-top;
+            padding-left: 8px;
+            padding-right: 12px;
+            spacing: 8px;
+            Rectangle {
+                width: 44px;
+                accessible-role: button;
+                accessible-label: "Menu";
+                accessible-action-default => { root.menu-open = true; }
+                TouchArea {
+                    clicked => { root.menu-open = true; }
+                }
+                for line[i] in 3 : Rectangle {
+                    x: (parent.width - self.width) / 2;
+                    y: parent.height / 2 - 7px + i * 6px;
+                    width: 18px;
+                    height: 2px;
+                    background: root.sidebar-foreground;
+                }
+            }
+            Text {
+                text: root.pages[root.current];
+                font-size: 17px;
+                font-weight: 600;
+                vertical-alignment: center;
+                overflow: elide;
+                color: root.sidebar-foreground;
+            }
+        }
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Palette.border;
+        }
+    }
+
+    // The menu, over the page.
+    if root.compact && !root.tabs && root.menu-open : Rectangle {
+        width: root.width;
+        height: root.height;
+        background: #00000066;
+        TouchArea {
+            clicked => { root.menu-open = false; }
+        }
+        Rectangle {
+            x: 0px;
+            width: min(280px, root.width * 85%);
+            height: root.height;
+            background: root.sidebar-background;
+            TouchArea { }
+            VerticalLayout {
+                padding: 12px;
+                padding-top: 16px + root.inset-top;
+                spacing: 4px;
+                alignment: start;
+                if root.title != "" : Text {
+                    text: root.title;
+                    font-size: 18px;
+                    font-weight: 700;
+                    color: root.sidebar-foreground;
+                }
+                for page[i] in root.pages : NavRow {
+                    text: page;
+                    icon: root.icons[i];
+                    selected: i == root.current;
+                    foreground: root.sidebar-foreground;
+                    selected-background: root.selected-background;
+                    selected-foreground: root.selected-foreground;
+                    clicked => { root.pick(i); }
+                }
+            }
+        }
+    }
+}

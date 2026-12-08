@@ -71,14 +71,17 @@ impl Harness {
             .unwrap_or_else(|| panic!("{path:?} not drawn"))
     }
 
-    fn palette(&self, kind: &str) -> Rect {
-        self.designer
-            .layout
-            .palette
-            .iter()
-            .find(|(k, _)| *k == kind)
-            .map(|(_, r)| *r)
-            .unwrap()
+    /// A palette entry, scrolled into sight first.
+    fn palette(&mut self, kind: &str) -> Rect {
+        let kind = kind.to_owned();
+        self.in_palette(move |h| {
+            h.designer
+                .layout
+                .palette
+                .iter()
+                .find(|(k, _)| *k == kind)
+                .map(|(_, r)| *r)
+        })
     }
 
     /// Scrolls the palette with the wheel, as a person does, until `find` gives a rect
