@@ -1,0 +1,98 @@
+import { RoundButton } from "round_button.slint";
+export struct EpisodeItem { id: int, title: string, meta: string, summary: string, heard: float, state: int, download: float, played: bool, playing: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component EpisodeRow inherits Rectangle {
+    in property <EpisodeItem> item: { id: 1, title: "Ep. 42: Shipping small", meta: "Dec 3 · 48 min", summary: "Why the smallest useful release beats the big launch, and how to plan one.", heard: 0.35, state: 2 };
+    in property <image> play_icon;
+    in property <image> download_icon;
+    callback clicked(id: int);
+    callback download(id: int);
+    callback mark(id: int);
+    border-radius: 12px;
+    background: ep_area.has-hover ? #1f222b : transparent;
+
+    ep_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 14px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text {
+                color: #6b7280;
+                font-size: 11px;
+                font-weight: 600;
+                text: root.item.meta;
+            }
+            Text {
+                color: root.item.playing ? #f43f5e : root.item.played ? #9ca3af : #f4f4f5;
+                font-size: 15px;
+                font-weight: 600;
+                text: root.item.title;
+                wrap: word-wrap;
+            }
+            if root.item.summary != "" : Text {
+                color: #9ca3af;
+                font-size: 12px;
+                max-lines: 2;
+                text: root.item.summary;
+                wrap: word-wrap;
+            }
+            if root.item.heard > 0 && !root.item.played : Rectangle {
+                background: #2a2e39;
+                border-radius: 2px;
+                height: 3px;
+                Rectangle {
+                    background: #f43f5e;
+                    border-radius: 2px;
+                    height: parent.height;
+                    width: parent.width * root.item.heard;
+                    x: 0;
+                }
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 6px;
+            if root.item.state == 2 : round_button1 := RoundButton {
+                filled: true;
+                icon: root.play_icon;
+                size: 38px;
+                clicked => { root.clicked(root.item.id); }
+            }
+            if root.item.state == 0 : round_button2 := RoundButton {
+                icon: root.download_icon;
+                size: 38px;
+                clicked => { root.download(root.item.id); }
+            }
+            if root.item.state == 1 : Rectangle {
+                border-color: #2a2e39;
+                border-radius: 19px;
+                border-width: 2px;
+                height: 38px;
+                width: 38px;
+                Text {
+                    color: #f4f4f5;
+                    font-size: 10px;
+                    font-weight: 700;
+                    text: round(root.item.download * 100) + "%";
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+            Rectangle {
+                height: 18px;
+                Text {
+                    color: #6b7280;
+                    font-size: 10px;
+                    text: root.item.played ? "Played" : "Mark";
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.mark(root.item.id); } }
+            }
+        }
+    }
+}

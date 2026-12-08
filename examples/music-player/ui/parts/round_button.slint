@@ -1,0 +1,33 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component RoundButton inherits Rectangle {
+    in property <image> icon;
+    in property <length> size: 40px;
+    in property <bool> filled: false;
+    in property <bool> active: false;
+    in property <string> label: "";
+    callback clicked();
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.filled ? (round_area.pressed ? #d4d4d8 : #ffffff) : round_area.pressed ? #2f3340 : round_area.has-hover ? #1f222b : transparent;
+    accessible-role: button;
+    accessible-label: root.label;
+
+    image1 := Image {
+        colorize: root.filled ? #0e0f13 : root.active ? #f43f5e : #f4f4f5;
+        height: root.size * 0.45;
+        source: root.icon;
+        width: root.size * 0.45;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if root.label != "" : Text {
+        color: root.filled ? #0e0f13 : #f4f4f5;
+        font-size: 9px;
+        font-weight: 700;
+        text: root.label;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2 + 1px;
+    }
+    round_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

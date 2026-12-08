@@ -18,6 +18,9 @@ It ships inside your app, under MIT or Apache-2.0, so your app can use any licen
 | `canvas` | Drawing in Rust with tiny-skia, shown in an `Image` | [canvas](canvas.md) |
 | `data` | Tables of text as list and table models; SQLite queries (feature `sqlite`) | [data](data.md) |
 | `snapshot` | A PNG of the running window | [snapshot](snapshot.md) |
+| `audio` | Playing music and podcasts; tags and cover art (feature `audio`) | [audio](audio.md) |
+| `pdf` | PDF documents: text in real fonts, boxes, pictures, links | [pdf](pdf.md) |
+| `system` | Opening files and links in the system's apps, showing a file in its folder, printing | [system](system.md) |
 | `slint` | Slint itself, re-exported, so the versions always match | |
 
 ## Adding it to an app

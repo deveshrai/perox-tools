@@ -34,6 +34,8 @@
 
 #[cfg(target_os = "android")]
 mod android_native;
+#[cfg(feature = "audio")]
+pub mod audio;
 pub mod background;
 pub mod canvas;
 pub mod data;

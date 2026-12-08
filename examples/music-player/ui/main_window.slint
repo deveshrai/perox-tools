@@ -1,0 +1,900 @@
+import { AlbumItem, AlbumTile } from "parts/album_tile.slint";
+import { TrackItem, TrackRow } from "parts/track_row.slint";
+import { EpisodeItem, EpisodeRow } from "parts/episode_row.slint";
+import { Palette, ScrollView, LineEdit, ListView } from "std-widgets.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { Cover } from "parts/cover.slint";
+import { RoundButton } from "parts/round_button.slint";
+import { SeekBar } from "parts/seek_bar.slint";
+// Podcast & Music Player: the navigation (a sidebar, a tab bar on a phone), albums, songs,
+// podcasts and settings, the mini player under them, and Now Playing over everything.
+// Made in PeroxIDE's designer: see BUILDING.md.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 860px;
+    in-out property <int> page: 0;
+    in-out property <string> toast: "";
+    in property <[AlbumItem]> albums: [{ id: 1, title: "Night Drive", artist: "Aurora Lane", tint: #6366f1, letters: "ND" }, { id: 2, title: "Paper Boats", artist: "The Linden Trio", tint: #0ea5e9, letters: "PB" }, { id: 3, title: "Low Tide", artist: "Mara Okafor", tint: #14b8a6, letters: "LT" }, { id: 4, title: "Copper Sky", artist: "Aurora Lane", tint: #f59e0b, letters: "CS" }];
+    in property <string> albums_note: "4 albums · 31 songs";
+    in-out property <bool> album_open: false;
+    in property <AlbumItem> album: { title: "Night Drive", artist: "Aurora Lane", detail: "2024 · 8 songs · 31 min", tint: #6366f1, letters: "ND" };
+    in property <[TrackItem]> album_tracks: [{ id: 1, title: "Midnight Signal", subtitle: "Aurora Lane · Night Drive", length: "3:42", number: "1", tint: #6366f1, letters: "ND", playing: true }, { id: 2, title: "Neon Rain", subtitle: "Aurora Lane · Night Drive", length: "4:05", number: "2", tint: #6366f1, letters: "ND" }, { id: 3, title: "Harbour Lights", subtitle: "The Linden Trio · Paper Boats", length: "2:58", number: "3", tint: #0ea5e9, letters: "PB" }];
+    in property <[TrackItem]> songs: [{ id: 1, title: "Midnight Signal", subtitle: "Aurora Lane · Night Drive", length: "3:42", number: "1", tint: #6366f1, letters: "ND", playing: true }, { id: 2, title: "Neon Rain", subtitle: "Aurora Lane · Night Drive", length: "4:05", number: "2", tint: #6366f1, letters: "ND" }, { id: 3, title: "Harbour Lights", subtitle: "The Linden Trio · Paper Boats", length: "2:58", number: "3", tint: #0ea5e9, letters: "PB" }];
+    in-out property <string> search: "";
+    in property <string> songs_note: "31 songs";
+    in property <[AlbumItem]> shows: [{ id: 1, title: "Small Batch", artist: "Dana & Lee", tint: #f43f5e, letters: "SB", badge: "3" }];
+    in property <string> shows_note: "1 show · 3 new episodes";
+    in-out property <bool> show_open: false;
+    in property <AlbumItem> show: { title: "Small Batch", artist: "Dana & Lee", detail: "A weekly show about making software, slowly.", tint: #f43f5e, letters: "SB" };
+    in property <[EpisodeItem]> episodes: [{ id: 1, title: "Ep. 42: Shipping small", meta: "DEC 3 · 48 MIN", summary: "Why the smallest useful release beats the big launch.", heard: 0.35, state: 2, playing: true }, { id: 2, title: "Ep. 41: Naming things", meta: "NOV 26 · 52 MIN", summary: "The second hardest problem, with examples.", state: 0 }, { id: 3, title: "Ep. 40: Tests that help", meta: "NOV 19 · 45 MIN", summary: "", state: 2, played: true }];
+    in-out property <string> feed_url: "";
+    in property <bool> busy: false;
+    in property <bool> has_track: true;
+    in property <TrackItem> np: { title: "Midnight Signal", subtitle: "Aurora Lane · Night Drive", tint: #6366f1, letters: "ND" };
+    in property <bool> playing: true;
+    in property <float> position: 0.32;
+    in property <string> pos_text: "1:11";
+    in property <string> len_text: "3:42";
+    in property <bool> is_episode: false;
+    in property <bool> shuffle: false;
+    in property <int> repeat: 0;
+    in-out property <float> volume: 0.8;
+    in-out property <bool> np_open: false;
+    in property <[TrackItem]> queue: [{ id: 1, title: "Midnight Signal", subtitle: "Aurora Lane · Night Drive", length: "3:42", number: "1", tint: #6366f1, letters: "ND", playing: true }, { id: 2, title: "Neon Rain", subtitle: "Aurora Lane · Night Drive", length: "4:05", number: "2", tint: #6366f1, letters: "ND" }, { id: 3, title: "Harbour Lights", subtitle: "The Linden Trio · Paper Boats", length: "2:58", number: "3", tint: #0ea5e9, letters: "PB" }];
+    in property <string> sleep_note: "";
+    in property <string> music_dir: "~/Music";
+    in property <string> library_note: "31 songs in 4 albums";
+    in property <string> downloads_note: "3 episodes downloaded · 142 MB";
+    in-out property <bool> delete_armed: false;
+    callback page_changed(index: int);
+    callback album_clicked(id: int);
+    callback play_album(shuffled: bool);
+    callback album_track_clicked(id: int);
+    callback song_clicked(id: int);
+    callback search_changed();
+    callback show_clicked(id: int);
+    callback add_feed();
+    callback refresh_feeds();
+    callback unsubscribe();
+    callback episode_clicked(id: int);
+    callback episode_download(id: int);
+    callback episode_mark(id: int);
+    callback toggle_play();
+    callback next();
+    callback previous();
+    callback seek(value: float);
+    callback skip(seconds: int);
+    callback toggle_shuffle();
+    callback cycle_repeat();
+    callback volume_changed();
+    callback queue_clicked(id: int);
+    callback sleep();
+    callback choose_music();
+    callback rescan();
+    callback load_sample();
+    callback delete_downloads();
+    callback tick();
+    title: "Podcast & Music Player";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #0e0f13;
+    init => { Palette.color-scheme = ColorScheme.dark; }
+
+    ticker := Timer {
+        interval: 250ms;
+        running: true;
+        triggered => { root.tick(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    nav := AdaptiveNav {
+        pages: ["Albums", "Songs", "Podcasts", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Player";
+        subtitle: "Music & podcasts";
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/disc-3.svg"), @image-url("images/music.svg"), @image-url("images/podcast.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #0b0c10;
+        sidebar-foreground: #9ca3af;
+        selected-background: #1f222b;
+        selected-foreground: #f4f4f5;
+        accent: #f43f5e;
+        sidebar-width: 220px;
+        content-background: #0e0f13;
+        divider-color: #2a2e39;
+        page-changed(index) => { root.page_changed(index); }
+        content := VerticalLayout {
+            spacing: 0px;
+            pages := Rectangle {
+                vertical-stretch: 1;
+                if nav.current == 0 && !root.album_open : albums_scroll := ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: root.compact ? 16px : 32px;
+                        spacing: 18px;
+                        width: albums_scroll.visible-width;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: root.compact ? 24px : 30px;
+                                    font-weight: 800;
+                                    text: "Albums";
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    text: root.albums_note;
+                                }
+                            }
+                            if !root.compact : shuffle_all := ActionButton {
+                                icon: @image-url("images/shuffle.svg");
+                                text: "Shuffle all";
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.play-album(true); }
+                            }
+                        }
+                        album_grid := FlexboxLayout {
+                            spacing: root.compact ? 14px : 22px;
+                            for a in root.albums : album_tile1 := AlbumTile {
+                                item: a;
+                                width: root.compact ? (album_grid.width - 14px) / 2 : 180px;
+                                clicked(id) => { root.album_clicked(id); }
+                            }
+                        }
+                        if root.albums.length == 0 : VerticalLayout {
+                            alignment: center;
+                            padding-top: 40px;
+                            spacing: 12px;
+                            Text {
+                                color: #9ca3af;
+                                font-size: 14px;
+                                horizontal-alignment: center;
+                                text: "No music yet. Choose your music folder, or add the sample songs.";
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                alignment: center;
+                                spacing: 8px;
+                                empty_choose := ActionButton {
+                                    icon: @image-url("images/folder-open.svg");
+                                    primary: true;
+                                    text: "Choose a folder";
+                                    clicked => { root.choose_music(); }
+                                }
+                                empty_sample := ActionButton {
+                                    icon: @image-url("images/sparkles.svg");
+                                    text: "Add sample songs";
+                                    clicked => { root.load_sample(); }
+                                }
+                            }
+                        }
+                    }
+                }
+                if nav.current == 0 && root.album_open : album_scroll := ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: root.compact ? 16px : 32px;
+                        spacing: 18px;
+                        width: album_scroll.visible-width;
+                        HorizontalLayout {
+                            album_back := ActionButton {
+                                icon: @image-url("images/arrow-left.svg");
+                                text: "Albums";
+                                clicked => { root.album-open = false; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                        }
+                        album_head := FlexboxLayout {
+                            cross-axis-alignment: end;
+                            spacing: 24px;
+                            cover1 := Cover {
+                                has-image: root.album.has_cover;
+                                height: root.compact ? 160px : 220px;
+                                image: root.album.cover;
+                                letters: root.album.letters;
+                                radius: 16px;
+                                tint: root.album.tint;
+                                width: root.compact ? 160px : 220px;
+                            }
+                            VerticalLayout {
+                                alignment: end;
+                                min-width: 240px;
+                                spacing: 6px;
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    text: "ALBUM";
+                                }
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: root.compact ? 26px : 38px;
+                                    font-weight: 800;
+                                    text: root.album.title;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: 16px;
+                                    font-weight: 600;
+                                    text: root.album.artist;
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    text: root.album.detail;
+                                }
+                                HorizontalLayout {
+                                    alignment: start;
+                                    padding-top: 10px;
+                                    spacing: 10px;
+                                    album_play := ActionButton {
+                                        icon: @image-url("images/play.svg");
+                                        primary: true;
+                                        text: "Play";
+                                        clicked => { root.play-album(false); }
+                                    }
+                                    album_shuffle := ActionButton {
+                                        icon: @image-url("images/shuffle.svg");
+                                        text: "Shuffle";
+                                        clicked => { root.play-album(true); }
+                                    }
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            for t in root.album_tracks : track_row1 := TrackRow {
+                                item: t;
+                                show-cover: false;
+                                clicked(id) => { root.album_track_clicked(id); }
+                            }
+                        }
+                    }
+                }
+                if nav.current == 1 : songs_page := VerticalLayout {
+                    padding: root.compact ? 16px : 32px;
+                    spacing: 14px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                color: #f4f4f5;
+                                font-size: root.compact ? 24px : 30px;
+                                font-weight: 800;
+                                text: "Songs";
+                            }
+                            Text {
+                                color: #9ca3af;
+                                font-size: 13px;
+                                text: root.songs_note;
+                            }
+                        }
+                    }
+                    song_search := LineEdit {
+                        placeholder-text: "Search songs, artists, albums";
+                        text <=> root.search;
+                        edited(text) => { root.search_changed(); }
+                    }
+                    song_list := ListView {
+                        vertical-stretch: 1;
+                        for t in root.songs : track_row2 := TrackRow { item: t; clicked(id) => { root.song_clicked(id); } }
+                    }
+                }
+                if nav.current == 2 && !root.show_open : shows_scroll := ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: root.compact ? 16px : 32px;
+                        spacing: 18px;
+                        width: shows_scroll.visible-width;
+                        HorizontalLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 2px;
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: root.compact ? 24px : 30px;
+                                    font-weight: 800;
+                                    text: "Podcasts";
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    text: root.shows_note;
+                                }
+                            }
+                            refresh_btn := ActionButton {
+                                icon: @image-url("images/refresh-cw.svg");
+                                text: "";
+                                y: (parent.height - self.height) / 2;
+                                clicked => { root.refresh_feeds(); }
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 8px;
+                            feed_edit := LineEdit {
+                                horizontal-stretch: 1;
+                                placeholder-text: "Paste a podcast's feed address (https://…/feed.xml)";
+                                text <=> root.feed_url;
+                                accepted(text) => { root.add_feed(); }
+                            }
+                            add_feed_btn := ActionButton {
+                                enabled: !root.busy;
+                                icon: @image-url("images/plus.svg");
+                                primary: true;
+                                text: root.busy ? "Adding…" : "Subscribe";
+                                clicked => { root.add_feed(); }
+                            }
+                        }
+                        show_grid := FlexboxLayout {
+                            spacing: root.compact ? 14px : 22px;
+                            for s in root.shows : album_tile2 := AlbumTile {
+                                item: s;
+                                width: root.compact ? (show_grid.width - 14px) / 2 : 180px;
+                                clicked(id) => { root.show_clicked(id); }
+                            }
+                        }
+                        if root.shows.length == 0 : Text {
+                            color: #9ca3af;
+                            font-size: 13px;
+                            text: "No podcasts yet. Paste a feed address above: every podcast has one, usually under \"RSS\" on its website.";
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                if nav.current == 2 && root.show_open : show_scroll := ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: root.compact ? 16px : 32px;
+                        spacing: 18px;
+                        width: show_scroll.visible-width;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            show_back := ActionButton {
+                                icon: @image-url("images/arrow-left.svg");
+                                text: "Podcasts";
+                                clicked => { root.show-open = false; }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            unsub_btn := ActionButton {
+                                danger: true;
+                                text: "Unsubscribe";
+                                clicked => { root.unsubscribe(); }
+                            }
+                        }
+                        show_head := FlexboxLayout {
+                            cross-axis-alignment: end;
+                            spacing: 24px;
+                            cover2 := Cover {
+                                has-image: root.show.has_cover;
+                                height: root.compact ? 140px : 180px;
+                                image: root.show.cover;
+                                letters: root.show.letters;
+                                radius: 16px;
+                                tint: root.show.tint;
+                                width: root.compact ? 140px : 180px;
+                            }
+                            VerticalLayout {
+                                alignment: end;
+                                horizontal-stretch: 1;
+                                min-width: 240px;
+                                spacing: 6px;
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 11px;
+                                    font-weight: 700;
+                                    text: "PODCAST";
+                                }
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: root.compact ? 24px : 34px;
+                                    font-weight: 800;
+                                    text: root.show.title;
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: 15px;
+                                    font-weight: 600;
+                                    text: root.show.artist;
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    max-lines: 4;
+                                    text: root.show.detail;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            for e in root.episodes : episode_row1 := EpisodeRow {
+                                download-icon: @image-url("images/download.svg");
+                                item: e;
+                                play-icon: @image-url("images/play.svg");
+                                clicked(id) => { root.episode_clicked(id); }
+                                download(id) => { root.episode_download(id); }
+                                mark(id) => { root.episode_mark(id); }
+                            }
+                        }
+                    }
+                }
+                if nav.current == 3 : set_scroll := ScrollView {
+                    VerticalLayout {
+                        alignment: start;
+                        padding: root.compact ? 16px : 32px;
+                        spacing: 16px;
+                        width: set_scroll.visible-width;
+                        Text {
+                            color: #f4f4f5;
+                            font-size: root.compact ? 24px : 30px;
+                            font-weight: 800;
+                            text: "Settings";
+                        }
+                        music_card := Rectangle {
+                            background: #171920;
+                            border-color: #2a2e39;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            VerticalLayout {
+                                alignment: start;
+                                padding: 18px;
+                                spacing: 12px;
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    text: "Music";
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    text: "Songs come from a folder (and the folders inside it): MP3, M4A, FLAC, Ogg and WAV. Album art comes from the files, or a cover.jpg beside them.";
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                    text: root.music_dir;
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 12px;
+                                    text: root.library_note;
+                                }
+                                FlexboxLayout {
+                                    spacing: 8px;
+                                    choose_btn := ActionButton {
+                                        icon: @image-url("images/folder-open.svg");
+                                        text: "Choose a folder";
+                                        clicked => { root.choose_music(); }
+                                    }
+                                    rescan_btn := ActionButton {
+                                        icon: @image-url("images/refresh-cw.svg");
+                                        text: "Look again";
+                                        clicked => { root.rescan(); }
+                                    }
+                                    sample_btn := ActionButton {
+                                        icon: @image-url("images/sparkles.svg");
+                                        text: "Add the sample songs";
+                                        clicked => { root.load_sample(); }
+                                    }
+                                }
+                            }
+                        }
+                        pod_card := Rectangle {
+                            background: #171920;
+                            border-color: #2a2e39;
+                            border-radius: 16px;
+                            border-width: 1px;
+                            VerticalLayout {
+                                alignment: start;
+                                padding: 18px;
+                                spacing: 12px;
+                                Text {
+                                    color: #f4f4f5;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    text: "Podcasts";
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 13px;
+                                    text: "Episodes are downloaded to play offline; each remembers where you stopped.";
+                                    wrap: word-wrap;
+                                }
+                                Text {
+                                    color: #9ca3af;
+                                    font-size: 12px;
+                                    text: root.downloads_note;
+                                }
+                                FlexboxLayout {
+                                    spacing: 8px;
+                                    del_dl_btn := ActionButton {
+                                        danger: true;
+                                        icon: @image-url("images/trash-2.svg");
+                                        text: root.delete_armed ? "Press again to delete them" : "Delete downloads";
+                                        clicked => { root.delete_downloads(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if root.has_track : mini := Rectangle {
+                background: #171920;
+                border-color: #2a2e39;
+                border-width: 1px;
+                height: root.compact ? 64px : 76px;
+                if root.compact : mini_area := TouchArea { mouse-cursor: pointer; clicked => { root.np-open = true; } }
+                HorizontalLayout {
+                    padding-left: 14px;
+                    padding-right: 14px;
+                    spacing: 12px;
+                    cover3 := Cover {
+                        has-image: root.np.has_cover;
+                        height: root.compact ? 44px : 52px;
+                        image: root.np.cover;
+                        letters: root.np.letters;
+                        radius: 8px;
+                        tint: root.np.tint;
+                        width: root.compact ? 44px : 52px;
+                        y: (parent.height - self.height) / 2;
+                        touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.np-open = true; } }
+                    }
+                    if root.compact : VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #f4f4f5;
+                            font-size: 14px;
+                            font-weight: 600;
+                            overflow: elide;
+                            text: root.np.title;
+                        }
+                        Text {
+                            color: #9ca3af;
+                            font-size: 12px;
+                            overflow: elide;
+                            text: root.np.subtitle;
+                        }
+                    }
+                    if !root.compact : VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        width: 240px;
+                        Text {
+                            color: #f4f4f5;
+                            font-size: 14px;
+                            font-weight: 600;
+                            overflow: elide;
+                            text: root.np.title;
+                        }
+                        Text {
+                            color: #9ca3af;
+                            font-size: 12px;
+                            overflow: elide;
+                            text: root.np.subtitle;
+                        }
+                    }
+                    if !root.compact : HorizontalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 10px;
+                        if !root.is_episode : round_button1 := RoundButton {
+                            active: root.shuffle;
+                            icon: @image-url("images/shuffle.svg");
+                            size: 34px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle_shuffle(); }
+                        }
+                        if root.is_episode : round_button2 := RoundButton {
+                            icon: @image-url("images/rotate-ccw.svg");
+                            label: "15";
+                            size: 38px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.skip(-15); }
+                        }
+                        if !root.is_episode : round_button3 := RoundButton {
+                            icon: @image-url("images/skip-back.svg");
+                            size: 38px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.previous(); }
+                        }
+                        round_button4 := RoundButton {
+                            filled: true;
+                            icon: root.playing ? @image-url("images/pause.svg") : @image-url("images/play.svg");
+                            size: 44px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle_play(); }
+                        }
+                        if !root.is_episode : round_button5 := RoundButton {
+                            icon: @image-url("images/skip-forward.svg");
+                            size: 38px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.next(); }
+                        }
+                        if root.is_episode : round_button6 := RoundButton {
+                            icon: @image-url("images/rotate-cw.svg");
+                            label: "30";
+                            size: 38px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.skip(30); }
+                        }
+                        if !root.is_episode : round_button7 := RoundButton {
+                            active: root.repeat > 0;
+                            icon: root.repeat == 2 ? @image-url("images/repeat-1.svg") : @image-url("images/repeat.svg");
+                            size: 34px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.cycle_repeat(); }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 11px;
+                            horizontal-alignment: right;
+                            text: root.pos_text;
+                            vertical-alignment: center;
+                            width: 44px;
+                        }
+                        seek_bar1 := SeekBar {
+                            horizontal-stretch: 1;
+                            max-width: 420px;
+                            value: root.position;
+                            y: (parent.height - self.height) / 2;
+                            seek(value) => { root.seek(value); }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 11px;
+                            text: root.len_text;
+                            vertical-alignment: center;
+                            width: 44px;
+                        }
+                    }
+                    if !root.compact : HorizontalLayout {
+                        spacing: 8px;
+                        width: 150px;
+                        image1 := Image {
+                            colorize: #9ca3af;
+                            height: 18px;
+                            source: @image-url("images/volume-2.svg");
+                            width: 18px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        seek_bar2 := SeekBar {
+                            horizontal-stretch: 1;
+                            value: root.volume;
+                            y: (parent.height - self.height) / 2;
+                            seek(value) => { root.volume = value; root.volume-changed(); }
+                        }
+                    }
+                    if !root.compact : round_button8 := RoundButton {
+                        icon: @image-url("images/list-music.svg");
+                        size: 36px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.np-open = true; }
+                    }
+                    if root.compact : round_button9 := RoundButton {
+                        filled: true;
+                        icon: root.playing ? @image-url("images/pause.svg") : @image-url("images/play.svg");
+                        size: 42px;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.toggle_play(); }
+                    }
+                }
+                if root.compact : Rectangle {
+                    background: #f43f5e;
+                    height: 2px;
+                    width: parent.width * root.position;
+                    x: 0;
+                    y: parent.height - 2px;
+                }
+            }
+        }
+    }
+    if root.np_open : now_playing := Rectangle {
+        background: @linear-gradient(180deg, root.np.tint.darker(50%) 0%, #0e0f13 70%);
+        touch_area2 := TouchArea { }
+        VerticalLayout {
+            height: parent.height;
+            padding: root.compact ? 18px : 36px;
+            padding-bottom: (root.compact ? 18px : 28px) + root.safe-area-insets.bottom;
+            padding-top: (root.compact ? 18px : 28px) + root.safe-area-insets.top;
+            spacing: 18px;
+            width: parent.width;
+            x: 0;
+            y: 0;
+            HorizontalLayout {
+                round_button10 := RoundButton {
+                    icon: @image-url("images/chevron-down.svg");
+                    size: 40px;
+                    clicked => { root.np-open = false; }
+                }
+                Text {
+                    color: #9ca3af;
+                    font-size: 11px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    horizontal-stretch: 1;
+                    text: root.is_episode ? "NOW PLAYING · PODCAST" : "NOW PLAYING";
+                    vertical-alignment: center;
+                }
+                round_button11 := RoundButton {
+                    active: root.sleep_note != "";
+                    icon: @image-url("images/moon.svg");
+                    size: 40px;
+                    clicked => { root.sleep(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 40px;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    max-width: 560px;
+                    spacing: 16px;
+                    HorizontalLayout {
+                        alignment: center;
+                        np_cover := Cover {
+                            has-image: root.np.has_cover;
+                            height: self.width;
+                            image: root.np.cover;
+                            letters: root.np.letters;
+                            radius: 18px;
+                            tint: root.np.tint;
+                            width: min(root.compact ? 320px : 420px, root.width - 40px, root.height - 380px);
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 4px;
+                        Text {
+                            color: #f4f4f5;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 800;
+                            text: root.np.title;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            color: #9ca3af;
+                            font-size: 15px;
+                            text: root.np.subtitle;
+                            wrap: word-wrap;
+                        }
+                    }
+                    seek_bar3 := SeekBar { value: root.position; seek(value) => { root.seek(value); } }
+                    HorizontalLayout {
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            horizontal-stretch: 1;
+                            text: root.pos_text;
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: root.len_text;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 18px;
+                        if !root.is_episode : round_button12 := RoundButton {
+                            active: root.shuffle;
+                            icon: @image-url("images/shuffle.svg");
+                            size: 44px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle_shuffle(); }
+                        }
+                        if root.is_episode : round_button13 := RoundButton {
+                            icon: @image-url("images/rotate-ccw.svg");
+                            label: "15";
+                            size: 48px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.skip(-15); }
+                        }
+                        if !root.is_episode : round_button14 := RoundButton {
+                            icon: @image-url("images/skip-back.svg");
+                            size: 48px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.previous(); }
+                        }
+                        round_button15 := RoundButton {
+                            filled: true;
+                            icon: root.playing ? @image-url("images/pause.svg") : @image-url("images/play.svg");
+                            size: 68px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.toggle_play(); }
+                        }
+                        if !root.is_episode : round_button16 := RoundButton {
+                            icon: @image-url("images/skip-forward.svg");
+                            size: 48px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.next(); }
+                        }
+                        if root.is_episode : round_button17 := RoundButton {
+                            icon: @image-url("images/rotate-cw.svg");
+                            label: "30";
+                            size: 48px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.skip(30); }
+                        }
+                        if !root.is_episode : round_button18 := RoundButton {
+                            active: root.repeat > 0;
+                            icon: root.repeat == 2 ? @image-url("images/repeat-1.svg") : @image-url("images/repeat.svg");
+                            size: 44px;
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.cycle_repeat(); }
+                        }
+                    }
+                    if root.sleep_note != "" : Text {
+                        color: #f43f5e;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        text: root.sleep_note;
+                    }
+                }
+                if !root.compact : VerticalLayout {
+                    spacing: 10px;
+                    width: 360px;
+                    Text {
+                        color: #9ca3af;
+                        font-size: 11px;
+                        font-weight: 700;
+                        text: "UP NEXT";
+                    }
+                    list_view1 := ListView {
+                        vertical-stretch: 1;
+                        for t in root.queue : track_row3 := TrackRow { item: t; clicked(id) => { root.queue_clicked(id); } }
+                    }
+                    if root.queue.length == 0 : Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        text: "Nothing after this.";
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #ffffff;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 150px : 100px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #0e0f13;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

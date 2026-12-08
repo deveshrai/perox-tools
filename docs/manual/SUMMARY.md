@@ -55,6 +55,9 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [canvas](api/canvas.md)
 - [data](api/data.md)
 - [snapshot](api/snapshot.md)
+- [audio](api/audio.md)
+- [pdf](api/pdf.md)
+- [system](api/system.md)
 - [perox_slint::build](api/build.md)
 - [Project files](api/config.md)
 

@@ -12,6 +12,9 @@ publish.workspace = true
 [features]
 # `data::Database`: SQLite through sqlx.
 sqlite = ["dep:sqlx", "dep:tokio"]
+# `audio::Player`: playing music and podcasts (MP3, AAC/M4A, FLAC, Ogg Vorbis, WAV) through
+# rodio (cpal for the output, symphonia for decoding).
+audio = ["dep:rodio", "dep:symphonia"]
 
 [dependencies]
 rfd.workspace = true
@@ -25,6 +28,8 @@ glow = "=0.18.0"
 slint = { workspace = true, features = ["raw-window-handle-06"] }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+rodio = { version = "=0.23.0", optional = true, default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
+symphonia = { version = "=0.5.5", optional = true, default-features = false, features = ["mp3", "isomp4", "aac", "flac", "ogg", "vorbis", "wav", "pcm"] }
 
 # Demo mode (demo.rs) keeps macOS from napping the app while it's recorded. Both are
 # in every Slint app's build already (through its macOS backend).

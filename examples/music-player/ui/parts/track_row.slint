@@ -1,0 +1,60 @@
+import { Cover } from "cover.slint";
+export struct TrackItem { id: int, title: string, subtitle: string, length: string, number: string, cover: image, has_cover: bool, tint: color, letters: string, playing: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component TrackRow inherits Rectangle {
+    in property <TrackItem> item: { id: 1, title: "Midnight Signal", subtitle: "Aurora Lane · Night Drive", length: "3:42", number: "1", tint: #6366f1, letters: "ND" };
+    in property <bool> show_cover: true;
+    callback clicked(id: int);
+    border-radius: 10px;
+    background: track_area.has-hover ? #1f222b : transparent;
+
+    track_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding-bottom: 7px;
+        padding-left: 10px;
+        padding-right: 14px;
+        padding-top: 7px;
+        spacing: 12px;
+        if root.show_cover : cover1 := Cover {
+            has-image: root.item.has_cover;
+            height: 44px;
+            image: root.item.cover;
+            letters: root.item.letters;
+            radius: 8px;
+            tint: root.item.tint;
+            width: 44px;
+        }
+        if !root.show_cover : Text {
+            color: root.item.playing ? #f43f5e : #6b7280;
+            font-size: 13px;
+            horizontal-alignment: center;
+            text: root.item.playing ? "♪" : root.item.number;
+            vertical-alignment: center;
+            width: 28px;
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: root.item.playing ? #f43f5e : #f4f4f5;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.item.title;
+            }
+            if root.item.subtitle != "" : Text {
+                color: #9ca3af;
+                font-size: 12px;
+                overflow: elide;
+                text: root.item.subtitle;
+            }
+        }
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            text: root.item.length;
+            vertical-alignment: center;
+        }
+    }
+}

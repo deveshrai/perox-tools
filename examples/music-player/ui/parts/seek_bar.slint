@@ -1,0 +1,32 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component SeekBar inherits Rectangle {
+    in property <float> value: 0.3;
+    out property <bool> dragging: false;
+    out property <float> drag_value: 0;
+    callback seek(value: float);
+    height: 20px;
+    min-width: 80px;
+
+    seek_area := TouchArea { mouse-cursor: pointer; pointer-event(event) => { if event.kind == PointerEventKind.down { root.dragging = true; root.drag-value = max(0, min(1, self.mouse-x / self.width)); } else if event.kind == PointerEventKind.up && root.dragging { root.dragging = false; root.seek(root.drag-value); } } moved => { if root.dragging { root.drag-value = max(0, min(1, self.mouse-x / self.width)); } } }
+    rail := Rectangle {
+        background: #2a2e39;
+        border-radius: 2px;
+        height: 4px;
+        y: (parent.height - self.height) / 2;
+        Rectangle {
+            background: #ffffff;
+            border-radius: 2px;
+            height: parent.height;
+            width: parent.width * max(0, min(1, (root.dragging ? root.drag-value : root.value)));
+            x: 0;
+        }
+    }
+    knob := Rectangle {
+        background: #ffffff;
+        border-radius: self.width / 2;
+        height: self.width;
+        width: seek_area.has-hover || root.dragging ? 14px : 0px;
+        x: parent.width * max(0, min(1, (root.dragging ? root.drag-value : root.value))) - self.width / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}

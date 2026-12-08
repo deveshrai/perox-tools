@@ -1,0 +1,41 @@
+[package]
+name = "music-player"
+description = "PeroxIDE showcase sample: a music and podcast player. Your music folder as albums and songs with cover art; podcasts followed by feed, downloaded to play offline and resumed where you stopped; a queue with shuffle and repeat, a sleep timer, a mini player on every page. Responsive. Made in PeroxIDE's form designer (see BUILDING.md)."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[dependencies]
+perox-ui = { workspace = true, features = ["audio"] }
+slint = { version = "=1.19.0" }
+chrono = { workspace = true, default-features = false, features = ["clock", "std"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+ureq = "=3.5.2"
+roxmltree = "=0.21.2"
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true
+
+[package.metadata.peroxide]
+display-name = "Music Player"
+identifier = "dev.perox.music-player"
+category = "music"
+
+# The same app on Android: also a library, which Android starts (perox_ui::include_ui!
+# gives it its entry point), with Slint's Android backend there.
+[lib]
+name = "music_player"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "music-player"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }
