@@ -11,3 +11,6 @@
 
 # Android builds made from inside a sample (cargo with android/env.sh)
 **/target-android/
+
+# Python caches (tests/usability, tests/sample-builder)
+__pycache__/

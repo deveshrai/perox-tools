@@ -822,6 +822,61 @@ pub fn move_element(
     Ok(vec![remove, insert])
 }
 
+/// Drops names from the `std-widgets.slint` import that nothing else in the file uses
+/// (an element removed was the last), and the import itself when none are left.
+pub fn prune_std_imports(src: &str) -> String {
+    let doc = parse(src);
+    let Some(imp) = doc
+        .imports
+        .iter()
+        .find(|i| i.from.ends_with("std-widgets.slint"))
+    else {
+        return src.to_owned();
+    };
+    let Some(text) = src.get(imp.span.clone()) else {
+        return src.to_owned();
+    };
+    // Renamed imports are used by their new names: left alone.
+    if text.contains(" as ") {
+        return src.to_owned();
+    }
+    let rest = format!("{}{}", &src[..imp.span.start], &src[imp.span.end..]);
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    let used = |name: &str| {
+        rest.match_indices(name).any(|(at, _)| {
+            let before = rest[..at].chars().next_back();
+            let after = rest[at + name.len()..].chars().next();
+            !before.is_some_and(word) && !after.is_some_and(word)
+        })
+    };
+    let keep: Vec<&str> = imp
+        .names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| used(n))
+        .collect();
+    if keep.len() == imp.names.len() {
+        return src.to_owned();
+    }
+    let mut end = imp.span.end;
+    let replacement = if keep.is_empty() {
+        // The whole line, with its line break.
+        // With the blank line after it, when it was the first thing in the file.
+        let lines = if imp.span.start == 0 { 2 } else { 1 };
+        for _ in 0..lines {
+            if src[end..].starts_with("\r\n") {
+                end += 2;
+            } else if src[end..].starts_with('\n') {
+                end += 1;
+            }
+        }
+        String::new()
+    } else {
+        format!("import {{ {} }} from \"{}\";", keep.join(", "), imp.from)
+    };
+    format!("{}{replacement}{}", &src[..imp.span.start], &src[end..])
+}
+
 /// Makes sure `name` is imported from `from` (`"std-widgets.slint"`).
 pub fn ensure_import(src: &str, name: &str, from: &str) -> Vec<TextEdit> {
     let doc = parse(src);
@@ -1163,6 +1218,25 @@ pub fn diff(old: &str, new: &str) -> Vec<TextEdit> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unused_std_widgets_imports_go() {
+        let src = "import { Button, VerticalBox, Palette } from \"std-widgets.slint\";\nexport component C inherits Rectangle {\n    background: Palette.background;\n    Button { }\n}\n";
+        assert_eq!(
+            prune_std_imports(src),
+            src.replace("Button, VerticalBox, Palette", "Button, Palette")
+        );
+        let none = "import { VerticalBox } from \"std-widgets.slint\";\n\nexport component C inherits Rectangle { }\n";
+        assert_eq!(
+            prune_std_imports(none),
+            "export component C inherits Rectangle { }\n"
+        );
+        // A name inside another (HorizontalBox in HorizontalBoxes) isn't a use.
+        let partial = "import { Button } from \"std-widgets.slint\";\nexport component Buttons inherits Rectangle { }\n";
+        assert!(!prune_std_imports(partial).contains("import"));
+        let kept = "import { Button as B } from \"std-widgets.slint\";\nexport component C inherits Rectangle { }\n";
+        assert_eq!(prune_std_imports(kept), kept);
+    }
 
     #[test]
     fn structs_are_declared_after_the_imports_or_replaced() {

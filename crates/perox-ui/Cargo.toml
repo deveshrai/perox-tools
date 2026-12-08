@@ -17,6 +17,9 @@ sqlite = ["dep:sqlx", "dep:tokio"]
 rfd.workspace = true
 image.workspace = true
 tiny-skia = "=0.12.0"
+# PDF documents (pdf.rs): font metrics and outlines, and compression.
+ttf-parser.workspace = true
+miniz_oxide = "=0.8.9"
 # The 3D view draws with the window's own OpenGL (the same glow Slint's renderers use).
 glow = "=0.18.0"
 slint = { workspace = true, features = ["raw-window-handle-06"] }
@@ -37,7 +40,7 @@ notify-rust = "=4.19.0"
 # Windows: rounded corners for the toast window (toast.rs), the app's own name on
 # notifications (notify.rs).
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Graphics_Dwm", "Win32_Foundation", "Win32_System_Registry"] }
+windows-sys = { version = "=0.61.2", features = ["Win32_Graphics_Dwm", "Win32_Foundation", "Win32_System_Registry", "Win32_UI_Shell"] }
 raw-window-handle = "=0.6.2"
 
 # Android's own message boxes, toasts and notifications (android_native.rs), through

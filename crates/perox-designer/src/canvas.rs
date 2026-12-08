@@ -249,7 +249,7 @@ pub fn remove(src: &str, comp: &str, path: &[usize]) -> Result<String, edit::Edi
             }
         }
     }
-    Ok(work)
+    Ok(edit::prune_std_imports(&work))
 }
 
 #[cfg(test)]

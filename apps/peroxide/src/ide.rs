@@ -1768,8 +1768,25 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                     return Ok(json!({ "ok": true }));
                 }
+                // A project component's event: its parameters from its declaration, as the
+                // designer's inspector has them.
+                let kind = doc.component(&comp).and_then(|c| c.at(&path)).map(|e| e.kind.clone()).unwrap_or_default();
+                let file = resolve(s, inv, "path")?;
+                let own: Option<Vec<(String, String)>> = perox_designer::catalog::events(&kind).is_empty().then(|| {
+                    perox_designer::components::definition(&file, &text, &kind)
+                        .and_then(|d| d.callback(event).map(|cb| cb.params.iter().enumerate()
+                            .map(|(i, (n, t))| (n.clone().unwrap_or_else(|| format!("arg{i}")), t.clone()))
+                            .collect()))
+                }).flatten();
                 let edits = match inv.args["method"].as_str() {
-                    Some(m) => perox_designer::wire_event(&text, &comp, &path, event, m).map(|new| perox_slint::edit::diff(&text, &new)),
+                    Some(m) => match &own {
+                        Some(params) => {
+                            let p: Vec<(&str, &str)> = params.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+                            perox_designer::wire_event_with(&text, &comp, &path, event, &p, m)
+                        }
+                        None => perox_designer::wire_event(&text, &comp, &path, event, m),
+                    }
+                    .map(|new| perox_slint::edit::diff(&text, &new)),
                     None => perox_slint::edit::remove_handler(&text, &comp, &path, event),
                 }
                 .map_err(|e| err(e.to_string()))?;

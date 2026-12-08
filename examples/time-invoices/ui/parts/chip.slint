@@ -1,0 +1,24 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Chip inherits Rectangle {
+    in property <string> text: "All";
+    in property <bool> selected: false;
+    callback clicked();
+    height: 32px;
+    border-radius: 16px;
+    background: root.selected ? #0f172a : chip_area.has-hover ? #e2e8f0 : #ffffff;
+    border-width: 1px;
+    border-color: root.selected ? #0f172a : #e6e8f0;
+
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        Text {
+            color: root.selected ? #ffffff : #0f172a;
+            font-size: 13px;
+            font-weight: 600;
+            text: root.text;
+            vertical-alignment: center;
+        }
+    }
+    chip_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

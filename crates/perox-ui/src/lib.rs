@@ -42,11 +42,16 @@ pub mod dialog;
 pub mod files;
 pub mod msgbox;
 pub mod notify;
+pub mod pdf;
 pub mod snapshot;
+pub mod system;
 pub mod toast;
 pub mod view3d;
 
 pub use dialog::DialogResult;
+/// The image crate perox-ui uses (pictures for PDFs, the 3D view, the canvas): the same
+/// version, so apps needn't pin their own.
+pub use image;
 pub use slint;
 
 /// Brings in the UI compiled by `perox_slint::build::compile` in `build.rs`: every

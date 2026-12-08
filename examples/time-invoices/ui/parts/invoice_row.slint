@@ -1,0 +1,53 @@
+import { Pill } from "pill.slint";
+export struct InvoiceItem { id: int, number: string, client: string, issued: string, due: string, amount: string, status: string, tint: color, selected: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component InvoiceRow inherits Rectangle {
+    in property <InvoiceItem> item: { id: 1, number: "INV-2026-014", client: "Northwind Traders", issued: "Dec 1", due: "Dec 15", amount: "$3,240.00", status: "Sent", tint: #d97706 };
+    callback clicked(id: int);
+    height: 64px;
+    border-radius: 10px;
+    background: root.item.selected ? #eef2ff : inv_area.has-hover ? #f6f7fb : transparent;
+
+    inv_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text {
+                color: #0f172a;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.item.client;
+            }
+            Text {
+                color: #64748b;
+                font-size: 12px;
+                overflow: elide;
+                text: root.item.number + "  ·  due " + root.item.due;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 4px;
+            Text {
+                color: #0f172a;
+                font-size: 14px;
+                font-weight: 700;
+                horizontal-alignment: right;
+                text: root.item.amount;
+            }
+            HorizontalLayout {
+                alignment: end;
+                pill1 := Pill {
+                    text: root.item.status;
+                    tint: root.item.tint;
+                }
+            }
+        }
+    }
+}
