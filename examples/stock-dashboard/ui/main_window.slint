@@ -114,7 +114,6 @@ export component MainWindow inherits Window {
         if !root.compact || !root.list_open : main_scroll := ScrollView {
             horizontal-stretch: 1;
             main := VerticalLayout {
-                horizontal-stretch: 1;
                 padding: root.compact ? 12px : 26px;
                 spacing: root.compact ? 12px : 18px;
                 width: main_scroll.visible-width;

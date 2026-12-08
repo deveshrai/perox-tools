@@ -235,7 +235,6 @@ export component MainWindow inherits Window {
                     vertical-stretch: 1;
                     overview := VerticalLayout {
                         spacing: 16px;
-                        vertical-stretch: 1;
                         width: overview_scroll.visible-width;
                         height: max(self.min-height, overview_scroll.visible-height);
                         top_row := GridBox {
@@ -572,7 +571,6 @@ export component MainWindow inherits Window {
                 if root.page == 3 : history_scroll := ScrollView {
                     vertical-stretch: 1;
                     history := GridBox {
-                        vertical-stretch: 1;
                         width: history_scroll.visible-width;
                         height: max(self.min-height, history_scroll.visible-height);
                         padding: 0px;
