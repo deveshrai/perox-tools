@@ -569,10 +569,11 @@ class CodeTyper:
                                             "end_line": len(buf), "end_column": len(buf[-1]) + 1,
                                             "text": rest})
             else:
-                # From the typed line's end to the file's selected first (Ctrl/Cmd+Shift+
-                # End): the closers the editor carried down below the cursor (`}` after
-                # `{`) would otherwise stay, doubled by the pasted rest's own.
-                self.s.press("end")
+                # From the cursor to the file's end selected first (Ctrl/Cmd+Shift+End):
+                # the closers the editor carried down after the cursor (`}` after `{`)
+                # would otherwise stay, doubled by the pasted rest's own.
+                # From where the typing stopped, not the line's end: a `}` the editor
+                # closed on the same line (`-> String {}`) is after the cursor too.
                 self.s.press("end", "shift", "primary")
                 time.sleep(0.2)
                 self.s.driver.paste(rest)
