@@ -25,9 +25,10 @@ KEYS = {
 MODS = {"primary": "CTRL_LEFT", "ctrl": "CTRL_LEFT", "shift": "SHIFT_LEFT", "alt": "ALT_LEFT"}
 
 
-def chunks(line, size=40):
+def chunks(line, size=1000):
     """`line` in pieces of about `size` for `input text`, each ending just after a letter
-    or digit: a piece that ended on ` + ` lost it (`Math.round(x) "%"`)."""
+    or digit. Characters were lost where two pieces met (` + `, then `pct`), so a line
+    goes in one piece unless it's very long (adb takes long commands)."""
     out = []
     while len(line) > size:
         cut = size
