@@ -25,6 +25,23 @@ KEYS = {
 MODS = {"primary": "CTRL_LEFT", "ctrl": "CTRL_LEFT", "shift": "SHIFT_LEFT", "alt": "ALT_LEFT"}
 
 
+def chunks(line, size=40):
+    """`line` in pieces of about `size` for `input text`, each ending just after a letter
+    or digit: a piece that ended on ` + ` lost it (`Math.round(x) "%"`)."""
+    out = []
+    while len(line) > size:
+        cut = size
+        while cut > size // 2 and not line[cut - 1].isalnum():
+            cut -= 1
+        if not line[cut - 1].isalnum():
+            cut = size
+        out.append(line[:cut])
+        line = line[cut:]
+    if line:
+        out.append(line)
+    return out
+
+
 def escape_in_strings(text):
     r"""Characters beyond ASCII inside "…" as `\u{hex}` escapes (Slint and Rust both read
     them); the rest untouched."""
@@ -208,7 +225,7 @@ class AndroidDriver(Driver):
         for i, line in enumerate(text.split("\n")):
             if i:
                 self.sh(f"input keyboard {self.on}keyevent KEYCODE_ENTER")
-            for chunk in re.findall(r".{1,40}", line, re.S):
+            for chunk in chunks(line):
                 # Only `%s` is special to `input text` (a space); a `%` stays as it is
                 # (doubling it typed `%%`: `0%%` in a gradient).
                 s = chunk.replace(" ", "%s")
