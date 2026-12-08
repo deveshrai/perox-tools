@@ -1436,7 +1436,18 @@ fn accept_completion(st: &mut EditorState, recency: &mut Recency, out: &mut Outp
     let start = st.popup_requested_at.saturating_sub(item.prefix_len);
     let prefix_len = head.saturating_sub(start);
     recency.record(&item.label);
-    if !item.resolved {
+    // A name typed after `path::` is already qualified: an import with it (`use
+    // std::fmt::Result` for `fmt::Result`) only changes what the bare name means in the
+    // whole file (`Result<T, E>` then failed). Its imports, and resolving it for more,
+    // are left out.
+    let qualified = start >= 2 && st.core.doc.rope().slice(start - 2..start) == "::";
+    let edits: Vec<_> = item
+        .additional_edits
+        .iter()
+        .filter(|e| !(qualified && e.text.trim_start().starts_with("use ")))
+        .cloned()
+        .collect();
+    if !item.resolved && !qualified {
         out.requests.push(Request::ResolveCompletion {
             server_index: item.server_index,
         });
@@ -1446,7 +1457,7 @@ fn accept_completion(st: &mut EditorState, recency: &mut Recency, out: &mut Outp
         item.suffix_len,
         &item.insert_text,
         item.is_snippet,
-        item.additional_edits.clone(),
+        edits,
     );
     st.reveal = true;
     // Calls: show the signature right away.
@@ -2128,6 +2139,51 @@ mod tests {
         key_command(&mut st, Key::Enter, &Modifiers::NONE, &mut out);
         let text = st.core.doc.rope().to_string();
         assert!(text.contains("|x| {\n        \n    })"), "{text:?}");
+    }
+
+    #[test]
+    fn a_name_after_a_path_brings_no_import() {
+        // `-> fmt::Result` with `Result` taken from the popup: the item's `use
+        // std::fmt::Result` would make every bare `Result<T, E>` in the file fmt's.
+        use crate::completion::{Item, Kind, Popup, Recency};
+        use crate::text::Change;
+        let src = "use std::fmt;\nfn f() -> fmt::Re";
+        let mut st = EditorState::new(src, Lang::Rust);
+        let end = st.core.doc.len_chars();
+        st.core.set_cursor(end, false);
+        let item = Item {
+            label: "Result".into(),
+            label_detail: None,
+            detail: None,
+            kind: Kind::Struct,
+            filter_text: "Result".into(),
+            sort_text: "0".into(),
+            insert_text: "Result".into(),
+            is_snippet: false,
+            prefix_len: 2,
+            suffix_len: 0,
+            additional_edits: vec![Change::insert(0, "use std::fmt::Result;\n")],
+            documentation: None,
+            deprecated: false,
+            preselect: false,
+            server_index: 0,
+            resolved: false,
+        };
+        let mut recency = Recency::default();
+        let mut p = Popup::new(vec![item], end, false);
+        p.filter("Re", &recency);
+        st.popup = Some(p);
+        st.popup_requested_at = end;
+        let mut out = Output::default();
+        accept_completion(&mut st, &mut recency, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert_eq!(text, "use std::fmt;\nfn f() -> fmt::Result", "{text:?}");
+        assert!(
+            !out.requests
+                .iter()
+                .any(|r| matches!(r, Request::ResolveCompletion { .. })),
+            "not resolved for its imports"
+        );
     }
 
     #[test]
