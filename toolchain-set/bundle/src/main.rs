@@ -45,8 +45,9 @@ fn main() {
             }
         }
         if checked == 0 {
-            eprintln!("smoke: none of the packages is one this computer can check: {args:?}");
-            std::process::exit(1);
+            // An .msi or .dmg made on its own: the same files as the zip or .app beside
+            // it, which a run that makes those checks. Said, not failed.
+            println!("smoke: nothing here this computer can unpack (the zip, .app or .deb is what's checked): {:?}", &args[1..]);
         }
         return;
     }
