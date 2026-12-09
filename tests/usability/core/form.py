@@ -639,8 +639,23 @@ class FormReplay:
                 walk(c)
 
         walk(main["root"])
+        # A 3D View's wiring is the designer's (its View3D item writes it, and renaming
+        # the view renames it): never typed.
+        designer_wrote = set()
+
+        def view3ds(e):
+            if (e["kind"] == "Image" and e.get("id")
+                    and any(k["kind"] == "ScaleRotateGestureHandler" for k in e["children"])):
+                for w in ("image", "width", "height", "resized", "view3d"):
+                    designer_wrote.update({f"{e['id']}_{w}", f"{e['id']}-{w}"})
+            for c in e["children"]:
+                view3ds(c)
+
+        view3ds(main["root"])
         lines = []
         for p in main["properties"]:
+            if p["name"] in designer_wrote:
+                continue
             how = self.root.get(p["name"], ("",))[0]
             u = uses.get(p["name"], [])
             simple = how == "link" or (how == "value" and len(u) == 1 and u[0])
@@ -669,6 +684,8 @@ class FormReplay:
 
         handlers(main["root"])
         for cb in main["callbacks"]:
+            if cb["name"] in designer_wrote:
+                continue
             # One with no arguments, shared by events that give some (a LineEdit's
             # `accepted(text)`) and events that don't: declared first, as a person does,
             # or the designer would declare it with the first event's arguments.
