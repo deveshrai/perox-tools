@@ -103,8 +103,12 @@ def main():
         if a.android_display:
             os.environ["PEROX_ADB_DISPLAY"] = a.android_display
         from core import device
-        device.SERIAL = os.environ["PEROX_ADB_SERIAL"]
-        device.DISPLAY = os.environ.get("PEROX_ADB_DISPLAY", "")
+        device.SERIAL = os.environ["PEROX_ADB_SERIAL"] or device.choose_serial()
+        os.environ["PEROX_ADB_SERIAL"] = device.SERIAL
+        device.DISPLAY = os.environ.get("PEROX_ADB_DISPLAY", "") or device.choose_display()
+        os.environ["PEROX_ADB_DISPLAY"] = device.DISPLAY
+        print(f"android: device {device.SERIAL or '(none)'}, "
+              f"{'display ' + device.DISPLAY if device.DISPLAY else 'its own screen'}")
         device.install()
         plat = "android"
     driver = base.get(plat)

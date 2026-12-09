@@ -566,6 +566,41 @@ fn table(text: &str, what: &Path) -> Res<toml::Table> {
     text.parse().map_err(|e| format!("{}: {e}", what.display()))
 }
 
+/// The files that `include_bytes!("…")` and `include_str!("…")` in the `.rs` files under
+/// `dir` name (relative to the file naming them) and that aren't there.
+fn missing_includes(dir: &Path) -> Vec<String> {
+    fn walk(d: &Path, out: &mut Vec<String>) {
+        let Ok(rd) = std::fs::read_dir(d) else { return };
+        for e in rd.flatten() {
+            let p = e.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|x| x == "rs")
+                && let Ok(text) = std::fs::read_to_string(&p)
+            {
+                for mac in ["include_bytes!(\"", "include_str!(\""] {
+                    for (at, _) in text.match_indices(mac) {
+                        let rest = &text[at + mac.len()..];
+                        let Some(end) = rest.find('"') else { continue };
+                        let named = &rest[..end];
+                        // `concat!(env!(…))` and the like aren't plain paths: skip them.
+                        if named.contains('{') || named.starts_with('$') {
+                            continue;
+                        }
+                        let file = p.parent().unwrap_or(d).join(named);
+                        if !file.exists() {
+                            out.push(format!("{} ({})", file.display(), p.display()));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(dir, &mut out);
+    out
+}
+
 /// The runtime crates and a workspace manifest with the fields and dependency versions
 /// they inherit.
 fn sdk(root: &Path, out: &Path) -> Res<()> {
@@ -595,7 +630,17 @@ fn sdk(root: &Path, out: &Path) -> Res<()> {
                 std::fs::copy(src.join(part), dir.join(c).join(part)).map_err(io(&src))?;
             }
         }
-        copy_tree(&src.join("src"), &dir.join(c).join("src"), &[])?;
+        // Its sources and every folder they read from (perox-ui's `fonts`, which
+        // `include_bytes!` builds into the PDF writer, and `java`): only what a build of
+        // the crate itself doesn't need stays behind. Copying `src` alone left the fonts
+        // out, and no new app could build against the SDK.
+        for e in std::fs::read_dir(&src).map_err(io(&src))?.flatten() {
+            let name = e.file_name();
+            let skip = ["tests", "examples", "benches", "target"];
+            if e.path().is_dir() && !skip.iter().any(|s| name == *s) {
+                copy_tree(&e.path(), &dir.join(c).join(&name), &[])?;
+            }
+        }
         // Every dependency it takes from the workspace, in every section.
         let m = src.join("Cargo.toml");
         let manifest = table(&std::fs::read_to_string(&m).map_err(io(&m))?, &m)?;
@@ -666,6 +711,14 @@ fn sdk(root: &Path, out: &Path) -> Res<()> {
         return Err(format!(
             "the SDK doesn't resolve: {}",
             String::from_utf8_lossy(&ok.stderr)
+        ));
+    }
+    // And every file its sources build in is there (resolving doesn't read them).
+    let missing = missing_includes(&dir);
+    if !missing.is_empty() {
+        return Err(format!(
+            "the SDK's sources build in files it doesn't have: {}",
+            missing.join(", ")
         ));
     }
     // PeroxIDE's copies of crates that need tools an Android device lacks; every app
@@ -874,4 +927,30 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
     let _ = root;
     println!("  crates: {n}, {} MB", bytes / 1_000_000);
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// perox-ui as the repository has it builds in its fonts; its `src` alone (what the
+    /// SDK used to copy) is missing them.
+    #[test]
+    fn the_sdk_check_finds_missing_includes() {
+        let ui = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../crates/perox-ui");
+        assert!(
+            missing_includes(&ui).is_empty(),
+            "{:?}",
+            missing_includes(&ui)
+        );
+        let tmp = std::env::temp_dir().join(format!("sdk-check-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        copy_tree(&ui.join("src"), &tmp.join("perox-ui/src"), &[]).unwrap();
+        let missing = missing_includes(&tmp);
+        assert!(
+            missing.iter().any(|m| m.contains("NotoSans-Regular.ttf")),
+            "{missing:?}"
+        );
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }

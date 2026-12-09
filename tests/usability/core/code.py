@@ -177,6 +177,33 @@ class CodeTyper:
 
     # Typing
 
+    def type(self, text):
+        """Types `text` into the editor. On Android `adb input` returns before PeroxIDE
+        has the keys: wait there until the cursor has moved past them, so what's read
+        next (the popup, the line, the cursor) is after them, not before. Reading too
+        early made `accept` work out the word's start from the old line and put the
+        name in the wrong place."""
+        if self.s.driver.name != "android" or not text or "\n" in text:
+            self.s.type_text(text)
+            return
+        try:
+            line0, col0 = self.cursor()
+        except Exception:
+            self.s.type_text(text)
+            return
+        self.s.type_text(text)
+        t = time.time()
+        while time.time() - t < 4.0:
+            try:
+                line, col = self.cursor()
+            except Exception:
+                return
+            # A key that re-indents its line (`}`) moves the cursor left: any move counts.
+            if line != line0 or col >= col0 + len(text) or (len(text) == 1 and col != col0):
+                return
+            time.sleep(0.05)
+        self.r.log("warn", f"typing `{text}` hadn't reached the editor after 4 s")
+
     def in_string_or_comment(self, text, i):
         """Whether position `i` of the line being typed is in a string or comment, the
         file's lines above counted (a raw string over several lines: no completion is
@@ -227,7 +254,7 @@ class CodeTyper:
                     # A popup left open would take the key as "accept": close it first,
                     # as a person who didn't want it does.
                     self.close_popup()
-                self.s.type_text(ch)
+                self.type(ch)
                 i += 1
                 continue
             word = m.group()
@@ -235,7 +262,7 @@ class CodeTyper:
             declaring = bool(DECLARES.search(text[:i])) or text[m.end():m.end() + 1] == ":"
             if self.check and (after_access or len(word) >= 6) and not declaring and not self.in_string_or_comment(text, i):
                 k = min(2, len(word) - 1) if after_access else 3
-                self.s.type_text(word[:k])
+                self.type(word[:k])
                 time.sleep(0.05)
                 got = self.wait_completions(word)
                 self.stats["checked"] += 1
@@ -259,9 +286,9 @@ class CodeTyper:
                 else:
                     self.stats["missed"].append(word)
                     self.r.log("complete", f"`{word}` no popup after `{typed}`")
-                self.s.type_text(word[k:])
+                self.type(word[k:])
             else:
-                self.s.type_text(word)
+                self.type(word)
             i = m.end()
 
     def check_popup_place(self, typed):
@@ -318,7 +345,7 @@ class CodeTyper:
         if sel is None or word not in labels or labels[sel] != word:
             self.r.log("complete", f"`{word}` couldn't be selected in the popup (the list kept changing)")
             self.close_popup()
-            self.s.type_text(word[k:])
+            self.type(word[k:])
             return 0
         self.s.press("tab")
         time.sleep(0.4)
@@ -354,7 +381,7 @@ class CodeTyper:
             if (cur, col) != (cur0, col0):
                 self.r.log("fail", f"Undo after accepting `{word}` left `{cur.strip()[:80]}` (col {col}), "
                                    f"not `{cur0.strip()[:80]}` (col {col0})")
-            self.s.type_text(word[k:])
+            self.type(word[k:])
             return 0
         for extra, closer in (("()", ""), ("(", ")"), ("!()", ""), ("!(", ")")):
             if got == word + extra and tail == closer + tail0 and rest.startswith(extra):
@@ -368,7 +395,7 @@ class CodeTyper:
         if (cur, col) != (cur0, col0):
             self.r.log("fail", f"Undo after accepting `{word}` left `{cur.strip()[:80]}` (col {col}), "
                                f"not `{cur0.strip()[:80]}` (col {col0})")
-        self.s.type_text(word[k:])
+        self.type(word[k:])
         return 0
 
     @staticmethod

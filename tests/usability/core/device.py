@@ -24,6 +24,30 @@ def adb(*args, input=None, timeout=120):
     return r.stdout
 
 
+def choose_serial():
+    """The device to use when none is named: one on USB before one over Wi-Fi (a serial
+    with a host:port, or adb's mDNS `adb-…` name), which drops more often. "" if none."""
+    out = subprocess.run([ADB, "devices"], capture_output=True, text=True, timeout=60).stdout
+    ready = [l.split()[0] for l in out.splitlines()[1:] if l.strip().endswith("\tdevice")]
+    usb = [s for s in ready if ":" not in s and not s.startswith("adb-")]
+    return (usb or ready or [""])[0]
+
+
+def choose_display():
+    """The screen to use when none is named: a DeX (or other external) display that's on,
+    else "" for the phone's own screen. DeX may not always be there."""
+    import re
+    out = adb("shell", "dumpsys", "display")
+    for m in re.finditer(r'mBaseDisplayInfo=DisplayInfo\{"([^"]*)", displayId (\d+)(.*)', out):
+        name, did, rest = m.group(1), m.group(2), m.group(3)
+        kind = re.search(r"\btype (\w+)", rest)
+        state = re.search(r"\bstate (\w+)", rest)
+        if did != "0" and state and state.group(1) == "ON" and (
+                "dex" in name.lower() or (kind and kind.group(1) != "INTERNAL")):
+            return did
+    return ""
+
+
 def on_device(p):
     return isinstance(p, str) and p.startswith("/data/")
 
