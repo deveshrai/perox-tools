@@ -173,7 +173,10 @@ impl EditorCore {
                     });
                     let quote_ok = c != '"'
                         || (!in_string && prev.is_none_or(|p| !p.is_alphanumeric() && p != '"'));
-                    if next_ok && quote_ok {
+                    // `'('`: a bracket in a char literal isn't opening anything (paired,
+                    // the `)` typed later over-typed its pair and left one too many).
+                    let char_ok = prev != Some('\'');
+                    if next_ok && quote_ok && char_ok {
                         return Some((Change::replace(r, format!("{c}{close}")), 1, None));
                     }
                 }
@@ -919,6 +922,13 @@ mod tests {
         let mut e = ed("don|");
         e.type_text("\"");
         assert_eq!(show(&e), "don\"|", "no quote pair after a letter");
+        // A bracket in a char literal, inside a call: typing on leaves it balanced.
+        let mut e = ed("matches!(|)");
+        e.type_text("c");
+        for ch in [",", " ", "'", "(", "'", " ", "|", " ", "'", "×", "'", ")"] {
+            e.type_text(ch);
+        }
+        assert_eq!(show(&e), "matches!(c, '(' | '×')|");
     }
 
     #[test]
