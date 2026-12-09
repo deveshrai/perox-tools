@@ -27,7 +27,7 @@ A FIT file is a list of definitions and data messages. A definition says, for a 
 
 ## Found on the way
 
-- serde 1.0.229 was yanked while this was being built. The workspace pinned it, and a new project that uses perox-ui (which takes serde from the workspace) had no lock file to fall back on, so it couldn't build at all. The workspace now pins 1.0.230.
+- serde 1.0.229 was yanked while this was being built. A project with a lock file (the workspace, and every app PeroxIDE makes, which gets the lock file and crates it ships with) is unaffected, but a scratch project that pinned `=1.0.229` and had no lock file couldn't resolve. The workspace moved to 1.0.230 anyway.
 - serde_json reads floats exactly only with its `float_roundtrip` feature, so the library's test compares what matters rather than every bit.
 - A hike's points can be more than 10 s apart, wider than half the speed window, so smoothing has to include at least the neighbouring points, or the speed reads 0.
 - OpenStreetMap's tiles at the window's zoom look soft on a Retina screen; tiles one zoom deeper, drawn at half size, are sharp.
