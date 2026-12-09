@@ -229,6 +229,22 @@ fn x11_if_wayland_is_stale() {
     }
 }
 
+/// How the window draws. On Windows, Direct3D 12 or Vulkan only: by default wgpu also
+/// lists OpenGL adapters, which opens an OpenGL context on every GPU at start, and AMD's
+/// OpenGL driver of December 2026 (atio6axx.dll 32.0.22076) crashes doing that, before
+/// the window shows. `WGPU_BACKEND=opengl` still asks for OpenGL.
+fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
+    #[allow(unused_mut)]
+    let mut options = eframe::egui_wgpu::WgpuConfiguration::default();
+    #[cfg(windows)]
+    if let eframe::egui_wgpu::WgpuSetup::CreateNew(setup) = &mut options.wgpu_setup
+        && eframe::wgpu::Backends::from_env().is_none()
+    {
+        setup.instance_descriptor.backends = eframe::wgpu::Backends::PRIMARY;
+    }
+    options
+}
+
 // Public: the same file is also the Android library, where nothing calls it.
 pub fn main() -> eframe::Result {
     #[cfg(target_os = "linux")]
@@ -262,6 +278,7 @@ pub fn main() -> eframe::Result {
             .with_icon(std::sync::Arc::new(app_icon())),
         // Not the system's default spot (top left on Windows): the window isn't restored.
         centered: true,
+        wgpu_options: wgpu_options(),
         // winit's default macOS menu quits the app directly on ⌘Q, skipping the
         // "save changes?" prompt. Without it, ⌘Q reaches PeroxIDE like any shortcut.
         #[cfg(target_os = "macos")]
