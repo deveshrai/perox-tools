@@ -5,7 +5,7 @@ checking the completion popup along the way.
 Logged: [complete] when the popup doesn't offer the name being typed (or ranks it low)
 after `.`/`::` and two letters, or three letters into a longer name; [fail] when the line,
 once typed, isn't what was typed."""
-import re, time
+import os, re, time
 
 IDENT = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 # A name being declared can't be offered: after these, or before `:` (a parameter).
@@ -644,4 +644,15 @@ class CodeTyper:
             self.r.log("warn", f"the popup took over 1.5s to offer the name {len(slow)} times")
         if not same:
             self.r.log("fail", "the typed file isn't the target")
+            # Where: the first lines that differ, and the whole diff beside the results.
+            import difflib
+            diff = list(difflib.unified_diff(want, got, "target", "typed", lineterm="", n=1))
+            for l in diff[2:14]:
+                self.r.log("info", f"  {l[:200]}")
+            name = os.path.basename(self.path).replace(".", "-")
+            try:
+                with open(os.path.join(self.r.dir, f"typed-{name}.diff"), "w", encoding="utf-8") as f:
+                    f.write("\n".join(diff) + "\n")
+            except OSError:
+                pass
         return same
