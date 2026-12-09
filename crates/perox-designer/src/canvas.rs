@@ -252,9 +252,144 @@ pub fn remove(src: &str, comp: &str, path: &[usize]) -> Result<String, edit::Edi
     Ok(edit::prune_std_imports(&work))
 }
 
+/// Names (or renames) the element at `path`. A Canvas or 3D View takes its wiring with
+/// it: the window's `<old>_image`, `_width`, `_height`, `_resized` and `_view3d`, and
+/// every use of them, become `<new>_…`, so the code it generates (`<new>_view()`)
+/// follows the name you see. References to the element itself (`old.width`) in the
+/// component are renamed too.
+pub fn rename(
+    src: &str,
+    comp: &str,
+    path: &[usize],
+    id: Option<&str>,
+) -> Result<String, edit::EditError> {
+    let doc = perox_slint::parse(src);
+    let c = doc.component(comp).ok_or(edit::EditError::NoSuchElement)?;
+    let old = c.at(path).and_then(|e| e.id.clone());
+    let span = c.span.clone();
+    let work = edit::apply(src, &edit::set_id(src, comp, path, id)?);
+    let (Some(old), Some(new)) = (old, id) else {
+        return Ok(work);
+    };
+    if old == new {
+        return Ok(work);
+    }
+    // The component's text moved by the id's change in length (the id is inside it).
+    let end = (span.end as isize + work.len() as isize - src.len() as isize) as usize;
+    let body = &work[span.start..end];
+    let renamed = rename_tokens(body, &old, new);
+    Ok(format!(
+        "{}{}{}",
+        &work[..span.start],
+        renamed,
+        &work[end..]
+    ))
+}
+
+/// `old_image` → `new_image` (and `_width`, `_height`, `_resized`, `_view3d`, with `-`
+/// too), and `old.` → `new.`: whole names only, outside strings and comments.
+fn rename_tokens(text: &str, old: &str, new: &str) -> String {
+    const WIRING: [&str; 5] = ["image", "width", "height", "resized", "view3d"];
+    let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.char_indices().peekable();
+    while let Some((i, c)) = chars.next() {
+        if c == '"' {
+            // A string, as written (escapes included).
+            out.push(c);
+            let mut escaped = false;
+            for (_, d) in chars.by_ref() {
+                out.push(d);
+                if escaped {
+                    escaped = false;
+                } else if d == '\\' {
+                    escaped = true;
+                } else if d == '"' {
+                    break;
+                }
+            }
+        } else if c == '/' && text[i..].starts_with("//") {
+            // A line comment, as written.
+            out.push(c);
+            for (_, d) in chars.by_ref() {
+                out.push(d);
+                if d == '\n' {
+                    break;
+                }
+            }
+        } else if c == '/' && text[i..].starts_with("/*") {
+            // A block comment, as written.
+            out.push(c);
+            if let Some((_, star)) = chars.next() {
+                out.push(star);
+            }
+            let mut prev = ' ';
+            for (_, d) in chars.by_ref() {
+                out.push(d);
+                if prev == '*' && d == '/' {
+                    break;
+                }
+                prev = d;
+            }
+        } else if is_name(c) && !(c.is_ascii_digit() || c == '-') {
+            let mut end = i + c.len_utf8();
+            while let Some(&(j, d)) = chars.peek() {
+                if !is_name(d) {
+                    break;
+                }
+                end = j + d.len_utf8();
+                chars.next();
+            }
+            let word = &text[i..end];
+            let next = text[end..].chars().next();
+            let wiring = WIRING.iter().find_map(|w| {
+                (word == format!("{old}_{w}") || word == format!("{old}-{w}"))
+                    .then(|| format!("{new}_{w}"))
+            });
+            match wiring {
+                Some(w) => out.push_str(&w),
+                None if word == old && next == Some('.') => out.push_str(new),
+                None => out.push_str(word),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn renaming_a_3d_view_takes_its_wiring() {
+        let src = "export component Main inherits Window {\n    in property <string> note: \"viewport_image stays in strings\";\n    VerticalBox {\n        viewport := Image { image-fit: fill; }\n        Text { text: viewport.width / 1px > 100 ? \"wide\" : \"narrow\"; } // viewport_width\n    }\n}\n";
+        let wired = wire_view3d(src, "Main", "viewport").unwrap();
+        let path = perox_slint::parse(&wired)
+            .component("Main")
+            .unwrap()
+            .find("viewport")
+            .unwrap();
+        let out = rename(&wired, "Main", &path, Some("surface")).unwrap();
+        let doc = perox_slint::parse(&out);
+        assert!(doc.errors.is_empty(), "{out}");
+        let c = doc.component("Main").unwrap();
+        // The build sees a 3D View named surface: `surface_view()` is generated.
+        assert_eq!(perox_slint::codegen::view3d_names(c), ["surface"], "{out}");
+        assert!(out.contains("surface := Image"), "{out}");
+        assert!(out.contains("root.surface_view3d(0,"), "{out}");
+        assert!(out.contains("text: surface.width / 1px"), "{out}");
+        // Strings and comments are left as written.
+        assert!(out.contains("\"viewport_image stays in strings\""), "{out}");
+        assert!(out.contains("// viewport_width\n"), "{out}");
+        assert!(
+            !out.replace("\"viewport_image stays in strings\"", "")
+                .replace("// viewport_width", "")
+                .contains("viewport"),
+            "{out}"
+        );
+    }
 
     #[test]
     fn removing_a_3d_view_takes_its_wiring() {

@@ -3124,7 +3124,7 @@ impl Designer {
                 if let Some(new) = self.text_field(ui, &format!("{path:?}/#id"), &current, false) {
                     let id = new.trim();
                     let id = (!id.is_empty()).then_some(id);
-                    self.apply(actions, edit::set_id(source, &c.name, &path, id));
+                    self.apply_text(actions, source, canvas::rename(source, &c.name, &path, id));
                 }
             });
             ui.horizontal(|ui| {
