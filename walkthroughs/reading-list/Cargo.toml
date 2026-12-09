@@ -1,0 +1,35 @@
+[package]
+name = "reading-list"
+description = "Walkthrough app: books to read, being read and finished, kept between runs. Built step by step in docs/manual/walkthroughs/reading-list.md."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.peroxide]
+display-name = "Reading List"
+
+[dependencies]
+perox-ui.workspace = true
+slint = { version = "=1.19.0" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true
+
+# The same app on Android: also a library, which Android starts.
+[lib]
+name = "reading_list"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "reading-list"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }

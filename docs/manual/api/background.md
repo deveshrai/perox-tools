@@ -40,9 +40,12 @@ where
 ```rust
 impl Progress {
     pub fn report(&self, fraction: f32, note: &str);
+    pub fn silent() -> Progress;
 }
 ```
 
-Sends how far the work has got (clamped to 0–1) and what it's doing. Reports are cheap, but each one redraws the window, so a few per second is plenty.
+`Progress::silent()` is progress that goes nowhere: for calling the same work function directly, in a test or a command-line tool, without a window.
+
+`report` sends how far the work has got (clamped to 0–1) and what it's doing. Reports are cheap, but each one redraws the window, so a few per second is plenty.
 
 The [Folder Report template](../start/templates.md) is a complete app built on `run`, with a progress bar.

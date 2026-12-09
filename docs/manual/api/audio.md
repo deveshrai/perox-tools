@@ -42,6 +42,6 @@ pub fn tags(path: &Path) -> io::Result<Tags>
 
 `Tags` has `title`, `artist`, `album`, `album_artist`, `genre`, `year`, `track`, `disc`, `duration` and `cover` (the picture's bytes and media type). `cover_image()` gives the cover as a Slint `Image`, made smaller when it's large. Tags come from ID3, MP4 atoms, Vorbis comments, FLAC and WAV INFO chunks. A file without a title gets its file name.
 
-`is_audio(path)` says whether a file has an extension this module plays, and `clock(duration)` writes `3:07` or `1:02:45`.
+`EXTENSIONS` lists the file types it plays, by extension: `mp3`, `m4a`, `m4b`, `aac`, `mp4`, `flac`, `ogg`, `oga` and `wav` (for an Open dialog's filter: `&[("Audio", EXTENSIONS)]`). `is_audio(path)` says whether a file has an extension this module plays, and `clock(duration)` writes `3:07` or `1:02:45`.
 
 The Music Player sample builds a whole player on this: albums from a folder, podcasts, a queue.

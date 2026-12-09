@@ -12,7 +12,7 @@ The system's own Open, Save and folder dialogs, shown over a window. Each return
 pub type Filters<'a> = [(&'a str, &'a [&'a str])];
 ```
 
-The file types to offer: a name and its extensions, without dots. Pass `&[]` for any file.
+`Filters` is the file types to offer: a name and its extensions, without dots. Pass `&[]` for any file.
 
 ```rust
 let types = [("Images", &["png", "jpg", "jpeg"][..]), ("All files", &["*"][..])];

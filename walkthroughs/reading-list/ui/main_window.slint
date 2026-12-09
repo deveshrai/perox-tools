@@ -1,0 +1,81 @@
+import { VerticalBox, HorizontalBox, LineEdit, Button, ComboBox, StandardListView } from "std-widgets.slint";
+
+// An empty window. Design it in PeroxIDE (Design tab): drag widgets in from the palette.
+export component MainWindow inherits Window {
+    in-out property <string> count_text <=> count.text;
+    in-out property <string> book_title_text <=> book_title.text;
+    in-out property <string> author_text <=> author.text;
+    in-out property <int> filter_current_index <=> filter.current-index;
+    in-out property <[StandardListViewItem]> books_model <=> books.model;
+    in-out property <int> books_current_item <=> books.current-item;
+    in-out property <bool> next_enabled <=> next.enabled;
+    in-out property <bool> remove_enabled <=> remove.enabled;
+    callback add_clicked();
+    callback book_title_accepted(text: string);
+    callback filter_selected(current-value: string);
+    callback books_current_item_changed(current-item: int);
+    callback next_clicked();
+    callback remove_clicked();
+    title: "Reading List";
+    preferred-width: 480px;
+    preferred-height: 640px;
+    icon: @image-url("images/app-icon.svg");
+
+    VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
+        alignment: stretch;
+        heading := Text {
+            font-size: 24px;
+            font-weight: 700;
+            text: "Reading list";
+        }
+        count := Text {
+            color: #6b7280;
+            text: "No books yet";
+        }
+        add_row := HorizontalBox {
+            book_title := LineEdit {
+                horizontal-stretch: 2;
+                placeholder-text: "Title";
+                accepted(text) => { root.book_title_accepted(text); }
+            }
+            author := LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Author";
+            }
+            add := Button {
+                primary: true;
+                text: "Add";
+                clicked => { root.add_clicked(); }
+            }
+        }
+        filter_row := HorizontalBox {
+            Text {
+                text: "Show";
+                vertical-alignment: center;
+            }
+            filter := ComboBox {
+                horizontal-stretch: 1;
+                model: ["All", "To read", "Reading", "Finished"];
+                selected(current-value) => { root.filter_selected(current-value); }
+            }
+        }
+        books := StandardListView { vertical-stretch: 1; current-item-changed(current-item) => { root.books_current_item_changed(current-item); } }
+        actions := HorizontalBox {
+            next := Button {
+                enabled: false;
+                text: "Move on";
+                clicked => { root.next_clicked(); }
+            }
+            remove := Button {
+                enabled: false;
+                text: "Remove";
+                clicked => { root.remove_clicked(); }
+            }
+        }
+    }
+}

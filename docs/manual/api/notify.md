@@ -17,6 +17,16 @@ if let Err(e) = perox_ui::notify::show("Download finished", "report.pdf is in Do
 }
 ```
 
+## Errors and threads
+
+`show` returns `Err` with a sentence saying why when the notification can't be shown: on Linux, no notification service is running; on Android, `"notifications are turned off for this app"`; on macOS and Windows, what the system said. Notifications are a courtesy, so fall back quietly (a toast, as above) rather than stopping.
+
+Telling the person that a long job finished is what notifications are for: call `show` from the `done` callback of [`background::run`](background.md), which runs on the UI thread, rather than from inside the work. On Linux it waits for the notification service's answer, usually a few milliseconds.
+
+## Titles and text
+
+Keep the title short (a few words: "Download finished") and the text to a sentence or two; systems cut longer ones off. Both are plain text. Each call shows a new notification; there's no way yet to update or withdraw one.
+
 ## On each system
 
 | System | Where it goes | Asking first |

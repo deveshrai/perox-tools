@@ -43,6 +43,9 @@ pub struct Database { … }
 | `Database::open(url) -> Result<Database, Error>` | Opens `sqlite:file.db` (created if missing) or `sqlite::memory:` |
 | `db.query(sql) -> Result<Table, Error>` | Runs a query and returns its rows as text |
 | `db.execute(sql) -> Result<u64, Error>` | Runs a statement that changes data (`INSERT`, `UPDATE`, `CREATE TABLE`…) and returns the rows changed |
+| `db.query_with(sql, &[params]) -> Result<Table, Error>` | `query`, with a value for each `?` in the SQL, in order |
+| `db.execute_with(sql, &[params]) -> Result<u64, Error>` | `execute`, with values for its `?`s |
+| `db.insert_with(sql, &[params]) -> Result<i64, Error>` | Runs an `INSERT` with values for its `?`s and returns the new row's id (SQLite's `rowid`) |
 
 Values come back as text: `NULL` is empty, numbers are written out, a blob is `<n bytes>`. A query that returns no rows still has its column names.
 
@@ -54,7 +57,32 @@ Values come back as text: `NULL` is empty, numbers are written out, a blob is `<
 
 Each call waits for its result on the UI thread. Keep queries there quick (they usually are), or run a long one with [`background::run`](background.md) and show the `Table` in `done`.
 
-The SQL is passed to SQLite as written. Use it for queries you write, not ones built from what someone typed; for those, check the input or use sqlx's bound parameters directly.
+## Values from people: `?` and Param
+
+Never paste what someone typed into the SQL text: a name like `O'Brien` breaks the statement, and a crafted one can change what it does (SQL injection). Put a `?` where the value goes and pass the value separately; SQLite then treats it only as a value.
+
+```rust
+let name = ui.get_name_text().to_string();
+let id = db.insert_with(
+    "INSERT INTO people (name, age) VALUES (?, ?)",
+    &[name.as_str().into(), 42.into()],
+)?;
+let rows = db.query_with("SELECT * FROM people WHERE name = ?", &[name.into()])?;
+db.execute_with("DELETE FROM people WHERE id = ?", &[id.into()])?;
+```
+
+```rust
+pub enum Param {
+    Null,
+    Int(i64),
+    Real(f64),
+    Text(String),
+}
+```
+
+Values become `Param`s with `.into()`: `&str`, `String` and `&String` are `Text`; `i32` and `i64` are `Int`; `f64` is `Real`; a `bool` is `Int` 0 or 1. For anything else, convert first (`n as i64`, `x as f64`) or write the variant (`Param::Null` for no value). The `?`s are filled in order.
+
+`query` and `execute` without `_with` pass the SQL as written: use them for statements you wrote yourself.
 
 ## Tables bound to queries
 

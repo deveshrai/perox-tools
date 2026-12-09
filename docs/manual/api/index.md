@@ -21,7 +21,33 @@ It ships inside your app, under MIT or Apache-2.0, so your app can use any licen
 | `audio` | Playing music and podcasts; tags and cover art (feature `audio`) | [audio](audio.md) |
 | `pdf` | PDF documents: text in real fonts, boxes, pictures, links | [pdf](pdf.md) |
 | `system` | Opening files and links in the system's apps, showing a file in its folder, printing | [system](system.md) |
+| `view3d` | A 3D view: meshes, point clouds and lines, lit and navigable; STL, OBJ, PLY, XYZ and STEP files | [view3d](view3d.md) |
+| `data_dir(app)` | The folder to keep an app's own files in (below) | |
+| `image` | The `image` crate, re-exported: reading and writing PNG and JPEG pictures | |
 | `slint` | Slint itself, re-exported, so the versions always match | |
+
+## data_dir
+
+```rust
+pub fn data_dir(app: &str) -> std::path::PathBuf
+```
+
+The folder to keep an app's own files in (its database, settings, caches), by the system's rules:
+
+| | |
+|---|---|
+| macOS | `~/Library/Application Support/<app>` |
+| Windows | `%APPDATA%\<app>` |
+| Linux | `$XDG_DATA_HOME/<app>`, or `~/.local/share/<app>` |
+| Android | The app's private storage (`app` isn't needed there: each app has its own) |
+
+It doesn't make the folder: call `std::fs::create_dir_all(&dir)` before writing into it. Use the app's display name, as people see it in their files:
+
+```rust
+let dir = perox_ui::data_dir("Expense Tracker");
+std::fs::create_dir_all(&dir)?;
+let db = perox_ui::data::Database::open(&format!("sqlite:{}", dir.join("expenses.db").display()))?;
+```
 
 ## Adding it to an app
 

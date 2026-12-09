@@ -73,3 +73,5 @@ As you type, the editor completes names (`ui.get_` lists every property), shows 
 - `ui.get_…` and `ui.set_…` read and write the window's properties.
 
 [Windows and code](../guide/code.md) explains this properly. To share the app, see [Packaging and shipping](../guide/packaging.md).
+
+Next, build complete apps step by step: [Walkthroughs](../walkthroughs/index.md).

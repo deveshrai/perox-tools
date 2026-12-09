@@ -10,6 +10,16 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [Your first app](start/first-app.md)
 - [Templates](start/templates.md)
 
+## Walkthroughs
+
+- [Walkthroughs](walkthroughs/index.md)
+  - [Tip Splitter](walkthroughs/tip-splitter.md)
+  - [Reading List](walkthroughs/reading-list.md)
+  - [3D Shape Studio](walkthroughs/viewer.md)
+  - [Console: Dupe Finder](walkthroughs/dupe-finder.md)
+  - [Console: CSV Peek](walkthroughs/csv-peek.md)
+  - [Console: Tidy Folder](walkthroughs/tidy-folder.md)
+
 ## The IDE
 - [A tour](ide/tour.md)
 - [The editor](ide/editor.md)
@@ -58,6 +68,7 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [audio](api/audio.md)
 - [pdf](api/pdf.md)
 - [system](api/system.md)
+- [view3d](api/view3d.md)
 - [perox_slint::build](api/build.md)
 - [Project files](api/config.md)
 

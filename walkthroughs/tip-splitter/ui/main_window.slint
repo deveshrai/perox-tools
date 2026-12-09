@@ -1,0 +1,108 @@
+import { VerticalBox, HorizontalBox, LineEdit, Slider, SpinBox, Button } from "std-widgets.slint";
+
+// An empty window. Design it in PeroxIDE (Design tab): drag widgets in from the palette.
+export component MainWindow inherits Window {
+    in-out property <string> bill_text <=> bill.text;
+    in-out property <float> tip_value <=> tip.value;
+    in-out property <int> people_value <=> people.value;
+    in-out property <string> tip_label_text <=> tip_label.text;
+    in-out property <string> each_text <=> each.text;
+    in-out property <string> summary_text <=> summary.text;
+    callback bill_edited(text: string);
+    callback tip_changed(value: float);
+    callback people_edited(value: int);
+    callback reset_clicked();
+    title: "Tip Splitter";
+    preferred-width: 420px;
+    preferred-height: 520px;
+    icon: @image-url("images/app-icon.svg");
+
+    VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
+        alignment: start;
+        heading := Text {
+            font-size: 24px;
+            font-weight: 700;
+            text: "Split the bill";
+        }
+        bill_row := HorizontalBox {
+            Text {
+                text: "Bill";
+                vertical-alignment: center;
+                width: 90px;
+            }
+            bill := LineEdit {
+                horizontal-stretch: 1;
+                input-type: InputType.decimal;
+                placeholder-text: "0.00";
+                edited(text) => { root.bill_edited(text); }
+            }
+        }
+        tip_row := HorizontalBox {
+            Text {
+                text: "Tip";
+                vertical-alignment: center;
+                width: 90px;
+            }
+            tip := Slider {
+                horizontal-stretch: 1;
+                maximum: 30;
+                minimum: 0;
+                value: 15;
+                changed(value) => { root.tip_changed(value); }
+            }
+            tip_label := Text {
+                horizontal-alignment: right;
+                text: "15%";
+                vertical-alignment: center;
+                width: 44px;
+            }
+        }
+        people_row := HorizontalBox {
+            Text {
+                text: "People";
+                vertical-alignment: center;
+                width: 90px;
+            }
+            people := SpinBox {
+                horizontal-stretch: 1;
+                maximum: 50;
+                minimum: 1;
+                value: 2;
+                edited(value) => { root.people_edited(value); }
+            }
+        }
+        card := Rectangle {
+            background: #ecfdf5;
+            border-color: #a7f3d0;
+            border-radius: 12px;
+            border-width: 1px;
+            height: 150px;
+            VerticalBox {
+                alignment: center;
+                Text {
+                    color: #065f46;
+                    horizontal-alignment: center;
+                    text: "Each person pays";
+                }
+                each := Text {
+                    color: #064e3b;
+                    font-size: 40px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    text: "0.00";
+                }
+                summary := Text {
+                    color: #047857;
+                    horizontal-alignment: center;
+                    text: "Tip 0.00 · Total 0.00";
+                }
+            }
+        }
+        reset := Button { text: "Start again"; clicked => { root.reset_clicked(); } }
+    }
+}
