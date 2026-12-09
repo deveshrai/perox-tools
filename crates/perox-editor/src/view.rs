@@ -1485,7 +1485,7 @@ fn type_and_trigger(st: &mut EditorState, text: &str, recency: &Recency, out: &m
         .as_ref()
         .is_some_and(|s| s.is_in_comment_or_string(st.core.doc.rope().char_to_byte(head)))
         || (st.lang == Lang::Rust
-            && text == "\""
+            && matches!(text, "\"" | "(" | "[" | "{")
             && crate::syntax::rust_open_string_or_comment(
                 &st.core.doc.rope().slice(..head).to_string(),
             ));

@@ -176,7 +176,10 @@ impl EditorCore {
                     // `'('`: a bracket in a char literal isn't opening anything (paired,
                     // the `)` typed later over-typed its pair and left one too many).
                     let char_ok = prev != Some('\'');
-                    if next_ok && quote_ok && char_ok {
+                    // In a comment or string a bracket is text: `(see `(`)` in a doc
+                    // comment left a `)` behind, as a char literal did.
+                    let code_ok = c == '"' || !in_string;
+                    if next_ok && quote_ok && char_ok && code_ok {
                         return Some((Change::replace(r, format!("{c}{close}")), 1, None));
                     }
                 }
@@ -929,6 +932,12 @@ mod tests {
             e.type_text(ch);
         }
         assert_eq!(show(&e), "matches!(c, '(' | '×')|");
+        // In a comment (the view says so), brackets aren't paired.
+        let mut e = ed("/// |");
+        for ch in "a (b `(`) c `${` d".chars() {
+            e.type_text_in(&ch.to_string(), true);
+        }
+        assert_eq!(show(&e), "/// a (b `(`) c `${` d|");
     }
 
     #[test]
