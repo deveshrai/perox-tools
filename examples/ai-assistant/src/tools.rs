@@ -62,6 +62,9 @@ pub fn project() -> Vec<ToolSpec> {
 pub fn run(name: &str, args: &Value, project: Option<&Path>) -> Option<Result<String, String>> {
     let s = |k: &str| args[k].as_str().unwrap_or("").to_owned();
     Some(match name {
+        "calculator" if s("expression").trim().is_empty() => {
+            Err("Give the whole sum as one expression, like {\"expression\": \"38 + 905\"}.".into())
+        }
         "calculator" => calc(&s("expression")).map(|v| {
             if v.fract() == 0.0 && v.abs() < 1e15 {
                 format!("{}", v as i64)
@@ -329,6 +332,9 @@ fn list(root: &Path, rel: &str) -> Result<String, String> {
 }
 
 fn read(root: &Path, rel: &str, start: usize) -> Result<String, String> {
+    if rel.trim().is_empty() || rel.trim() == "." {
+        return Err("Give a file's path, like src/main.rs (list_files shows them).".into());
+    }
     let f = inside(root, rel)?;
     let text = std::fs::read_to_string(&f).map_err(|_| format!("{rel} isn't a text file."))?;
     let lines: Vec<&str> = text.lines().collect();
@@ -374,7 +380,14 @@ fn search(root: &Path, text: &str) -> Result<String, String> {
             {
                 for (k, l) in t.lines().enumerate() {
                     if l.to_lowercase().contains(&needle) {
-                        let rel = p.strip_prefix(&root).unwrap_or(&p).display().to_string();
+                        // With / between folders on every system, as the model writes paths.
+                        let rel: Vec<String> = p
+                            .strip_prefix(&root)
+                            .unwrap_or(&p)
+                            .components()
+                            .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                            .collect();
+                        let rel = rel.join("/");
                         hits.push(format!("{rel}:{}: {}", k + 1, l.trim()));
                         if hits.len() >= 40 {
                             return Ok(hits.join("\n"));
@@ -449,6 +462,11 @@ mod tests {
         );
         assert!(search(&dir, "todo").unwrap().starts_with("src/main.rs:2:"));
         assert!(read(&dir, "../../etc/passwd", 1).is_err());
+        assert!(
+            read(&dir, "", 1)
+                .unwrap_err()
+                .starts_with("Give a file's path")
+        );
         assert!(
             run("read_file", &json!({ "path": "x" }), None)
                 .unwrap()

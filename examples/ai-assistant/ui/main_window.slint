@@ -243,6 +243,7 @@ export component MainWindow inherits Window {
                             }
                             agents_sw := Switch {
                                 checked <=> root.agents;
+                                toggled => { root.settings_changed(); }
                                 height: 22px;
                                 y: (parent.height - self.height) / 2;
                             }
@@ -255,6 +256,16 @@ export component MainWindow inherits Window {
                     }
                 }
                 msg_list := ListView {
+                    // Follows the answer as it's written, unless you've scrolled up to read.
+                    property <bool> at-bottom: true;
+                    changed viewport-y => {
+                        self.at-bottom = self.viewport-y <= self.visible-height - self.viewport-height + 40px;
+                    }
+                    changed viewport-height => {
+                        if (self.at-bottom) {
+                            self.viewport-y = min(0px, self.visible-height - self.viewport-height);
+                        }
+                    }
                     vertical-stretch: 1;
                     for m in root.messages : msg_item := VerticalLayout {
                         padding-bottom: 8px;

@@ -113,6 +113,13 @@ impl Job {
     }
 
     fn call(&self, sh: &Shared, c: &llm::Call) -> String {
+        if c.name.is_empty() {
+            return format!(
+                "Error: that tool call can't be run: {} ({}). Write it as {{\"name\": \"<tool>\", \"arguments\": {{…}}}}.",
+                c.args["why"].as_str().unwrap_or("it isn't valid JSON"),
+                c.args["text"].as_str().unwrap_or_default()
+            );
+        }
         if let Some(r) = tools::run(&c.name, &c.args, self.project.as_deref()) {
             return r.unwrap_or_else(|e| format!("Error: {e}"));
         }
@@ -132,7 +139,12 @@ impl Job {
                     .unwrap_or_else(|e| format!("Error: {e}"));
             }
         }
-        format!("Error: there's no tool called {}.", c.name)
+        let names: Vec<&str> = self.tools.iter().map(|t| t.name.as_str()).collect();
+        format!(
+            "Error: there's no tool called {}. The tools are: {}.",
+            c.name,
+            names.join(", ")
+        )
     }
 
     fn meta(&self, who: &str, r: &Reply) -> String {
@@ -154,19 +166,48 @@ impl Job {
         emit: &dyn Fn(Event),
     ) -> Result<Vec<(Msg, String)>, String> {
         let mut out = Vec::new();
+        // Calls made this turn, with their results: a repeat gets the same result back.
+        let mut made: Vec<(String, String)> = Vec::new();
         emit(Event::Speaker(who.into()));
-        for _ in 0..6 {
+        for round in 0..=6 {
+            // After six rounds of calls, it answers from what it has, with no more tools.
+            let tools = if round == 6 { &[][..] } else { tools };
             let r = self.generate(sh, &msgs, tools, emit)?;
-            let mut a = Msg::new(Role::Assistant, r.text.clone());
-            a.calls = r.calls.clone();
+            let mut text = r.text.clone();
+            if text.trim().is_empty() && sh.stop.load(Ordering::Relaxed) {
+                text = "(Stopped.)".into();
+            } else if text.trim().is_empty() && (r.calls.is_empty() || round == 6) {
+                // Never an empty bubble: say so, so the user knows to ask again.
+                text = "(No answer: the model stopped without writing one. Ask again, or try a larger model.)".into();
+            }
+            let mut a = Msg::new(Role::Assistant, text);
+            if round < 6 {
+                a.calls = r.calls.clone();
+            }
             out.push((a.clone(), self.meta(who, &r)));
+            // What a small model writes before its calls is often a guess at their results
+            // ("1234 * 5678 is 7098312"); it goes on from the calls and their results alone.
+            if !a.calls.is_empty() {
+                a.content.clear();
+            }
+            let calls = a.calls.clone();
             msgs.push(a);
-            if r.calls.is_empty() || sh.stop.load(Ordering::Relaxed) {
+            if calls.is_empty() || sh.stop.load(Ordering::Relaxed) {
                 break;
             }
-            for c in &r.calls {
+            for c in &calls {
                 emit(Event::Call(c.name.clone(), c.args.clone()));
-                let result = self.call(sh, c);
+                let key = format!("{}{}", c.name, c.args);
+                let result = match made.iter().find(|m| m.0 == key) {
+                    Some((_, earlier)) => format!(
+                        "{earlier}\n(This call was made already, with the same arguments, and that was its result. Use it.)"
+                    ),
+                    None => {
+                        let r = shorten(self.call(sh, c));
+                        made.push((key, r.clone()));
+                        r
+                    }
+                };
                 emit(Event::Result(c.name.clone(), result.clone()));
                 let mut t = Msg::new(Role::Tool, result);
                 t.name = c.name.clone();
@@ -216,7 +257,7 @@ impl Job {
             Msg::new(
                 Role::System,
                 format!(
-                    "You are the planner. Write a short numbered plan, three to five steps, for answering the user's request well. The assistant who follows it can use only these tools:\n{}\nSay which tool each step uses. Don't answer the request itself.",
+                    "You are the planner. Write a short numbered plan, three to five steps, for answering the user's request well. The assistant who follows it can use only these tools:\n{}\nSay which tool each step uses. Don't answer the request itself, and don't work out or guess any results: the assistant gets them from the tools.",
                     names.join("\n")
                 ),
             ),
@@ -240,18 +281,56 @@ impl Job {
             .find(|m| m.0.role == Role::Assistant && !m.0.content.is_empty())
             .map(|m| m.0.content.clone())
             .unwrap_or_default();
+        // The reviewer sees what the tools returned, to check the answer's facts against.
+        let results: Vec<String> = done
+            .iter()
+            .filter(|m| m.0.role == Role::Tool)
+            .map(|m| {
+                let r: String = m.0.content.chars().take(600).collect();
+                format!("{}: {r}", m.0.name)
+            })
+            .collect();
+        let results = if results.is_empty() {
+            String::new()
+        } else {
+            format!("\n\nWhat the tools returned:\n{}", results.join("\n"))
+        };
         kept.extend(done);
         let review = vec![
             Msg::new(
                 Role::System,
-                "You are the reviewer. Check the answer against the request for mistakes, gaps and unclear parts. Then give the final answer, improved, in full. Start with one line saying what you changed (or that it was right).",
+                "You are the reviewer. Check the answer against the request, and against what the tools returned, for mistakes, gaps and unclear parts. Where the answer and a tool's result differ, the tool is right. Then give the final answer, improved, in full. Start with one line saying what you changed (or that it was right).",
             ),
             Msg::new(
                 Role::User,
-                format!("The request:\n{request}\n\nThe answer:\n{answer}"),
+                format!("The request:\n{request}{results}\n\nThe answer:\n{answer}"),
             ),
         ];
         kept.extend(self.turn(sh, "Reviewer", review, &[], emit)?);
         Ok(kept)
+    }
+}
+
+/// A tool's result as the model gets it: at most 4,000 characters. A whole command list or
+/// web page would fill a small model's prompt, and on a CPU every character costs time.
+fn shorten(r: String) -> String {
+    let n = r.chars().count();
+    if n <= 4000 {
+        return r;
+    }
+    let keep: String = r.chars().take(4000).collect();
+    format!("{keep}\n… ({} more characters not shown)", n - 4000)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::shorten;
+
+    #[test]
+    fn long_results_are_shortened() {
+        assert_eq!(shorten("short".into()), "short");
+        let long = shorten("x".repeat(4500));
+        assert!(long.starts_with(&"x".repeat(4000)));
+        assert!(long.ends_with("… (500 more characters not shown)"));
     }
 }

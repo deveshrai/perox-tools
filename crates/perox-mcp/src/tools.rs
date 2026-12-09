@@ -52,8 +52,9 @@ pub fn list() -> Value {
         {
             "name": "batch",
             "title": "Run several IDE commands",
-            "description": "Runs commands in order and returns each result. Stops at the first \
-                failure unless stop_on_error is false.",
+            "description": "Runs several PeroxIDE commands (ids from list_commands) in order and \
+                returns each result. Stops at the first failure unless stop_on_error is false. \
+                For PeroxIDE's own commands only, not other tools.",
             "inputSchema": { "type": "object", "required": ["steps"], "properties": {
                 "steps": { "type": "array", "items": {
                     "type": "object", "required": ["command"], "properties": {

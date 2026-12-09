@@ -476,9 +476,15 @@ class FormReplay:
                         inside.append(self.s.rect(f"designer.element.{pkey(parent_path + [i])}"))
                     except Exception:
                         pass
-            for fx, fy in ((0.5, 0.5), (0.1, 0.1), (0.9, 0.9), (0.1, 0.9), (0.9, 0.1), (0.5, 0.05), (0.5, 0.95)):
+            # A child's box is taken 3 points bigger all round: a 1-pixel line (a chart's
+            # grid) is reported 0 wide on Windows but still takes a drop on it. The later
+            # points are off the tenths, where grid lines tend to be.
+            m = 3
+            for fx, fy in ((0.5, 0.5), (0.1, 0.1), (0.9, 0.9), (0.1, 0.9), (0.9, 0.1), (0.5, 0.05), (0.5, 0.95),
+                           (0.15, 0.15), (0.35, 0.65), (0.65, 0.35), (0.85, 0.85), (0.05, 0.5)):
                 x, y = P["x"] + fx * P["w"], P["y"] + fy * P["h"]
-                if not any(r["x"] <= x <= r["x"] + r["w"] and r["y"] <= y <= r["y"] + r["h"] for r in inside):
+                if not any(r["x"] - m <= x <= r["x"] + r["w"] + m and r["y"] - m <= y <= r["y"] + r["h"] + m
+                           for r in inside):
                     return (parent, fx, fy)
             # No room on the canvas: on its row in the Objects tree instead.
             self.log("info", f"{pkey(parent_path)}: its children cover it; dropped on its row in the Objects tree")

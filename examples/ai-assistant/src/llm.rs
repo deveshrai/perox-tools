@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use candle_core::quantized::gguf_file;
 use candle_core::{Device, Tensor};
-use candle_transformers::generation::LogitsProcessor;
+use candle_transformers::generation::{LogitsProcessor, Sampling};
 use candle_transformers::models::quantized_qwen2::ModelWeights;
 use serde_json::{Value, json};
 
@@ -72,6 +72,13 @@ pub struct Opts {
 }
 
 // --- The built-in engine ---
+
+/// A new seed each time, so asking again can give a different answer.
+fn seed() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(7, |d| d.as_nanos() as u64)
+}
 
 /// A Qwen2-family GGUF model loaded in memory.
 pub struct Local {
@@ -162,7 +169,8 @@ pub fn split_calls(text: &str) -> (String, Vec<Call>) {
             Some(end) => (&after[..end], &after[end + "</tool_call>".len()..]),
             None => (after, ""),
         };
-        if let Ok(v) = serde_json::from_str::<Value>(body.trim())
+        let parsed = serde_json::from_str::<Value>(body.trim()).ok();
+        if let Some(v) = &parsed
             && let Some(name) = v["name"].as_str()
         {
             {
@@ -178,6 +186,17 @@ pub fn split_calls(text: &str) -> (String, Vec<Call>) {
                     args,
                 });
             }
+        } else if parsed.is_some() {
+            calls.push(Call {
+                name: String::new(),
+                args: json!({ "text": body.trim(), "why": "it has no \"name\"" }),
+            });
+        } else if !body.trim().is_empty() {
+            // A call the model got wrong is still a call: it's told so, and tries again.
+            calls.push(Call {
+                name: String::new(),
+                args: json!({ "text": body.trim() }),
+            });
         }
         rest = next;
     }
@@ -231,7 +250,8 @@ impl Local {
         on_text: &mut dyn FnMut(&str),
     ) -> Result<Reply, String> {
         let e = |e: candle_core::Error| e.to_string();
-        // Keep within ~6,000 tokens: drop the oldest turns after the system prompt.
+        // Keep within ~6,000 tokens: first shorten the longest tool results, then drop the
+        // oldest turns after the system prompt, but never the question being answered.
         let mut msgs = msgs.to_vec();
         let mut ids = self
             .tok
@@ -239,8 +259,23 @@ impl Local {
             .map_err(|e| e.to_string())?
             .get_ids()
             .to_vec();
-        while ids.len() > 6000 && msgs.len() > 2 {
-            msgs.remove(1);
+        while ids.len() > 6000 {
+            let longest = msgs
+                .iter_mut()
+                .filter(|m| m.role == Role::Tool && m.content.chars().count() > 800)
+                .max_by_key(|m| m.content.len());
+            if let Some(m) = longest {
+                let keep: String = m
+                    .content
+                    .chars()
+                    .take(m.content.chars().count() / 2)
+                    .collect();
+                m.content = format!("{keep}\n… (shortened)");
+            } else if msgs.iter().rposition(|m| m.role == Role::User).unwrap_or(0) > 1 {
+                msgs.remove(1);
+            } else {
+                break;
+            }
             ids = self
                 .tok
                 .encode(chatml(&msgs, tools), false)
@@ -248,22 +283,42 @@ impl Local {
                 .get_ids()
                 .to_vec();
         }
-        let mut lp = if o.temperature <= 0.01 {
-            LogitsProcessor::new(7, None, None)
+        // Qwen2.5's own settings: the 20 likeliest tokens, then the top 80% of those.
+        let sampling = if o.temperature <= 0.01 {
+            Sampling::ArgMax
         } else {
-            LogitsProcessor::new(7, Some(o.temperature), Some(0.9))
+            Sampling::TopKThenTopP {
+                k: 20,
+                p: 0.8,
+                temperature: o.temperature,
+            }
         };
+        let mut lp = LogitsProcessor::from_sampling(seed(), sampling);
         let dev = Device::Cpu;
-        let input = Tensor::new(ids.as_slice(), &dev)
-            .map_err(e)?
-            .unsqueeze(0)
-            .map_err(e)?;
-        let mut logits = self
-            .model
-            .forward(&input, 0)
-            .map_err(e)?
-            .squeeze(0)
-            .map_err(e)?;
+        // The prompt is read 256 tokens at a time, so Stop works while a long one is read.
+        let mut logits = None;
+        for (n, chunk) in ids.chunks(256).enumerate() {
+            if stop.load(Ordering::Relaxed) {
+                return Ok(Reply {
+                    text: String::new(),
+                    calls: Vec::new(),
+                    tokens: 0,
+                    seconds: 0.0,
+                });
+            }
+            let input = Tensor::new(chunk, &dev)
+                .map_err(e)?
+                .unsqueeze(0)
+                .map_err(e)?;
+            logits = Some(
+                self.model
+                    .forward(&input, n * 256)
+                    .map_err(e)?
+                    .squeeze(0)
+                    .map_err(e)?,
+            );
+        }
+        let mut logits = logits.ok_or("The prompt is empty.")?;
         // Speed is generation's: from after the prompt is read.
         let started = std::time::Instant::now();
         let mut out: Vec<u32> = Vec::new();
@@ -276,7 +331,8 @@ impl Local {
             let l = if recent.is_empty() {
                 logits.clone()
             } else {
-                candle_transformers::utils::apply_repeat_penalty(&logits, 1.1, recent).map_err(e)?
+                candle_transformers::utils::apply_repeat_penalty(&logits, 1.05, recent)
+                    .map_err(e)?
             };
             let next = lp.sample(&l).map_err(e)?;
             if self.eos.contains(&next) {
@@ -326,6 +382,36 @@ fn agent(secs: u64) -> ureq::Agent {
         .into()
 }
 
+/// Posts JSON. A refusal (a 4xx or 5xx) is an error with the server's own reason
+/// ("model \"llama3.2\" not found, try pulling it first"), not just its status.
+fn post(url: &str, body: &Value) -> Result<ureq::http::Response<ureq::Body>, String> {
+    let agent: ureq::Agent = ureq::Agent::config_builder()
+        .timeout_global(Some(Duration::from_secs(600)))
+        .http_status_as_error(false)
+        .build()
+        .into();
+    let mut resp = agent
+        .post(url)
+        .header("Content-Type", "application/json")
+        .send(body.to_string())
+        .map_err(|e| format!("no answer ({e})"))?;
+    let status = resp.status().as_u16();
+    if status < 400 {
+        return Ok(resp);
+    }
+    let text = resp.body_mut().read_to_string().unwrap_or_default();
+    let v: Value = serde_json::from_str(&text).unwrap_or(Value::Null);
+    let why = v["error"]["message"]
+        .as_str()
+        .or(v["error"].as_str())
+        .map_or_else(|| text.trim().chars().take(300).collect(), str::to_owned);
+    Err(if why.is_empty() {
+        format!("it refused (HTTP {status})")
+    } else {
+        why
+    })
+}
+
 fn base(url: &str) -> String {
     url.trim()
         .trim_end_matches('/')
@@ -369,11 +455,8 @@ pub fn ollama(
         body["tools"] = tool_json(tools);
     }
     let started = std::time::Instant::now();
-    let resp = agent(600)
-        .post(&format!("{}/api/chat", base(url)))
-        .header("Content-Type", "application/json")
-        .send(body.to_string())
-        .map_err(|e| format!("Ollama at {} didn't answer: {e}", base(url)))?;
+    let resp = post(&format!("{}/api/chat", base(url)), &body)
+        .map_err(|e| format!("Ollama at {}: {e}", base(url)))?;
     let mut reply = Reply::default();
     let reader = std::io::BufReader::new(resp.into_body().into_reader());
     for line in reader.lines() {
@@ -452,11 +535,8 @@ pub fn openai(
         body["tools"] = tool_json(tools);
     }
     let started = std::time::Instant::now();
-    let resp = agent(600)
-        .post(&format!("{}/v1/chat/completions", base(url)))
-        .header("Content-Type", "application/json")
-        .send(body.to_string())
-        .map_err(|e| format!("The server at {} didn't answer: {e}", base(url)))?;
+    let resp = post(&format!("{}/v1/chat/completions", base(url)), &body)
+        .map_err(|e| format!("The server at {}: {e}", base(url)))?;
     let mut reply = Reply::default();
     // Tool calls arrive in pieces, by index.
     let mut parts: Vec<(String, String)> = Vec::new();
@@ -590,5 +670,9 @@ mod tests {
         );
         assert_eq!(calls.len(), 2);
         assert_eq!(split_calls("plain").0, "plain");
+        // A call that isn't JSON comes back as one with no name, to tell the model.
+        let (said, calls) = split_calls("<tool_call>{\"name\": \"clock\", oops}</tool_call>");
+        assert_eq!((said.as_str(), calls[0].name.as_str()), ("", ""));
+        assert_eq!(calls[0].args["text"], "{\"name\": \"clock\", oops}");
     }
 }

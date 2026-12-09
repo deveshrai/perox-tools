@@ -153,7 +153,11 @@ fn view(shown: &[(Msg, String)], streaming: bool) -> Vec<Message> {
                             kind: 2,
                             text: c.args.to_string().into(),
                             lang: "".into(),
-                            title: c.name.clone().into(),
+                            title: if c.name.is_empty() {
+                                "a tool (a call it wrote wrong)".into()
+                            } else {
+                                c.name.clone().into()
+                            },
                         });
                     }
                 } else {
@@ -162,7 +166,11 @@ fn view(shown: &[(Msg, String)], streaming: bool) -> Vec<Message> {
                         kind: 3,
                         text: t.into(),
                         lang: "".into(),
-                        title: m.name.clone().into(),
+                        title: if m.name.is_empty() {
+                            "a call it wrote wrong".into()
+                        } else {
+                            m.name.clone().into()
+                        },
                     });
                 }
                 if meta == "error" {
@@ -406,7 +414,7 @@ impl App {
 
     fn system_prompt(&self) -> String {
         let mut s = format!(
-            "You are a helpful assistant running on the user's own device. Today is {}. Be clear and concise; use Markdown code blocks for code. Use a tool when it helps (for arithmetic, always the calculator), and wait for its result.",
+            "You are a helpful assistant running on the user's own device. Today is {}. Be clear and concise; use Markdown code blocks for code. Use a tool when it helps. For any arithmetic, even adding two numbers, call the calculator: don't work it out yourself. Never guess what a tool will return: call it, then answer from its result. If a result doesn't answer the question yet, call another tool; don't ask the user for what a tool can find. If a call fails, fix it and try again.",
             chrono::Local::now().format("%A, %B %-d, %Y")
         );
         if self.settings.project_mode && !self.settings.project_dir.is_empty() {
