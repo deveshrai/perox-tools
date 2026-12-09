@@ -44,6 +44,10 @@ pub struct AppInfo {
     /// packaging (`before-package = ["cargo", "run", "-p", "make-bundle"]`), to put the
     /// resources together.
     pub before_package: Vec<String>,
+    /// A command run in the project folder after the packages are made, with their paths
+    /// added to its arguments (`after-package = ["cargo", "run", "-p", "check-it", "--"]`):
+    /// to check what was made, say that an installed copy works. Packaging fails if it does.
+    pub after_package: Vec<String>,
     /// Android: `[package.metadata.peroxide.android]`.
     pub android: AndroidInfo,
 }
@@ -314,6 +318,15 @@ impl AppInfo {
                     .collect()
             })
             .unwrap_or_default();
+        let after_package = meta
+            .get("after-package")
+            .and_then(|b| b.as_array())
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(str::to_owned))
+                    .collect()
+            })
+            .unwrap_or_default();
         let identifier = s(&meta, "identifier")
             .unwrap_or_else(|| format!("dev.perox.{}", name.replace('_', "-")));
         let am = meta
@@ -355,6 +368,7 @@ impl AppInfo {
             category: s(&meta, "category").unwrap_or_default(),
             resources,
             before_package,
+            after_package,
             console,
             display_name: s(&meta, "display-name").unwrap_or_else(|| words(&name)),
             identifier,

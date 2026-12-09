@@ -18,6 +18,9 @@ icon = "../../assets/brand/icon-1024.png"
 # What installs with the IDE, put together by toolchain-set/bundle: the runtime SDK new
 # apps depend on, the Toolchain Set's Rust, and the crates new apps build with.
 before-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "../../target/bundle"]
+# After packaging, the package as installed must make a new app and build it offline
+# (perox-bundle --smoke): a package that can't isn't made.
+after-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "--smoke"]
 
 [package.metadata.peroxide.resources]
 sdk = "../../target/bundle/sdk"

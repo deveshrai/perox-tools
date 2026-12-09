@@ -30,6 +30,26 @@ type Res<T> = Result<T, String>;
 type Step = fn(&Path, &Path) -> Res<()>;
 
 fn main() {
+    // `perox-bundle --smoke <package>…`: the IDE's `after-package` check (see `smoke`).
+    let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+    if args.first().is_some_and(|a| a.as_os_str() == "--smoke") {
+        let mut checked = 0;
+        for p in &args[1..] {
+            match smoke(p) {
+                Ok(true) => checked += 1,
+                Ok(false) => {}
+                Err(e) => {
+                    eprintln!("smoke: {}: {e}", p.display());
+                    std::process::exit(1);
+                }
+            }
+        }
+        if checked == 0 {
+            eprintln!("smoke: none of the packages is one this computer can check: {args:?}");
+            std::process::exit(1);
+        }
+        return;
+    }
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../..");
     let root = perox_build::canonical(&root);
     let out = std::env::args_os()
@@ -564,6 +584,124 @@ fn copy_tree(src: &Path, dst: &Path, skip: &[&str]) -> Res<u64> {
 
 fn table(text: &str, what: &Path) -> Res<toml::Table> {
     text.parse().map_err(|e| format!("{}: {e}", what.display()))
+}
+
+/// The IDE as a person installs it makes a new app, and its own toolchain builds that app
+/// with no network and an empty cargo home: only the SDK, crates and Rust it ships. Run by
+/// perox-package after packaging (`after-package`), so a package that can't make apps
+/// isn't made. `false`: a kind of package this computer doesn't check (a .dmg or .msi:
+/// the .app or zip made with it holds the same files).
+fn smoke(package: &Path) -> Res<bool> {
+    let name = package
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let work = std::env::temp_dir().join(format!("peroxide-smoke-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(work.join("home")).map_err(io(&work))?;
+    let exe = if cfg!(windows) { ".exe" } else { "" };
+    let (ide, tc) = if name.ends_with(".app") {
+        let c = package.join("Contents");
+        (c.join("MacOS/peroxide"), c.join("Resources/toolchain/bin"))
+    } else if name.ends_with(".zip") {
+        // tar reads zips on Windows 10 and later and on macOS.
+        let x = work.join("zip");
+        std::fs::create_dir_all(&x).map_err(io(&x))?;
+        let ok = Command::new("tar")
+            .arg("-xf")
+            .arg(package)
+            .arg("-C")
+            .arg(&x)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !ok.success() {
+            return Err("couldn't unpack it".into());
+        }
+        let top = x.join("PeroxIDE");
+        (
+            top.join(format!("peroxide{exe}")),
+            top.join("toolchain/bin"),
+        )
+    } else if name.ends_with(".deb") {
+        let x = work.join("root");
+        let ok = Command::new("dpkg")
+            .arg("-x")
+            .arg(package)
+            .arg(&x)
+            .status()
+            .map_err(|e| e.to_string())?;
+        if !ok.success() {
+            return Err("couldn't unpack it".into());
+        }
+        (
+            x.join("usr/bin/peroxide"),
+            x.join("usr/lib/peroxide/toolchain/bin"),
+        )
+    } else {
+        return Ok(false);
+    };
+    println!("smoke: {name}: making a new app and building it offline…");
+    let home = work.join("home");
+    // A clean environment, as a newly installed IDE has: none of the cargo and rustup
+    // settings of the build running this (it's started from `cargo run`).
+    let clean: Vec<(String, std::ffi::OsString)> = std::env::vars_os()
+        .filter_map(|(k, v)| Some((k.into_string().ok()?, v)))
+        .filter(|(k, _)| {
+            let k = k.to_ascii_uppercase();
+            !(k.starts_with("CARGO")
+                || k.starts_with("RUSTUP")
+                || k.starts_with("RUST")
+                || k == "PATH")
+        })
+        .collect();
+    let envs = [
+        ("HOME", home.clone()),
+        ("USERPROFILE", home.clone()),
+        ("CARGO_HOME", home.join(".cargo")),
+    ];
+    let app = work.join("app");
+    let out = Command::new(&ide)
+        .env_clear()
+        .envs(clean.iter().cloned())
+        .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        .args(["--new-app"])
+        .arg(&app)
+        .args(["--template", "records"])
+        .envs(envs.iter().cloned())
+        .output()
+        .map_err(|e| format!("couldn't start {}: {e}", ide.display()))?;
+    if !out.status.success() {
+        return Err(format!(
+            "--new-app failed: {}",
+            String::from_utf8_lossy(&out.stderr)
+        ));
+    }
+    let path = std::env::join_paths(std::iter::once(tc.clone()).chain(std::env::split_paths(
+        &std::env::var_os("PATH").unwrap_or_default(),
+    )))
+    .map_err(|e| e.to_string())?;
+    let out = Command::new(tc.join(format!("cargo{exe}")))
+        .args(["build", "--offline"])
+        .current_dir(&app)
+        .env_clear()
+        .envs(clean.iter().cloned())
+        .envs(envs.iter().cloned())
+        .env("PATH", path)
+        .env("RUSTC", tc.join(format!("rustc{exe}")))
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let tail: Vec<&str> = err
+            .lines()
+            .filter(|l| l.starts_with("error"))
+            .take(8)
+            .collect();
+        return Err(format!("the new app didn't build:\n{}", tail.join("\n")));
+    }
+    let _ = std::fs::remove_dir_all(&work);
+    println!("smoke: {name}: the installed IDE made an app and built it offline");
+    Ok(true)
 }
 
 /// The files that `include_bytes!("…")` and `include_str!("…")` in the `.rs` files under

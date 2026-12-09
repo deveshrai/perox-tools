@@ -142,12 +142,36 @@ pub fn copy_resources(info: &AppInfo, dest: &Path) -> Result<usize, String> {
 
 /// Runs the app's `before-package` command, if it has one, logging what it prints.
 pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), String> {
-    let Some((program, args)) = info.before_package.split_first() else {
+    hook(info, &info.before_package, &[], log)
+}
+
+/// Runs the app's `after-package` command, if it has one, with the made packages.
+pub fn after_package(
+    info: &AppInfo,
+    made: &[PathBuf],
+    log: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    // Absolute: the command runs in the project folder, not where `out` was given from.
+    let made: Vec<PathBuf> = made
+        .iter()
+        .map(|p| std::path::absolute(p).unwrap_or_else(|_| p.clone()))
+        .collect();
+    hook(info, &info.after_package, &made, log)
+}
+
+fn hook(
+    info: &AppInfo,
+    cmd: &[String],
+    extra: &[PathBuf],
+    log: &mut dyn FnMut(&str),
+) -> Result<(), String> {
+    let Some((program, args)) = cmd.split_first() else {
         return Ok(());
     };
-    log(&format!("Running {}", info.before_package.join(" ")));
+    log(&format!("Running {}", cmd.join(" ")));
     let out = perox_platform::command(program)
         .args(args)
+        .args(extra)
         .current_dir(&info.project)
         .output()
         .map_err(|e| format!("Couldn't run {program}: {e}"))?;
@@ -160,7 +184,7 @@ pub fn before_package(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<(), S
     if out.status.success() {
         Ok(())
     } else {
-        Err(format!("`{}` failed.", info.before_package.join(" ")))
+        Err(format!("`{}` failed.", cmd.join(" ")))
     }
 }
 
@@ -272,5 +296,6 @@ pub fn package(
             }
         }
     }
+    after_package(info, &made, log)?;
     Ok(made)
 }
