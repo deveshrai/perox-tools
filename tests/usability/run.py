@@ -28,7 +28,7 @@ from drivers import base  # noqa: E402
 # The samples, in the order they're made (simplest first).
 SAMPLES = ["word-counter", "barista", "nutrition-tracker", "expense-tracker", "stock-viewer",
            "weather-dashboard", "graphing-calculator", "js-pad", "stock-dashboard",
-           "ai-assistant", "nozzle-designer", "pop-stencil", "point-cloud", "time-invoices", "team-kanban", "notes-vault", "music-player", "iot-dashboard", "photo-organizer"]
+           "ai-assistant", "nozzle-designer", "pop-stencil", "point-cloud", "time-invoices", "team-kanban", "notes-vault", "music-player", "iot-dashboard", "photo-organizer", "track-explorer"]
 
 
 def platform():

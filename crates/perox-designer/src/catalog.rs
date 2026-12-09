@@ -714,6 +714,8 @@ pub const KINDS: &[Kind] = &[
             e("double-clicked", &[]),
             e("moved", &[]),
             e("pointer-event", &[("event", "PointerEvent")]),
+            // The mouse wheel or a trackpad's scroll: answers accept or reject.
+            answers("scroll-event", &[("event", "PointerScrollEvent")]),
         ],
     },
     Kind {

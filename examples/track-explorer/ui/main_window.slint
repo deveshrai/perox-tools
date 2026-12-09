@@ -1,0 +1,696 @@
+import { ActivityItem, ActivityRow } from "parts/activity_row.slint";
+import { Stat, StatTile } from "parts/stat_tile.slint";
+import { Zone } from "parts/zone_bar.slint";
+import { SplitItem } from "parts/split_row.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { ListView, ComboBox, ScrollView, SpinBox, Switch } from "std-widgets.slint";
+import { TrackDetails } from "parts/track_details.slint";
+// An empty window. Design it in PeroxIDE (Design tab): drag widgets in from the palette.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 760px;
+    in-out property <int> page: 0;
+    in-out property <string> toast: "";
+    in property <string> busy_note: "";
+    in property <[ActivityItem]> activities: [{ id: 1, name: "Lauterbrunnen ridge", sport: "Hike", kind: 3, color: #0d9488, when: "Sunday, December 6 · 08:00", distance: "12.4 km", time: "4:12:30", climb: "↑ 964 m" }, { id: 2, name: "Thames bridges loop", sport: "Run", kind: 1, color: #f97316, when: "Thursday, December 3 · 07:00", distance: "8.1 km", time: "42:10", climb: "↑ 21 m" }];
+    in property <string> list_note: "4 activities · 2026";
+    in property <[Stat]> totals: [{ label: "Last 30 days", value: "4", unit: "activities" }, { label: "Distance", value: "71.3", unit: "km" }, { label: "Moving time", value: "9:41" }, { label: "Climb", value: "1,840", unit: "m" }];
+    in property <[image]> sport_icons: [@image-url("images/activity.svg"), @image-url("images/footprints.svg"), @image-url("images/bike.svg"), @image-url("images/mountain.svg"), @image-url("images/person-standing.svg")];
+    in property <bool> has_track: true;
+    in property <string> t_name: "Lauterbrunnen ridge";
+    in property <string> t_note: "Hike · Sunday, December 6, 2026 · 08:00";
+    in property <[Stat]> stats: [{ label: "Distance", value: "12.4", unit: "km" }, { label: "Moving time", value: "4:12:30" }];
+    in property <[Zone]> zones: [];
+    in property <[SplitItem]> splits: [];
+    in property <string> split_title: "Splits per kilometre";
+    in-out property <int> colour_by: 0;
+    in property <string> colour_note: "";
+    in property <string> cursor_note: "";
+    in property <string> ele_top: "1,750 m";
+    in property <string> ele_bottom: "800 m";
+    in property <string> dist_end: "12.4 km";
+    in-out property <bool> tiles_on: true;
+    in-out property <bool> delete_armed: false;
+    in property <string> scene_note: "Terrain from elevation data";
+    in-out property <int> exaggerate: 1;
+    in-out property <bool> spinning: false;
+    in-out property <int> units: 0;
+    in-out property <int> max_hr: 185;
+    in property <string> zones_note: "Zones: below 111, 111–129, 130–148, 149–166, 167 and up";
+    in property <string> cache_note: "Map and elevation tiles kept: 12 MB";
+    in property <image> map_image;
+    in-out property <length> map_width;
+    in-out property <length> map_height;
+    in property <image> profile_image;
+    in-out property <length> profile_width;
+    in-out property <length> profile_height;
+    in property <image> scene_image;
+    in-out property <length> scene_width;
+    in-out property <length> scene_height;
+    callback page_changed(index: int);
+    callback activity_clicked(id: int);
+    callback import_files();
+    callback delete_activity();
+    callback export_gpx();
+    callback colour_changed();
+    callback map_pointer(kind: int, x: float, y: float);
+    callback map_wheel(dy: float, x: float, y: float);
+    callback map_zoom(steps: int, x: float, y: float);
+    callback map_fit();
+    callback profile_hover(x: float);
+    callback profile_leave();
+    callback scene_fit();
+    callback spin_toggled();
+    callback exaggerate_changed();
+    callback units_changed();
+    callback max_hr_changed();
+    callback tiles_toggled();
+    callback clear_cache();
+    callback load_sample();
+    callback tick();
+    callback map_resized();
+    callback profile_resized();
+    callback scene_resized();
+    callback scene_view3d(kind: int, x: float, y: float, a: float, b: float);
+    title: "Track Explorer";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #f8fafc;
+
+    ticker := Timer {
+        interval: 100ms;
+        running: true;
+        triggered => { root.tick(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    nav := AdaptiveNav {
+        pages: ["Activities", "Map", "3D", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Track Explorer";
+        subtitle: root.list_note;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/list.svg"), @image-url("images/map.svg"), @image-url("images/mountain-snow.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #ffffff;
+        sidebar-foreground: #374151;
+        selected-background: #ccfbf1;
+        selected-foreground: #134e4a;
+        accent: #0d9488;
+        sidebar-width: 210px;
+        content-background: #f8fafc;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : acts := VerticalLayout {
+            padding: root.compact ? 12px : 24px;
+            padding-bottom: 0px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #111827;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: "Activities";
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.busy_note != "" ? root.busy_note : root.list_note;
+                    }
+                }
+                import_btn := ActionButton {
+                    icon: @image-url("images/upload.svg");
+                    primary: true;
+                    text: root.compact ? "" : "Import GPX or FIT";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.import_files(); }
+                }
+            }
+            totals_box := FlexboxLayout {
+                spacing: 10px;
+                for s in root.totals : stat_tile1 := StatTile {
+                    stat: s;
+                    width: root.compact ? (totals_box.width - 10px) / 2 : (totals_box.width - 30px) / 4;
+                }
+            }
+            Rectangle {
+                background: #ffffff;
+                border-color: #e5e7eb;
+                border-radius: 12px;
+                border-width: 1px;
+                vertical-stretch: 1;
+                list_view1 := ListView {
+                    height: parent.height;
+                    width: parent.width;
+                    for a in root.activities : activity_row1 := ActivityRow {
+                        compact: root.compact;
+                        icon: root.sport-icons[a.kind];
+                        item: a;
+                        clicked(id) => { root.activity_clicked(id); }
+                    }
+                }
+                if root.activities.length == 0 : VerticalLayout {
+                    alignment: center;
+                    height: parent.height;
+                    padding: 24px;
+                    spacing: 12px;
+                    width: parent.width;
+                    Text {
+                        color: #6b7280;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        text: "No activities yet. Import GPX or FIT files from your watch, phone or bike computer, or try the samples.";
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        empty_import := ActionButton {
+                            icon: @image-url("images/upload.svg");
+                            primary: true;
+                            text: "Import";
+                            clicked => { root.import_files(); }
+                        }
+                        empty_sample := ActionButton {
+                            icon: @image-url("images/sparkles.svg");
+                            text: "Sample activities";
+                            clicked => { root.load_sample(); }
+                        }
+                    }
+                }
+            }
+            Rectangle { height: 1px; }
+        }
+        if nav.current == 1 && root.has_track : track := VerticalLayout {
+            padding: root.compact ? 0px : 24px;
+            padding-top: root.compact ? 12px : 24px;
+            spacing: root.compact ? 8px : 14px;
+            HorizontalLayout {
+                padding-left: root.compact ? 12px : 0px;
+                padding-right: root.compact ? 12px : 0px;
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #111827;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: root.t_name;
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.t_note;
+                    }
+                }
+                combo_box1 := ComboBox {
+                    current-index <=> root.colour_by;
+                    model: ["Plain", "Speed", "Heart rate", "Height"];
+                    width: root.compact ? 110px : 140px;
+                    selected(current-value) => { root.colour_changed(); }
+                }
+                export_btn := ActionButton {
+                    icon: @image-url("images/download.svg");
+                    text: root.compact ? "" : "GPX";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.export_gpx(); }
+                }
+                delete_btn := ActionButton {
+                    danger: true;
+                    icon: @image-url("images/trash-2.svg");
+                    text: root.delete_armed ? "Press again" : "";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.delete_activity(); }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: root.compact ? 0px : 14px;
+                    map_box := Rectangle {
+                        background: #eceff3;
+                        border-radius: root.compact ? 0px : 12px;
+                        clip: true;
+                        min-height: 220px;
+                        vertical-stretch: 1;
+                        map := Image {
+                            image-fit: fill;
+                            height: parent.height;
+                            width: parent.width;
+                            source: root.map_image;
+                            changed width => { root.map_width = self.width; root.map_height = self.height; root.map_resized(); }
+                            changed height => { root.map_width = self.width; root.map_height = self.height; root.map_resized(); }
+                            init => { root.map_width = self.width; root.map_height = self.height; root.map_resized(); }
+                        }
+                        map_touch := TouchArea {
+                            height: parent.height;
+                            mouse-cursor: move;
+                            width: parent.width;
+                            pointer-event(event) => { if event.kind == PointerEventKind.down { root.map-pointer(0, self.mouse-x / 1px, self.mouse-y / 1px); } else if event.kind == PointerEventKind.up { root.map-pointer(2, self.mouse-x / 1px, self.mouse-y / 1px); } else if event.kind == PointerEventKind.move && self.pressed { root.map-pointer(1, self.mouse-x / 1px, self.mouse-y / 1px); } }
+                            scroll-event(event) => { root.map-wheel(event.delta-y / 1px, self.mouse-x / 1px, self.mouse-y / 1px); return accept; }
+                            double-clicked => { root.map-zoom(1, self.mouse-x / 1px, self.mouse-y / 1px); }
+                        }
+                        VerticalLayout {
+                            spacing: 6px;
+                            width: 36px;
+                            x: parent.width - 46px;
+                            y: 10px;
+                            zoom_in := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                text: "";
+                                clicked => { root.map-zoom(1, map-box.width / 1px / 2, map-box.height / 1px / 2); }
+                            }
+                            zoom_out := ActionButton {
+                                icon: @image-url("images/minus.svg");
+                                text: "";
+                                clicked => { root.map-zoom(-1, map-box.width / 1px / 2, map-box.height / 1px / 2); }
+                            }
+                            zoom_fit := ActionButton {
+                                icon: @image-url("images/maximize.svg");
+                                text: "";
+                                clicked => { root.map_fit(); }
+                            }
+                        }
+                        if root.colour_note != "" : Rectangle {
+                            background: #ffffffe6;
+                            border-radius: 13px;
+                            height: 26px;
+                            width: min(self.preferred-width, parent.width - 70px);
+                            x: 10px;
+                            y: 10px;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                Text {
+                                    color: #111827;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                    text: root.colour_note;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        if root.tiles_on : Rectangle {
+                            background: #ffffffcc;
+                            height: 18px;
+                            width: self.preferred-width;
+                            x: parent.width - self.width;
+                            y: parent.height - self.height;
+                            HorizontalLayout {
+                                padding-left: 6px;
+                                padding-right: 6px;
+                                Text {
+                                    color: #374151;
+                                    font-size: 10px;
+                                    text: "© OpenStreetMap contributors";
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    profile_box := Rectangle {
+                        background: #ffffff;
+                        border-color: #e5e7eb;
+                        border-radius: root.compact ? 0px : 12px;
+                        border-width: root.compact ? 0px : 1px;
+                        height: root.compact ? 120px : 160px;
+                        HorizontalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+                            VerticalLayout {
+                                width: 58px;
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 10px;
+                                    horizontal-alignment: right;
+                                    text: root.ele_top;
+                                }
+                                Rectangle { vertical-stretch: 1; }
+                                Text {
+                                    color: #6b7280;
+                                    font-size: 10px;
+                                    horizontal-alignment: right;
+                                    text: root.ele_bottom;
+                                }
+                            }
+                            VerticalLayout {
+                                horizontal-stretch: 1;
+                                spacing: 4px;
+                                Rectangle {
+                                    vertical-stretch: 1;
+                                    profile := Image {
+                                        image-fit: fill;
+                                        height: parent.height;
+                                        width: parent.width;
+                                        source: root.profile_image;
+                                        changed width => { root.profile_width = self.width; root.profile_height = self.height; root.profile_resized(); }
+                                        changed height => { root.profile_width = self.width; root.profile_height = self.height; root.profile_resized(); }
+                                        init => { root.profile_width = self.width; root.profile_height = self.height; root.profile_resized(); }
+                                    }
+                                    touch_area1 := TouchArea {
+                                        height: parent.height;
+                                        width: parent.width;
+                                        pointer-event(event) => { if event.kind == PointerEventKind.move || event.kind == PointerEventKind.down { root.profile-hover(self.mouse-x / 1px); } else if event.kind == PointerEventKind.cancel { root.profile-leave(); } }
+                                        moved => { root.profile-hover(self.mouse-x / 1px); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    Text {
+                                        color: #6b7280;
+                                        font-size: 10px;
+                                        text: "0";
+                                    }
+                                    Text {
+                                        color: #111827;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                        horizontal-stretch: 1;
+                                        overflow: elide;
+                                        text: root.cursor_note;
+                                    }
+                                    Text {
+                                        color: #6b7280;
+                                        font-size: 10px;
+                                        text: root.dist_end;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if root.compact : details_scroll := ScrollView {
+                        height: 40%;
+                        VerticalLayout {
+                            padding: 12px;
+                            width: details_scroll.visible-width;
+                            track_details1 := TrackDetails {
+                                split-title: root.split_title;
+                                splits: root.splits;
+                                stats: root.stats;
+                                zones: root.zones;
+                            }
+                        }
+                    }
+                }
+                if !root.compact : side_scroll := ScrollView {
+                    width: 330px;
+                    VerticalLayout {
+                        width: side_scroll.visible-width - 12px;
+                        track_details2 := TrackDetails {
+                            split-title: root.split_title;
+                            splits: root.splits;
+                            stats: root.stats;
+                            zones: root.zones;
+                        }
+                    }
+                }
+            }
+        }
+        if (nav.current == 1 || nav.current == 2) && !root.has_track : VerticalLayout {
+            alignment: center;
+            padding: 24px;
+            spacing: 12px;
+            Text {
+                color: #6b7280;
+                font-size: 14px;
+                horizontal-alignment: center;
+                text: "Pick an activity to see it on the map.";
+            }
+            HorizontalLayout {
+                alignment: center;
+                to_list := ActionButton {
+                    icon: @image-url("images/list.svg");
+                    text: "Activities";
+                    clicked => { root.page = 0; }
+                }
+            }
+        }
+        if nav.current == 2 && root.has_track : scene_page := Rectangle {
+            background: #0b1220;
+            scene := Image {
+                image-fit: fill;
+                height: parent.height;
+                width: parent.width;
+                source: root.scene_image;
+                changed width => { root.scene_width = self.width; root.scene_height = self.height; root.scene_resized(); }
+                changed height => { root.scene_width = self.width; root.scene_height = self.height; root.scene_resized(); }
+                init => { root.scene_width = self.width; root.scene_height = self.height; root.scene_resized(); }
+                ScaleRotateGestureHandler {
+                    started => { root.scene_view3d(5, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                    updated => { root.scene_view3d(6, self.center.x / 1px, self.center.y / 1px, self.scale, self.rotation / 1deg); }
+                    ended => { root.scene_view3d(7, self.center.x / 1px, self.center.y / 1px, self.scale, 0); }
+                    cancelled => { root.scene_view3d(7, self.center.x / 1px, self.center.y / 1px, 1, 0); }
+                    TouchArea { pointer-event(event) => { if event.kind == PointerEventKind.down { root.scene_view3d(0, self.mouse-x / 1px, self.mouse-y / 1px, event.button == PointerEventButton.left ? 0 : (event.button == PointerEventButton.right ? 1 : 2), (event.modifiers.shift ? 1 : 0) + (event.modifiers.control ? 2 : 0) + (event.modifiers.alt ? 4 : 0) + (event.modifiers.meta ? 8 : 0)); } else if event.kind == PointerEventKind.up || event.kind == PointerEventKind.cancel { root.scene_view3d(2, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } } moved => { root.scene_view3d(1, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } double-clicked => { root.scene_view3d(4, self.mouse-x / 1px, self.mouse-y / 1px, 0, 0); } scroll-event(event) => { root.scene_view3d(3, self.mouse-x / 1px, self.mouse-y / 1px, event.delta-x / 1px, event.delta-y / 1px); return accept; } }
+                }
+            }
+            HorizontalLayout {
+                height: self.preferred-height;
+                padding: root.compact ? 12px : 24px;
+                spacing: 8px;
+                width: parent.width;
+                x: 0;
+                y: 0;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #ffffff;
+                        font-size: root.compact ? 18px : 22px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: root.t_name;
+                    }
+                    Text {
+                        color: #cbd5e1;
+                        font-size: 12px;
+                        overflow: elide;
+                        text: root.scene_note;
+                    }
+                }
+                combo_box2 := ComboBox {
+                    current-index <=> root.exaggerate;
+                    model: ["Real heights", "Heights × 1.5", "Heights × 2", "Heights × 3"];
+                    width: root.compact ? 118px : 140px;
+                    selected(current-value) => { root.exaggerate_changed(); }
+                }
+                spin_btn := ActionButton {
+                    icon: @image-url("images/rotate-3d.svg");
+                    text: root.compact ? "" : root.spinning ? "Stop" : "Fly around";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.spin_toggled(); }
+                }
+                scene_fit_btn := ActionButton {
+                    icon: @image-url("images/maximize.svg");
+                    text: "";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.scene_fit(); }
+                }
+            }
+        }
+        if nav.current == 3 : set_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 12px : 24px;
+                spacing: 16px;
+                width: set_scroll.visible-width;
+                HorizontalLayout {
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #111827;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "Settings";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.units == 0 ? "Kilometres and metres" : "Miles and feet";
+                        }
+                    }
+                }
+                units_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Units";
+                        }
+                        combo_box3 := ComboBox {
+                            current-index <=> root.units;
+                            model: ["Kilometres and metres", "Miles and feet"];
+                            width: 240px;
+                            selected(current-value) => { root.units_changed(); }
+                        }
+                    }
+                }
+                hr_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Heart rate";
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 10px;
+                            Text {
+                                color: #111827;
+                                font-size: 13px;
+                                text: "Your maximum";
+                                vertical-alignment: center;
+                            }
+                            spin_box1 := SpinBox {
+                                maximum: 230;
+                                minimum: 120;
+                                value <=> root.max_hr;
+                                width: 120px;
+                                edited(value) => { root.max_hr_changed(); }
+                            }
+                            Text {
+                                color: #6b7280;
+                                font-size: 13px;
+                                text: "beats a minute";
+                                vertical-alignment: center;
+                            }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: root.zones_note;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                map_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Map and terrain";
+                        }
+                        switch1 := Switch {
+                            checked <=> root.tiles_on;
+                            text: "Download map and elevation tiles";
+                            toggled => { root.tiles_toggled(); }
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: "Maps © OpenStreetMap contributors. Elevation: Mapzen Terrain Tiles (SRTM, GMTED, ETOPO1 and others) from the AWS Open Data Registry. Tiles are kept on this device, so a track you've seen works offline. Without them the map is a grid and the 3D ground is estimated from the track.";
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            color: #111827;
+                            font-size: 12px;
+                            text: root.cache_note;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            cache_btn := ActionButton {
+                                icon: @image-url("images/trash-2.svg");
+                                text: "Clear the tiles";
+                                clicked => { root.clear_cache(); }
+                            }
+                        }
+                    }
+                }
+                sample_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Samples";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 12px;
+                            text: "Four activities in real places: a hike in the Alps, a run along the Thames, a ride near Girona (a FIT file) and a walk in Lisbon.";
+                            wrap: word-wrap;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            sample_btn := ActionButton {
+                                icon: @image-url("images/sparkles.svg");
+                                text: "Add the sample activities";
+                                clicked => { root.load_sample(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #111827;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

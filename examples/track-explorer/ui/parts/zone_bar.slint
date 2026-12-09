@@ -1,0 +1,41 @@
+export struct Zone { name: string, range: string, time: string, share: float, color: color }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ZoneBar inherits Rectangle {
+    in property <Zone> zone: { name: "Z3 Tempo", range: "142–160", time: "38:12", share: 0.42, color: #eab308 };
+
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                color: #111827;
+                font-size: 12px;
+                font-weight: 600;
+                text: root.zone.name;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 11px;
+                horizontal-stretch: 1;
+                text: root.zone.range;
+            }
+            Text {
+                color: #111827;
+                font-size: 12px;
+                text: root.zone.time;
+            }
+        }
+        Rectangle {
+            background: #f3f4f6;
+            border-radius: 4px;
+            height: 8px;
+            Rectangle {
+                background: root.zone.color;
+                border-radius: 4px;
+                height: parent.height;
+                width: max(4px, parent.width * root.zone.share);
+                x: 0;
+            }
+        }
+    }
+}

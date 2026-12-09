@@ -2327,6 +2327,17 @@
               "type": "PointerEvent"
             }
           ]
+        },
+        {
+          "name": "scroll-event",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "PointerScrollEvent"
+            }
+          ]
         }
       ],
       "free": true,

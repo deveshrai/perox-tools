@@ -60,4 +60,17 @@ fn a_key_event_asks_for_code() {
     assert!(e.to_string().contains("return accept"), "{e}");
     let kind = perox_designer::catalog::kind("FocusScope").expect("FocusScope is in the palette");
     assert!(kind.events.iter().all(|e| e.code_only));
+    let touch = perox_designer::catalog::kind("TouchArea").unwrap();
+    assert!(
+        touch
+            .events
+            .iter()
+            .any(|e| e.name == "scroll-event" && e.code_only)
+    );
+    assert!(
+        touch
+            .events
+            .iter()
+            .any(|e| e.name == "clicked" && !e.code_only)
+    );
 }
