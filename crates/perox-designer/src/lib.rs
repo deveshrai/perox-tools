@@ -90,6 +90,14 @@ pub enum Action {
     },
     Undo,
     Redo,
+    /// An element was renamed, and these declarations of `form` with it (Slint names,
+    /// `(old, new)`): the code-behind's uses should follow (the handler methods,
+    /// `get_`/`set_`, `on_`/`invoke_`, a 3D View's `_view()`).
+    Renamed {
+        form: String,
+        callbacks: Vec<(String, String)>,
+        properties: Vec<(String, String)>,
+    },
 }
 
 /// What's being dragged.
@@ -3124,7 +3132,21 @@ impl Designer {
                 if let Some(new) = self.text_field(ui, &format!("{path:?}/#id"), &current, false) {
                     let id = new.trim();
                     let id = (!id.is_empty()).then_some(id);
-                    self.apply_text(actions, source, canvas::rename(source, &c.name, &path, id));
+                    match canvas::rename(source, &c.name, &path, id) {
+                        Ok(r) => {
+                            let follow = !r.callbacks.is_empty() || !r.properties.is_empty();
+                            if self.apply_text(actions, source, Ok(r.text)) && follow {
+                                actions.push(Action::Renamed {
+                                    form: c.name.clone(),
+                                    callbacks: r.callbacks,
+                                    properties: r.properties,
+                                });
+                            }
+                        }
+                        Err(e) => {
+                            self.apply(actions, Err(e));
+                        }
+                    }
                 }
             });
             ui.horizontal(|ui| {

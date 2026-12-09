@@ -521,6 +521,16 @@ impl PaneUi<'_> {
                         json!({ "form": form, "method": method, "params": params }),
                     ));
                 }
+                perox_designer::Action::Renamed {
+                    form,
+                    callbacks,
+                    properties,
+                } => {
+                    self.actions.push((
+                        "designer.rename_in_code",
+                        json!({ "form": form, "callbacks": callbacks, "properties": properties }),
+                    ));
+                }
             }
         }
     }

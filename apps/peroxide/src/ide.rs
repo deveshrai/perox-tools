@@ -835,6 +835,54 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.rename_in_code", "Rename in Code", Access::Edit)
+                .description("After a form's declarations were renamed (callbacks, properties), renames their uses in the project's Rust files: handler methods, on_/invoke_, get_/set_, a 3D View's _view(). Whole names only, outside strings and comments; files are left open with the change unsaved (Undo in each takes it back). The inspector's Name field does this itself.")
+                .params(json!({
+                    "type": "object",
+                    "properties": {
+                        "form": { "type": "string", "description": "Component, e.g. MainWindow" },
+                        "callbacks": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "[[old, new], …] Slint callback names" },
+                        "properties": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "[[old, new], …] Slint property names" }
+                    },
+                    "required": ["form"]
+                })),
+            |s, inv| {
+                let pairs = |k: &str| -> Vec<(String, String)> {
+                    inv.args[k]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_str()?.to_owned())))
+                        .collect()
+                };
+                rename_in_code(s, &pairs("callbacks"), &pairs("properties"))
+            },
+        ),
+        (
+            CommandSpec::new("designer.rename", "Rename Element", Access::Edit)
+                .description("Renames an element (its id), as the inspector's Name field does: the callbacks its events call and the properties bound to it that carry its old name (`button1_clicked`, `line_edit1_text`, a 3D View's wiring) are renamed with it, in the form and in the project's Rust code (handler methods, get_/set_…). Names you chose, and ones already taken, stay. `name`: the new id (null removes it).")
+                .params(path_schema(json!({
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
+                    "name": { "description": "The new id", "type": ["string", "null"] }
+                }))),
+            |s, inv| {
+                let (id, text) = form_text(s, inv)?;
+                let doc = perox_slint::parse(&text);
+                let comp = component_name(&doc, inv)?;
+                let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
+                let r = perox_designer::canvas::rename(&text, &comp, &path, inv.args["name"].as_str())
+                    .map_err(|e| err(e.to_string()))?;
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &r.text))?;
+                let code = if r.callbacks.is_empty() && r.properties.is_empty() {
+                    Value::Null
+                } else {
+                    rename_in_code(s, &r.callbacks, &r.properties)?
+                };
+                Ok(json!({ "callbacks": r.callbacks, "properties": r.properties, "code": code }))
+            },
+        ),
+        (
             CommandSpec::new("designer.screenshot", "Form Screenshot", Access::Execute)
                 .description("Renders a .slint component (the file's main window by default) to a PNG, exactly as Slint draws it, at its natural size or `width`×`height` points. `style` (fluent, cupertino, material, cosmic; default: the app's, else this OS's), `dark` (default: the app's scheme, else light), `scale` (pixels per point, default 2). Saved under target/peroxide/screenshots/ unless `out` (inside the project) is given; returns the path. Uses unsaved edits if the file is open. Tables bound to queries show the design database's rows.")
                 .params(path_schema(json!({
@@ -3460,6 +3508,50 @@ fn form_json(el: &perox_slint::Element, path: &mut Vec<usize>) -> Value {
         "handlers": handlers,
         "children": children,
     })
+}
+
+/// Renames the Rust uses of renamed form declarations in every .rs file of the project,
+/// through their editors (opened if they weren't, without taking the focus), unsaved.
+fn rename_in_code(
+    s: &mut AppState,
+    callbacks: &[(String, String)],
+    properties: &[(String, String)],
+) -> Result<Value, CommandError> {
+    let names = crate::code_behind::renamed_rust_names(callbacks, properties);
+    let root = s
+        .project
+        .as_ref()
+        .map(|p| p.root.clone())
+        .ok_or_else(|| err("No project is open."))?;
+    let files: Vec<PathBuf> = s
+        .files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+        .map(|p| root.join(p))
+        .collect();
+    let mut changed = Vec::new();
+    for path in files {
+        let text = match s.docs.by_path(&path).and_then(|id| s.docs.get(id)) {
+            Some(d) => d.editor.core.text(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => continue,
+            },
+        };
+        let edits = crate::code_behind::rename_idents(&text, &names);
+        if edits.is_empty() {
+            continue;
+        }
+        let (id, new) = s.docs.open(&path).map_err(err)?;
+        if new {
+            s.lsp.did_open(id, &s.docs);
+        }
+        if let Some(doc) = s.docs.get_mut(id) {
+            doc.editor.apply_byte_edits(&edits);
+        }
+        changed.push(json!({ "path": rel(s, &path), "renamed": edits.len() }));
+    }
+    Ok(json!({ "files": changed }))
 }
 
 /// Finds `impl <form>Handlers for …` in the project, opens it at `method`, adding the

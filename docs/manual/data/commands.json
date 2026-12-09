@@ -1531,6 +1531,83 @@
       "title": "Remove Element"
     },
     {
+      "access": "edit",
+      "agents": true,
+      "description": "Renames an element (its id), as the inspector's Name field does: the callbacks its events call and the properties bound to it that carry its old name (`button1_clicked`, `line_edit1_text`, a 3D View's wiring) are renamed with it, in the form and in the project's Rust code (handler methods, get_/set_…). Names you chose, and ones already taken, stay. `name`: the new id (null removes it).",
+      "id": "designer.rename",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The new id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Rename Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "After a form's declarations were renamed (callbacks, properties), renames their uses in the project's Rust files: handler methods, on_/invoke_, get_/set_, a 3D View's _view(). Whole names only, outside strings and comments; files are left open with the change unsaved (Undo in each takes it back). The inspector's Name field does this itself.",
+      "id": "designer.rename_in_code",
+      "params": {
+        "properties": {
+          "callbacks": {
+            "description": "[[old, new], …] Slint callback names",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "form": {
+            "description": "Component, e.g. MainWindow",
+            "type": "string"
+          },
+          "properties": {
+            "description": "[[old, new], …] Slint property names",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "form"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Rename in Code"
+    },
+    {
       "access": "read",
       "agents": true,
       "description": "Images in a .slint file's folder (paths for @image-url, relative to the file) and the fonts it imports, with their family names.",

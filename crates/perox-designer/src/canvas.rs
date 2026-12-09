@@ -252,44 +252,115 @@ pub fn remove(src: &str, comp: &str, path: &[usize]) -> Result<String, edit::Edi
     Ok(edit::prune_std_imports(&work))
 }
 
-/// Names (or renames) the element at `path`. A Canvas or 3D View takes its wiring with
-/// it: the window's `<old>_image`, `_width`, `_height`, `_resized` and `_view3d`, and
-/// every use of them, become `<new>_…`, so the code it generates (`<new>_view()`)
-/// follows the name you see. References to the element itself (`old.width`) in the
-/// component are renamed too.
+/// What a rename changed: the new source, and the window's declarations renamed with
+/// the element (Slint names), for the code-behind to follow.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Renamed {
+    pub text: String,
+    /// `(old, new)`: callbacks the element's events call (`button1_clicked`).
+    pub callbacks: Vec<(String, String)>,
+    /// `(old, new)`: properties tied to it (`line_edit1_text <=> line_edit1.text`, a
+    /// Canvas's or 3D View's `_image`, `_width`, `_height`).
+    pub properties: Vec<(String, String)>,
+}
+
+/// Names (or renames) the element at `path`, and what still carries its old name: the
+/// callbacks its events call and the properties bound to it, named `<old>_…` (as
+/// double-clicking and **Use from code** name them), and a Canvas's or 3D View's wiring.
+/// Their uses in the component follow, and so do references to the element itself
+/// (`old.width`). A name you chose (not `<old>_…`), or one that's taken, stays.
 pub fn rename(
     src: &str,
     comp: &str,
     path: &[usize],
     id: Option<&str>,
-) -> Result<String, edit::EditError> {
+) -> Result<Renamed, edit::EditError> {
     let doc = perox_slint::parse(src);
     let c = doc.component(comp).ok_or(edit::EditError::NoSuchElement)?;
-    let old = c.at(path).and_then(|e| e.id.clone());
+    let el = c.at(path).ok_or(edit::EditError::NoSuchElement)?;
+    let old = el.id.clone();
     let span = c.span.clone();
     let work = edit::apply(src, &edit::set_id(src, comp, path, id)?);
     let (Some(old), Some(new)) = (old, id) else {
-        return Ok(work);
+        return Ok(Renamed {
+            text: work,
+            ..Default::default()
+        });
     };
     if old == new {
-        return Ok(work);
+        return Ok(Renamed {
+            text: work,
+            ..Default::default()
+        });
     }
+    let norm = |n: &str| n.replace('-', "_");
+    // `<old>_rest` → `<new>_rest`.
+    let follow = |name: &str| -> Option<String> {
+        let n = norm(name);
+        let rest = n.strip_prefix(&format!("{}_", norm(&old)))?;
+        Some(format!("{}_{rest}", norm(new)))
+    };
+    let declared = |n: &str| {
+        c.callbacks.iter().any(|cb| norm(&cb.name) == norm(n))
+            || c.properties.iter().any(|p| norm(&p.name) == norm(n))
+    };
+    let mut callbacks = Vec::new();
+    let mut properties = Vec::new();
+    // The callbacks its events call: `root.<name>(`.
+    let mut called = Vec::new();
+    for h in &el.handlers {
+        let mut rest = h.body.as_str();
+        while let Some(i) = rest.find("root.") {
+            rest = &rest[i + 5..];
+            let name: String = rest
+                .chars()
+                .take_while(|ch| ch.is_alphanumeric() || *ch == '_' || *ch == '-')
+                .collect();
+            called.push(name);
+        }
+    }
+    for cb in &c.callbacks {
+        let wiring = ["resized", "view3d"]
+            .iter()
+            .any(|w| norm(&cb.name) == format!("{}_{w}", norm(&old)));
+        if (wiring || called.iter().any(|n| norm(n) == norm(&cb.name)))
+            && let Some(to) = follow(&cb.name)
+            && !declared(&to)
+        {
+            callbacks.push((cb.name.clone(), to));
+        }
+    }
+    for p in &c.properties {
+        let bound = p
+            .alias
+            .as_deref()
+            .is_some_and(|a| a.starts_with(&format!("{old}.")));
+        let wiring = ["image", "width", "height"]
+            .iter()
+            .any(|w| norm(&p.name) == format!("{}_{w}", norm(&old)));
+        if (bound || wiring)
+            && let Some(to) = follow(&p.name)
+            && !declared(&to)
+        {
+            properties.push((p.name.clone(), to));
+        }
+    }
+    let names: Vec<(String, String)> = callbacks.iter().chain(&properties).cloned().collect();
     // The component's text moved by the id's change in length (the id is inside it).
     let end = (span.end as isize + work.len() as isize - src.len() as isize) as usize;
     let body = &work[span.start..end];
-    let renamed = rename_tokens(body, &old, new);
-    Ok(format!(
-        "{}{}{}",
-        &work[..span.start],
-        renamed,
-        &work[end..]
-    ))
+    let renamed = rename_tokens(body, &old, new, &names);
+    Ok(Renamed {
+        text: format!("{}{}{}", &work[..span.start], renamed, &work[end..]),
+        callbacks,
+        properties,
+    })
 }
 
-/// `old_image` → `new_image` (and `_width`, `_height`, `_resized`, `_view3d`, with `-`
-/// too), and `old.` → `new.`: whole names only, outside strings and comments.
-fn rename_tokens(text: &str, old: &str, new: &str) -> String {
-    const WIRING: [&str; 5] = ["image", "width", "height", "resized", "view3d"];
+/// The names in `names` (either spelling, `-` or `_`) become their new ones, and `old.`
+/// becomes `new.`: whole names only, outside strings and comments.
+fn rename_tokens(text: &str, old: &str, new: &str, names: &[(String, String)]) -> String {
+    let norm = |n: &str| n.replace('-', "_");
     let is_name = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
     let mut out = String::with_capacity(text.len());
     let mut chars = text.char_indices().peekable();
@@ -342,12 +413,8 @@ fn rename_tokens(text: &str, old: &str, new: &str) -> String {
             }
             let word = &text[i..end];
             let next = text[end..].chars().next();
-            let wiring = WIRING.iter().find_map(|w| {
-                (word == format!("{old}_{w}") || word == format!("{old}-{w}"))
-                    .then(|| format!("{new}_{w}"))
-            });
-            match wiring {
-                Some(w) => out.push_str(&w),
+            match names.iter().find(|(o, _)| norm(o) == norm(word)) {
+                Some((_, to)) => out.push_str(to),
                 None if word == old && next == Some('.') => out.push_str(new),
                 None => out.push_str(word),
             }
@@ -363,6 +430,52 @@ mod tests {
     use super::*;
 
     #[test]
+    fn renaming_takes_the_names_that_carry_the_old_one() {
+        let src = "export component Main inherits Window {\n    callback button1_clicked();\n    callback save();\n    callback ok_clicked();\n    in-out property <string> button1_text <=> button1.text;\n    in-out property <string> button1_total;\n    VerticalBox {\n        button1 := Button { text: \"Go\"; clicked => { root.button1_clicked(); root.save(); } }\n        Text { text: root.button1_text; }\n    }\n}\n";
+        let path = perox_slint::parse(src)
+            .component("Main")
+            .unwrap()
+            .find("button1")
+            .unwrap();
+        let r = rename(src, "Main", &path, Some("go")).unwrap();
+        assert!(perox_slint::parse(&r.text).errors.is_empty(), "{}", r.text);
+        // Its event's callback and its bound property follow it.
+        assert_eq!(
+            r.callbacks,
+            [("button1_clicked".to_string(), "go_clicked".to_string())]
+        );
+        assert_eq!(
+            r.properties,
+            [("button1_text".to_string(), "go_text".to_string())]
+        );
+        assert!(r.text.contains("callback go_clicked();"), "{}", r.text);
+        assert!(
+            r.text.contains(
+                "go := Button { text: \"Go\"; clicked => { root.go_clicked(); root.save(); } }"
+            ),
+            "{}",
+            r.text
+        );
+        assert!(
+            r.text
+                .contains("in-out property <string> go_text <=> go.text;"),
+            "{}",
+            r.text
+        );
+        assert!(r.text.contains("text: root.go_text;"), "{}", r.text);
+        // A name you chose (`save`), and one not tied to it (`button1_total`), stay.
+        assert!(
+            r.text.contains("callback save();") && r.text.contains("button1_total"),
+            "{}",
+            r.text
+        );
+        // A name that's taken stays as it was.
+        let r = rename(src, "Main", &path, Some("ok")).unwrap();
+        assert!(r.callbacks.is_empty(), "{:?}", r.callbacks);
+        assert!(r.text.contains("root.button1_clicked()"), "{}", r.text);
+    }
+
+    #[test]
     fn renaming_a_3d_view_takes_its_wiring() {
         let src = "export component Main inherits Window {\n    in property <string> note: \"viewport_image stays in strings\";\n    VerticalBox {\n        viewport := Image { image-fit: fill; }\n        Text { text: viewport.width / 1px > 100 ? \"wide\" : \"narrow\"; } // viewport_width\n    }\n}\n";
         let wired = wire_view3d(src, "Main", "viewport").unwrap();
@@ -371,7 +484,7 @@ mod tests {
             .unwrap()
             .find("viewport")
             .unwrap();
-        let out = rename(&wired, "Main", &path, Some("surface")).unwrap();
+        let out = rename(&wired, "Main", &path, Some("surface")).unwrap().text;
         let doc = perox_slint::parse(&out);
         assert!(doc.errors.is_empty(), "{out}");
         let c = doc.component("Main").unwrap();

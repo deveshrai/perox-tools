@@ -56,7 +56,7 @@ impl Harness {
                     method,
                     params,
                 } => self.opened.push((form, method, params)),
-                Action::Undo | Action::Redo => {}
+                Action::Undo | Action::Redo | Action::Renamed { .. } => {}
             }
         }
     }

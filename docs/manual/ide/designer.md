@@ -49,7 +49,7 @@ The inspector lists the properties the element has, grouped, each with an editor
 - **Bind to an expression** (the `(x)` symbol) beside a property turns its field into an expression field: type what the property follows, such as a value the window has (`root.total`) or a calculation (`root.count > 0`), and press Enter.
 - **Use from code** (`<>`) beside a property makes it a property of the window, so Rust can read and set it: `ui.get_<id>_<property>()` and `ui.set_<id>_<property>(…)`.
 - **Animate…** makes changes to the property play out over a duration.
-- **Name** at the top is the element's id: how other elements refer to it (`name.text`) and how its handlers are named.
+- **Name** at the top is the element's id: how other elements refer to it (`name.text`) and how its handlers are named. Renaming an element renames what still carries its old name: the handlers its events call (`button1_clicked` becomes `ok_clicked`, in the form and as the Rust method), the properties bound to it with **Use from code** (`button1_text`, and `ui.get_…`/`ui.set_…` in your code), and a Canvas's or 3D View's wiring (`ui.<name>_view()`). Names you chose yourself are left as they are. The Rust files changed are left open, unsaved; **Undo** in each takes it back.
 
 ## Events and handlers
 
