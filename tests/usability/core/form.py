@@ -899,8 +899,26 @@ class FormReplay:
         made app has them at: components the replay makes go in ui/ itself."""
         out = []
         here = os.path.dirname(self.form)
-        for i in dump(self.slintdump, original_file)["imports"]:
-            if i["from"].endswith(".slint") and i["from"] != "std-widgets.slint":
+        d = dump(self.slintdump, original_file)
+        # The standard library's globals the declarations use (`Palette.foreground`):
+        # typed as a person does. Its widgets the designer imports itself, on the drop.
+        kinds = set()
+
+        def walk(e):
+            kinds.add(e["kind"])
+            for c in e["children"]:
+                walk(c)
+        for c in d["components"]:
+            walk(c["root"])
+        have = {n for i in dump(self.slintdump, self.form)["imports"]
+                if i["from"] == "std-widgets.slint" for n in i["names"]}
+        for i in d["imports"]:
+            if i["from"] == "std-widgets.slint":
+                names = [n for n in i["names"] if n not in kinds and n not in have]
+                if names:
+                    out.append(f'import {{ {", ".join(names)} }} from "std-widgets.slint";')
+                continue
+            if i["from"].endswith(".slint"):
                 # Where the original has it, when the app has it there too (the sample's
                 # parts copied in, a run started at a later stage); else beside the form.
                 at = i["from"] if os.path.exists(os.path.join(here, i["from"])) else os.path.basename(i["from"])

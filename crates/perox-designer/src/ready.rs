@@ -30,6 +30,14 @@ pub fn is_ready(kind: &str) -> bool {
     kind == NAV || kind == MASTER_DETAIL
 }
 
+/// Whether `o` is a component of the project's own named like the navigation, from a
+/// file other than the copy the designer installs: then dropping `AdaptiveNav` adds
+/// that one, and the ready-made one isn't offered (two components of one name would be
+/// imported into the form).
+pub fn is_own_nav(o: &crate::components::Offer) -> bool {
+    o.name == NAV && o.group == "Project" && o.from.as_deref() != Some(NAV_FILE)
+}
+
 /// Copies the navigation's file into the project, unless it's there already (then it's
 /// left alone: it may have been changed). Returns what the form imports it from.
 pub fn install_nav(form_dir: &Path) -> std::io::Result<&'static str> {
@@ -227,6 +235,23 @@ pub fn add(
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn a_project_navigation_of_its_own_is_used() {
+        let offer = |from: Option<&str>, group: &str| crate::components::Offer {
+            name: NAV.into(),
+            from: from.map(str::to_owned),
+            group: group.into(),
+            slot: Some("VerticalLayout".into()),
+        };
+        // Its own file (made by hand, or by another tool): that one's added.
+        assert!(is_own_nav(&offer(Some("adaptive_nav.slint"), "Project")));
+        assert!(is_own_nav(&offer(None, "Project")));
+        // The copy the designer installed: the ready-made one, as before.
+        assert!(!is_own_nav(&offer(Some(NAV_FILE), "Project")));
+        // A library's: not the project's.
+        assert!(!is_own_nav(&offer(Some("@ui"), "ui")));
+    }
     use super::*;
 
     fn compiles(src: &str) {

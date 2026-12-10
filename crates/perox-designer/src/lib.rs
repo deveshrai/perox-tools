@@ -781,6 +781,7 @@ impl Designer {
                         );
                     }
                 }
+                let own_nav = self.component_offers(source).iter().any(ready::is_own_nav);
                 ui.add_space(6.0);
                 ui.label(RichText::new("Responsive").small().weak()).on_hover_text(
                     "Ready-made pieces that change with the window's width",
@@ -798,6 +799,10 @@ impl Designer {
                     ),
                 ] {
                     if !filter.is_empty() && !name.to_lowercase().contains(&filter) {
+                        continue;
+                    }
+                    // The project has its own of that name: it's under This project.
+                    if name == ready::NAV && own_nav {
                         continue;
                     }
                     let r = palette_row(ui, icon, name);
@@ -831,8 +836,11 @@ impl Designer {
                 }
                 let offers = self.component_offers(source);
                 let mut group = String::new();
-                // The navigation's under Responsive already.
-                for o in offers.into_iter().filter(|o| o.name != ready::NAV) {
+                // The navigation's under Responsive already (unless it's the project's own).
+                for o in offers
+                    .into_iter()
+                    .filter(|o| o.name != ready::NAV || ready::is_own_nav(o))
+                {
                     if !filter.is_empty() && !o.name.to_lowercase().contains(&filter) {
                         continue;
                     }
@@ -998,6 +1006,7 @@ impl Designer {
         extra: &[(String, String)],
         actions: &mut Vec<Action>,
     ) {
+        let own = kind == ready::NAV && self.component_offers(source).iter().any(ready::is_own_nav);
         let Some(c) = self.current() else { return };
         let comp = c.name.clone();
         if kind == CHILDREN_SLOT {
@@ -1005,7 +1014,7 @@ impl Designer {
             self.apply(actions, r);
             return;
         }
-        if ready::is_ready(kind) {
+        if ready::is_ready(kind) && !own {
             self.add_ready(source, kind, parent, index, actions);
             return;
         }

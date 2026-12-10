@@ -1026,7 +1026,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 };
                 let index = opt_usize(inv, "index").unwrap_or(default_index);
                 // Ready-made responsive pieces, as the designer's palette adds them.
-                if perox_designer::ready::is_ready(kind) {
+                // (A project's own component of the navigation's name is added as itself.)
+                let own_nav = kind == perox_designer::ready::NAV && {
+                    let file = resolve(s, inv, "path")?;
+                    let ui_dir = perox_designer::translations::location(file.parent().unwrap_or(std::path::Path::new("."))).0;
+                    perox_designer::components::offers(&file, &text, &comp, &ui_dir)
+                        .iter()
+                        .any(perox_designer::ready::is_own_nav)
+                };
+                if perox_designer::ready::is_ready(kind) && !own_nav {
                     let file = resolve(s, inv, "path")?;
                     let dir = file.parent().unwrap_or(std::path::Path::new("."));
                     let bp = doc.component(&comp).and_then(|c| perox_designer::responsive::breakpoint(&text, c));
