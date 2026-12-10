@@ -216,6 +216,14 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
             let templates = git.join("share/git-core/templates");
             let _ = std::fs::create_dir_all(&templates);
             std::env::set_var("GIT_TEMPLATE_DIR", templates);
+            // The phone's shared storage shows every file as another user's, and git
+            // refuses a repository there ("dubious ownership"): trust those folders (as a
+            // command-line setting, the kind safe.directory takes).
+            std::env::set_var("GIT_CONFIG_COUNT", "2");
+            std::env::set_var("GIT_CONFIG_KEY_0", "safe.directory");
+            std::env::set_var("GIT_CONFIG_VALUE_0", "/storage/emulated/0/*");
+            std::env::set_var("GIT_CONFIG_KEY_1", "safe.directory");
+            std::env::set_var("GIT_CONFIG_VALUE_1", "/sdcard/*");
             if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
                 std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
             }
