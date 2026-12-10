@@ -682,6 +682,13 @@ impl PeroxApp {
                 ui.ctx().request_repaint_after(left);
             }
         }
+        // On a device with little room, rust-analyzer checks only the app being edited
+        // in a workspace of several (Lsp::set_scope): which one, when the file changes.
+        if self.state.lsp.scoped() && self.state.lsp.scope_doc != self.state.active_doc {
+            self.state.lsp.scope_doc = self.state.active_doc;
+            let app = crate::ide::active_app(&self.state).map(|(_, i)| i.name);
+            self.state.lsp.set_scope(app);
+        }
         // rust-analyzer answers.
         let effects = self
             .state

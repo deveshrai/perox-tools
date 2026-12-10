@@ -119,7 +119,14 @@ pub struct LightSetup {
 pub const ANALYZER_BUILD_DIR: &str = "{cargo-cache-home}/build/peroxide-apps-analyzer";
 
 /// `check_command`: what rust-analyzer runs on save, `"clippy"` or `"check"`.
-pub fn initialize_params(root: &Path, check_command: &str, light: Option<&LightSetup>) -> Value {
+/// `scope`: what full analysis's checks cover, as cargo's arguments (`-p <package>`);
+/// empty for the whole workspace.
+pub fn initialize_params(
+    root: &Path,
+    check_command: &str,
+    light: Option<&LightSetup>,
+    scope: &[String],
+) -> Value {
     let root_uri = uri::from_path(root);
     let mut params = json!({
         "processId": std::process::id(),
@@ -218,17 +225,23 @@ pub fn initialize_params(root: &Path, check_command: &str, light: Option<&LightS
         // generated code it remakes (a form's Rust) is the code rust-analyzer reads.
         // clippy's builds are kept apart from check's, in other folders.
         let td = analyzer_target_dir(root).to_string_lossy().into_owned();
-        params["initializationOptions"]["cargo"]["buildScripts"]["overrideCommand"] = json!([
-            "cargo",
-            check_command,
-            "--quiet",
-            "--workspace",
-            "--message-format=json",
-            "--all-targets",
-            "--keep-going",
-            "--target-dir",
-            td
-        ]);
+        let mut cmd: Vec<String> = ["cargo", check_command, "--quiet"].map(String::from).into();
+        if scope.is_empty() {
+            cmd.push("--workspace".into());
+        } else {
+            cmd.extend(scope.iter().cloned());
+        }
+        cmd.extend(
+            [
+                "--message-format=json",
+                "--all-targets",
+                "--keep-going",
+                "--target-dir",
+                &td,
+            ]
+            .map(String::from),
+        );
+        params["initializationOptions"]["cargo"]["buildScripts"]["overrideCommand"] = json!(cmd);
     }
     if let Some(l) = light {
         let o = &mut params["initializationOptions"];
@@ -283,11 +296,12 @@ pub fn start(
     env: &[(String, String)],
     check_command: &str,
     light: Option<&LightSetup>,
+    scope: &[String],
     wake: impl Fn() + Send + Sync + 'static,
 ) -> Result<(RustAnalyzer, Receiver<Event>), String> {
     let (client, events) = Client::spawn(program, &[], root, env, wake)
         .map_err(|e| format!("couldn't start rust-analyzer: {e}"))?;
-    let mut params = initialize_params(root, check_command, light);
+    let mut params = initialize_params(root, check_command, light, scope);
     // `PEROXIDE_RA_OPTIONS`: JSON merged over the options (for measuring, and for users
     // who want rust-analyzer set differently).
     if let Some(extra) = std::env::var("PEROXIDE_RA_OPTIONS")

@@ -50,7 +50,7 @@ fn completes_methods_and_auto_imports() {
     std::fs::write(dir.join("src/main.rs"), src).unwrap();
 
     let (ra, events) =
-        perox_lsp::rust_analyzer::start(&ra, &dir, &[], "check", None, || {}).unwrap();
+        perox_lsp::rust_analyzer::start(&ra, &dir, &[], "check", None, &[], || {}).unwrap();
     assert!(ra.utf32, "rust-analyzer should accept utf-32 positions");
     let doc = uri::from_path(&dir.join("src/main.rs"));
     ra.client.notify(

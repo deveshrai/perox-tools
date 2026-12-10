@@ -150,6 +150,12 @@ pub struct Lsp {
     no_rust_since: Option<Instant>,
     /// When the IDE was last in use: its window focused, or an agent calling.
     last_use: Instant,
+    /// The app (package) rust-analyzer's checks cover, when they cover one ([`Lsp::scoped`]).
+    scope: Option<String>,
+    /// Whether they cover one: worked out when the project is set.
+    scoped: bool,
+    /// The document the scope was last worked out for (the app updates it).
+    pub scope_doc: Option<DocId>,
     ctx: egui::Context,
 }
 
@@ -254,7 +260,12 @@ fn kind(n: Option<u64>, label: &str) -> Kind {
 }
 
 /// Full analysis: the project's generated code to watch (as light analysis does).
-fn full_generated(root: &Path, check: &str, env: &[(String, String)]) -> Vec<PathBuf> {
+fn full_generated(
+    root: &Path,
+    check: &str,
+    env: &[(String, String)],
+    scope: &[String],
+) -> Vec<PathBuf> {
     use perox_lsp::rust_analyzer::{analyzer_env, analyzer_target_dir};
     let Some(cargo) = perox_build::tools::cargo() else {
         return Vec::new();
@@ -263,7 +274,7 @@ fn full_generated(root: &Path, check: &str, env: &[(String, String)]) -> Vec<Pat
     if let Some((k, v)) = analyzer_env(root) {
         env.push((k.into(), v.into()));
     }
-    perox_lsp::light::generated(root, &cargo, &env, &analyzer_target_dir(root), check)
+    perox_lsp::light::generated(root, &cargo, &env, &analyzer_target_dir(root), check, scope)
 }
 
 /// Light analysis for the project at `root` (perox_lsp::light): writes its crate graph
@@ -273,6 +284,7 @@ fn light_setup(
     root: &Path,
     check: &str,
     env: &[(String, String)],
+    scope: &[String],
 ) -> Option<perox_lsp::rust_analyzer::LightSetup> {
     use perox_lsp::rust_analyzer::{LightSetup, analyzer_env, analyzer_target_dir};
     let cargo = perox_build::tools::cargo()?;
@@ -281,7 +293,7 @@ fn light_setup(
         env.push((k.into(), v.into()));
     }
     let target = analyzer_target_dir(root);
-    let light = match perox_lsp::light::write(root, &cargo, &env, &target, check) {
+    let light = match perox_lsp::light::write(root, &cargo, &env, &target, check, scope) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("light analysis unavailable, analysing everything: {e}");
@@ -325,12 +337,23 @@ fn light_setup(
                 check.into(),
                 "--message-format=json".into(),
                 "--all-targets".into(),
+            ])
+            .chain(scope.iter().cloned())
+            .chain([
                 "--manifest-path".into(),
                 s(&root.join("Cargo.toml")),
                 "--target-dir".into(),
                 s(&target),
             ])
             .collect(),
+    })
+}
+
+/// Whether the project at `root` is a workspace with no package of its own.
+fn is_workspace(root: &Path) -> bool {
+    std::fs::read_to_string(root.join("Cargo.toml")).is_ok_and(|t| {
+        let has = |h: &str| t.lines().any(|l| l.trim() == h);
+        has("[workspace]") && !has("[package]")
     })
 }
 
@@ -359,8 +382,35 @@ impl Lsp {
             root: None,
             no_rust_since: None,
             last_use: Instant::now(),
+            scope: None,
+            scoped: false,
+            scope_doc: None,
             ctx,
         }
+    }
+
+    /// Whether rust-analyzer's checks cover only the app being edited: on Android, in a
+    /// workspace (a project with no package of its own), where checking every app would
+    /// build all of them a second time, beside the builds, and PeroxIDE stays within
+    /// 8 GB there. It starts once a file of one of the apps is open.
+    pub fn scoped(&self) -> bool {
+        self.scoped
+    }
+
+    /// The app being edited ([`Lsp::scoped`]): rust-analyzer restarts for another one.
+    /// `None` (a file in no app, like the README) keeps the last.
+    pub fn set_scope(&mut self, app: Option<String>) {
+        let Some(app) = app else {
+            return;
+        };
+        if self.scope.as_deref() == Some(app.as_str()) {
+            return;
+        }
+        self.scope = Some(app);
+        if matches!(self.state, State::Running { .. } | State::Starting(_)) {
+            self.stop();
+        }
+        self.ctx.request_repaint();
     }
 
     /// Sets the project and (re)starts rust-analyzer for it as soon as a Rust file is
@@ -369,6 +419,9 @@ impl Lsp {
     pub fn start(&mut self, root: &Path) {
         self.stop();
         self.root = Some(root.to_owned());
+        self.scope = None;
+        self.scope_doc = None;
+        self.scoped = cfg!(target_os = "android") && is_workspace(root);
         self.status = "rust-analyzer: starts when a Rust file is opened".into();
         self.ctx.request_repaint();
     }
@@ -385,17 +438,22 @@ impl Lsp {
         let ctx = self.ctx.clone();
         let check = self.check_command;
         let full = self.full_analysis;
+        let scope: Vec<String> = self
+            .scope
+            .iter()
+            .flat_map(|p| ["-p".to_owned(), p.clone()])
+            .collect();
         std::thread::spawn(move || {
             let wake_ctx = ctx.clone();
             let env = perox_build::tools::env();
             let light = if full {
                 None
             } else {
-                light_setup(&root, check, &env)
+                light_setup(&root, check, &env, &scope)
             };
             let generated = match &light {
                 Some(l) => l.generated.clone(),
-                None => full_generated(&root, check, &env),
+                None => full_generated(&root, check, &env, &scope),
             };
             let result = perox_lsp::rust_analyzer::start(
                 &program,
@@ -403,6 +461,7 @@ impl Lsp {
                 &env,
                 check,
                 light.as_ref(),
+                &scope,
                 move || wake_ctx.request_repaint_after(crate::perf::WAKE),
             )
             .map(|(ra, events)| (ra, events, generated));
@@ -844,6 +903,12 @@ impl Lsp {
         }
         if rust_open && !unused.is_zero() {
             self.no_rust_since = None;
+            if self.scoped() && self.scope.is_none() {
+                self.status =
+                    "rust-analyzer: starts when a file of one of the workspace's apps is open"
+                        .into();
+                return;
+            }
             if matches!(self.state, State::Off)
                 && let Some(root) = self.root.clone()
             {
@@ -1697,6 +1762,7 @@ mod tests {
             &perox_build::tools::env(),
             "check",
             None,
+            &[],
             || {},
         )
         .unwrap();

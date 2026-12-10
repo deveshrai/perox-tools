@@ -358,6 +358,24 @@ pub fn bundle_became_ready() -> bool {
 /// Wireless debugging (installed and started, on this device or the one chosen in
 /// Android Devices) when that's the setting, else (or if that fails) with Android's
 /// installer. Progress and the result go where Package App's do (build.status, Output).
+/// Where cargo put the app's library `lib`: `target/debug` of the app's folder `app`, or
+/// of a folder above it (up to `root`, the project), as in a workspace; the newest if
+/// several have one (an older build of the app on its own). The app's own when none has
+/// it (the packager then says it wasn't built).
+fn built_library(
+    app: &std::path::Path,
+    root: Option<&std::path::Path>,
+    lib: &str,
+) -> std::path::PathBuf {
+    let in_dir = |d: &std::path::Path| d.join("target/debug").join(lib);
+    app.ancestors()
+        .take_while(|d| root.is_none_or(|r| d.starts_with(r)))
+        .map(in_dir)
+        .filter_map(|p| Some((std::fs::metadata(&p).ok()?.modified().ok()?, p)))
+        .max_by_key(|(t, _)| *t)
+        .map_or_else(|| in_dir(app), |(_, p)| p)
+}
+
 pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
     let Some(info) = s.build.install_after.take() else {
         return;
@@ -368,12 +386,11 @@ pub fn install_built(s: &mut crate::commands::AppState, ok: bool) {
     let Some(home) = std::env::var_os("HOME").map(std::path::PathBuf::from) else {
         return;
     };
-    let lib = info.name.replace('-', "_");
-    // cargo copies the library into the project's target/ (the build itself is shared).
-    let so = info
-        .project
-        .join("target/debug")
-        .join(format!("lib{lib}.so"));
+    let lib = format!("lib{}.so", info.name.replace('-', "_"));
+    // cargo copies the library into the target/ of the app's workspace (the build itself
+    // is shared): the app's own folder, or one above it up to the project's.
+    let root = s.project.as_ref().map(|p| p.root.clone());
+    let so = built_library(&info.project, root.as_deref(), &lib);
     let (tx, rx) = std::sync::mpsc::channel();
     s.build.packaging = Some(rx);
     s.build.packaged = None;
@@ -459,7 +476,9 @@ fn open_installer(name: &str) -> Result<(), String> {
                 &[JValue::Object(&s)],
             )?
             .l()?;
-        let action = env.new_string("android.intent.action.VIEW")?;
+        // INSTALL_PACKAGE, not VIEW: only Android's installer takes it, where VIEW of an
+        // APK also offers whatever else opens one (Termux, file managers) in a chooser.
+        let action = env.new_string("android.intent.action.INSTALL_PACKAGE")?;
         let intent = env.new_object(
             jni_str!("android/content/Intent"),
             jni_sig!("(Ljava/lang/String;)V"),

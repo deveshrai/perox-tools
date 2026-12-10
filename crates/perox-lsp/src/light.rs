@@ -145,14 +145,18 @@ fn run(
 /// (its build scripts and proc macros are run and built there); `check` is the cargo
 /// command the check on save runs (`check` or `clippy`): the same, so the generated
 /// code it remakes is the code rust-analyzer reads (clippy's builds are kept apart).
+/// `scope`: what the check covers, as cargo's arguments (`-p <package>`, on a device
+/// with little room, for the app being edited in a workspace of several); empty for
+/// cargo's default.
 pub fn write(
     root: &Path,
     cargo: &Path,
     env: &[(String, String)],
     target_dir: &Path,
     check: &str,
+    scope: &[String],
 ) -> Result<Light, String> {
-    if let Some(l) = reuse(root, cargo, target_dir, check) {
+    if let Some(l) = reuse(root, cargo, target_dir, check, scope) {
         return Ok(l);
     }
     let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
@@ -178,18 +182,7 @@ pub fn write(
     .map_err(|e| format!("cargo metadata: {e}"))?;
     // Build scripts' results (OUT_DIR, cfgs, env) and built proc macros, from a check.
     let td = target_dir.to_string_lossy().into_owned();
-    let out = run(
-        cargo,
-        &[
-            check,
-            "--message-format=json",
-            "--all-targets",
-            "--target-dir",
-            &td,
-        ],
-        root,
-        env,
-    )?;
+    let out = run(cargo, &check_args(check, &td, scope), root, env)?;
     let (scripts, macros) = build_outputs(&out);
     let project = graph(&meta, &scripts, &macros, &sysroot)?;
     std::fs::create_dir_all(target_dir).map_err(|e| format!("{}: {e}", target_dir.display()))?;
@@ -224,6 +217,7 @@ pub fn write(
         target_dir.join(MADE_FROM),
         json!({
             "check": check,
+            "scope": scope,
             "cargo": cargo.to_string_lossy(),
             "manifests": manifests,
             "crates": light.crates,
@@ -238,6 +232,15 @@ pub fn write(
 /// Beside rust-project.json: what it was made from ([`reuse`]).
 const MADE_FROM: &str = "light-made-from.json";
 
+/// A check's arguments: `check` (`check` or `clippy`) of `scope` (cargo's own default
+/// when empty), every target, JSON messages, in `target_dir`.
+fn check_args<'a>(check: &'a str, target_dir: &'a str, scope: &'a [String]) -> Vec<&'a str> {
+    let mut args = vec![check, "--message-format=json", "--all-targets"];
+    args.extend(scope.iter().map(String::as_str));
+    args.extend(["--target-dir", target_dir]);
+    args
+}
+
 fn pkgs_manifest(meta: &Value, id: &str) -> Option<String> {
     meta["packages"]
         .as_array()?
@@ -251,11 +254,22 @@ fn pkgs_manifest(meta: &Value, id: &str) -> Option<String> {
 /// and check, after every manifest, Cargo.lock and cargo config last changed, with its
 /// generated code and proc macros still there. Then rust-analyzer starts without waiting
 /// for a check (the check on save keeps the generated code current).
-fn reuse(root: &Path, cargo: &Path, target_dir: &Path, check: &str) -> Option<Light> {
+fn reuse(
+    root: &Path,
+    cargo: &Path,
+    target_dir: &Path,
+    check: &str,
+    scope: &[String],
+) -> Option<Light> {
     let path = target_dir.join("rust-project.json");
     let made: Value =
         serde_json::from_slice(&std::fs::read(target_dir.join(MADE_FROM)).ok()?).ok()?;
-    if made["check"] != check || made["cargo"] != json!(cargo.to_string_lossy()) {
+    // (`scope` is missing from files written before it was: cargo's default.)
+    let made_scope = made.get("scope").cloned().unwrap_or_else(|| json!([]));
+    if made["check"] != check
+        || made["cargo"] != json!(cargo.to_string_lossy())
+        || made_scope != json!(scope)
+    {
         return None;
     }
     let written = path.metadata().and_then(|m| m.modified()).ok()?;
@@ -312,20 +326,10 @@ pub fn generated(
     env: &[(String, String)],
     target_dir: &Path,
     check: &str,
+    scope: &[String],
 ) -> Vec<PathBuf> {
     let td = target_dir.to_string_lossy().into_owned();
-    let Ok(out) = run(
-        cargo,
-        &[
-            check,
-            "--message-format=json",
-            "--all-targets",
-            "--target-dir",
-            &td,
-        ],
-        root,
-        env,
-    ) else {
+    let Ok(out) = run(cargo, &check_args(check, &td, scope), root, env) else {
         return Vec::new();
     };
     let root_manifest = root.join("Cargo.toml");
@@ -774,15 +778,36 @@ mod tests {
             "generated": [out.to_string_lossy()] });
         std::fs::write(target.join(MADE_FROM), made.to_string()).unwrap();
 
-        let l = reuse(&dir, cargo, &target, "clippy").expect("nothing changed");
+        let l = reuse(&dir, cargo, &target, "clippy", &[]).expect("nothing changed");
         assert_eq!((l.crates, l.packages, l.generated.len()), (44, 349, 1));
         // Another check command, or another cargo: made again.
-        assert!(reuse(&dir, cargo, &target, "check").is_none());
-        assert!(reuse(&dir, Path::new("/other/cargo"), &target, "clippy").is_none());
+        assert!(reuse(&dir, cargo, &target, "check", &[]).is_none());
+        assert!(reuse(&dir, Path::new("/other/cargo"), &target, "clippy", &[]).is_none());
+        // Checks of one app of a workspace (Android), not all: made again.
+        let one = ["-p".to_owned(), "app".to_owned()];
+        assert!(reuse(&dir, cargo, &target, "clippy", &one).is_none());
         // A manifest changed since (a dependency added): made again.
         std::fs::write(dir.join("Cargo.toml"), "[dependencies]").unwrap();
-        assert!(reuse(&dir, cargo, &target, "clippy").is_none());
+        assert!(reuse(&dir, cargo, &target, "clippy", &[]).is_none());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn checks_cover_the_scope_given() {
+        let one = ["-p".to_owned(), "app".to_owned()];
+        assert_eq!(
+            check_args("clippy", "/t", &one),
+            [
+                "clippy",
+                "--message-format=json",
+                "--all-targets",
+                "-p",
+                "app",
+                "--target-dir",
+                "/t"
+            ]
+        );
+        assert!(!check_args("check", "/t", &[]).contains(&"-p"));
     }
 
     /// A small cargo graph: app → slint → (winit, i-slint-core); app → image (direct, kept
