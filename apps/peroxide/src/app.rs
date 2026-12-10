@@ -36,6 +36,9 @@ pub struct PeroxApp {
     state: AppState,
     calls: Receiver<Call>,
     tree: egui_tiles::Tree<Pane>,
+    /// Whether the layout was fitted to a narrow window yet (layout::fit_narrow): once,
+    /// at the first frame that knows the window's size.
+    fitted_narrow: bool,
     palette: Palette,
     mcp_page: McpPage,
     /// The opening animation, while it plays.
@@ -81,6 +84,7 @@ impl PeroxApp {
             state,
             calls,
             tree: layout::default_tree(),
+            fitted_narrow: false,
             palette: Palette::default(),
             mcp_page: McpPage::default(),
             intro: None,
@@ -652,6 +656,15 @@ impl PeroxApp {
     /// One frame of the whole window (timed by `ui`, below).
     fn frame_ui(&mut self, ui: &mut egui::Ui) {
         let ctx = ui.ctx().clone();
+        if !self.fitted_narrow {
+            let w = ctx.content_rect().width();
+            if w > 0.0 {
+                self.fitted_narrow = true;
+                if w < crate::layout::NARROW {
+                    crate::layout::fit_narrow(&mut self.tree, &ctx);
+                }
+            }
+        }
 
         // Files changed by other programs, before anyone reads them.
         {
@@ -757,7 +770,8 @@ impl PeroxApp {
 
         egui::Panel::bottom("status").show(ui, |ui| {
             ui.horizontal(|ui| {
-                ui.label(&self.state.status);
+                // Right to left, the status message last in what's left (shortened with
+                // "…"): on a phone's width the parts would otherwise be drawn over it.
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // Not in recordings: the recorder itself is the connected agent.
                     if !self.state.recorder.is_recording() {
@@ -774,7 +788,18 @@ impl PeroxApp {
                         if self.state.lsp.busy {
                             crate::perf::spinner(ui);
                         }
-                        ui.weak(&self.state.lsp.status);
+                        // At most a third of the bar: its messages can be long.
+                        let w = (ui.available_width() / 3.0).max(40.0);
+                        ui.scope(|ui| {
+                            ui.set_max_width(w);
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(&self.state.lsp.status).weak(),
+                                )
+                                .truncate(),
+                            )
+                            .on_hover_text(&self.state.lsp.status);
+                        });
                         ui.separator();
                     }
                     if !self.state.git.status.branch.is_empty() {
@@ -802,7 +827,12 @@ impl PeroxApp {
                             String::new()
                         };
                         ui.weak(format!("Ln {}, Col {}{cursors}", p.line + 1, p.col + 1));
+                        ui.separator();
                     }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        ui.add(egui::Label::new(&self.state.status).truncate())
+                            .on_hover_text(&self.state.status);
+                    });
                 });
             });
         });

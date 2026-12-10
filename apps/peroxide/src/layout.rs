@@ -59,6 +59,38 @@ fn set_shares(tiles: &mut Tiles<Pane>, container: TileId, shares: &[(TileId, f32
     }
 }
 
+/// Below this width (points), the window is a phone's (or a narrow window): see
+/// [`fit_narrow`].
+pub const NARROW: f32 = 700.0;
+
+/// The layout for a narrow window, as PeroxIDE starts: the Explorer collapsed, the
+/// editor the whole width; opened, the Explorer takes 40% (a fifth would leave its
+/// names a few letters wide).
+pub fn fit_narrow(tree: &mut Tree<Pane>, ctx: &egui::Context) {
+    let Some(explorer) = find_pane(tree, |p| matches!(p, Pane::Explorer)) else {
+        return;
+    };
+    // The Explorer's tab group, and the row it's in.
+    let Some(left) = tree.tiles.parent_of(explorer) else {
+        return;
+    };
+    if let Some(row) = tree.tiles.parent_of(left)
+        && let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(row)
+    {
+        let others: Vec<TileId> = linear
+            .children
+            .iter()
+            .copied()
+            .filter(|c| *c != left)
+            .collect();
+        linear.shares.set_share(left, 2.0);
+        for c in others {
+            linear.shares.set_share(c, 3.0);
+        }
+    }
+    perox_designer::sidebar::set_collapsed(ctx, perox_designer::sidebar::EXPLORER, true);
+}
+
 /// Hides the Explorer while it's collapsed (it's still in the layout, where it opens
 /// again); true when it's collapsed.
 pub fn sync_explorer(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {

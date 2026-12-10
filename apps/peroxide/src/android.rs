@@ -491,12 +491,15 @@ fn open_installer(name: &str) -> Result<(), String> {
             jni_sig!("(Landroid/net/Uri;Ljava/lang/String;)Landroid/content/Intent;"),
             &[JValue::Object(&uri), JValue::Object(&mime)],
         )?;
-        // FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK
+        // FLAG_GRANT_READ_URI_PERMISSION | FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK:
+        // a fresh installer each time. Without CLEAR_TASK, a second Run of the same app
+        // (the same request, the same APK's address) only brought the last install's
+        // finished task to the front, and no installer showed.
         env.call_method(
             &intent,
             jni_str!("addFlags"),
             jni_sig!("(I)Landroid/content/Intent;"),
-            &[JValue::Int(0x0000_0001 | 0x1000_0000)],
+            &[JValue::Int(0x0000_0001 | 0x1000_0000 | 0x0000_8000)],
         )?;
         env.call_method(
             &activity,
@@ -766,6 +769,30 @@ pub fn build_jobs() -> usize {
         .unwrap_or(8 << 20);
     let cores = std::thread::available_parallelism().map_or(4, usize::from);
     perox_build::cache::jobs_for_memory(total_kb, cores)
+}
+
+/// Cargo's own settings for every build on this device (`$CARGO_HOME/config.toml`), so
+/// a big app's builds take less of the room PeroxIDE has (8 GB, its toolchain
+/// included): the libraries an app uses are built with line tables only, not full debug
+/// info (about a tenth of a debug build of the AI Assistant; nobody steps through a
+/// library's code on a phone); the app's own crates keep it. Rewritten at each start, unless someone wrote the file themselves.
+pub fn write_cargo_config(cargo_home: &std::path::Path) {
+    const MARK: &str = "# Written by PeroxIDE";
+    let path = cargo_home.join("config.toml");
+    if std::fs::read_to_string(&path).is_ok_and(|t| !t.starts_with(MARK)) {
+        return;
+    }
+    let text = format!(
+        "{MARK} at each start: delete this line to keep your own settings here.\n\
+         # Libraries (not your app's crates) with line tables only, not full debug info:\n\
+         # builds take less room.\n\
+         [profile.dev.package.\"*\"]\n\
+         debug = \"line-tables-only\"\n"
+    );
+    let _ = std::fs::create_dir_all(cargo_home);
+    if let Err(e) = std::fs::write(&path, text) {
+        log::warn!("{}: {e}", path.display());
+    }
 }
 
 /// Whether PeroxIDE may use the phone's shared storage (Documents, Download, …): Android's

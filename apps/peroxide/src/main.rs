@@ -142,6 +142,9 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 log::info!("cargo builds {jobs} crates at once");
                 std::env::set_var("CARGO_BUILD_JOBS", jobs.to_string());
             }
+            android::write_cargo_config(&home.join(".cargo"));
+            // git pages long output (log, diff) through `less`, which Android lacks.
+            std::env::set_var("GIT_PAGER", "cat");
             std::env::set_var("ENV", home.join(".shrc"));
             // What the APK carries, unpacked here: toolchain/, sdk/, crates/.
             std::env::set_var("PEROXIDE_BUNDLE", &home);
