@@ -33,6 +33,9 @@ export component MainWindow inherits Window {
     in-out property <bool> agents: false;
     in-out property <string> toast: "";
     out property <bool> compact: self.width < 720px;
+    // What covers the bottom of the window: the on-screen keyboard while it's up (the
+    // message box moves above it), else the system's gesture bar.
+    out property <length> bottom-inset: max(self.safe-area-insets.bottom, self.virtual-keyboard-position.y > 0px ? self.virtual-keyboard-size.height : 0px);
     in-out property <int> pane: 1;
     callback new_chat();
     callback session_clicked(id: int);
@@ -83,7 +86,7 @@ export component MainWindow inherits Window {
                 width: root.compact ? root.width - 16px : 260px;
                 side_col := VerticalLayout {
                     padding: 14px;
-                    padding-bottom: 14px + root.safe-area-insets.bottom;
+                    padding-bottom: 14px + root.bottom-inset;
                     padding-top: 16px + (root.compact ? 0px : root.safe-area-insets.top);
                     spacing: 10px;
                     brand := HorizontalLayout {
@@ -304,13 +307,13 @@ export component MainWindow inherits Window {
                     }
                 }
                 composer_wrap := Rectangle {
-                    height: 128px + root.safe-area-insets.bottom;
+                    height: 128px + root.bottom-inset;
                     composer := Rectangle {
                         background: #151925;
                         border-color: #262b3a;
                         border-radius: 16px;
                         border-width: 1px;
-                        height: parent.height - 24px - root.safe-area-insets.bottom;
+                        height: parent.height - 24px - root.bottom-inset;
                         width: parent.width - 48px;
                         x: 24px;
                         y: 12px;
@@ -352,7 +355,7 @@ export component MainWindow inherits Window {
                 }
                 right_col := VerticalLayout {
                     padding: 14px;
-                    padding-bottom: 14px + root.safe-area-insets.bottom;
+                    padding-bottom: 14px + root.bottom-inset;
                     padding-right: 14px + (root.compact ? 0px : root.safe-area-insets.right);
                     padding-top: 14px + (root.compact ? 0px : root.safe-area-insets.top);
                     spacing: 12px;
