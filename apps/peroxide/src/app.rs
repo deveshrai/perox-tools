@@ -948,6 +948,33 @@ impl PeroxApp {
                             }
                         });
                     }
+                    // The phone's shared storage (PeroxIDE on Android): Android's own
+                    // switch, which only Android's page can change; this one opens it.
+                    #[cfg(target_os = "android")]
+                    {
+                        let on = crate::android::all_files_access();
+                        ui.add_space(8.0);
+                        ui.heading("Phone storage");
+                        ui.separator();
+                        let mut want = on;
+                        let r = ui.checkbox(
+                            &mut want,
+                            "Use the phone's Documents, Download and other shared folders",
+                        );
+                        crate::locate::note(ui.ctx(), "settings.storage", r.rect);
+                        if want != on
+                            && let Err(e) = crate::android::open_all_files_settings()
+                        {
+                            self.state.status = format!("Couldn't open Android's settings: {e}");
+                        }
+                        ui.weak(if on {
+                            "On: open and save files anywhere on the phone (File › Open, the terminal, git). Android's \"All files access\" for PeroxIDE; turn it off there."
+                        } else {
+                            "Off: PeroxIDE sees only its own folders. Ticking this opens Android's \"All files access\" page: turn it on there for PeroxIDE, then come back."
+                        });
+                        // Android's page changes it while PeroxIDE waits: look again soon.
+                        ctx.request_repaint_after(Duration::from_secs(1));
+                    }
                     ui.add_space(8.0);
                     ui.heading("MCP server");
                     ui.separator();

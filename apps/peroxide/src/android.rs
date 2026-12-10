@@ -733,6 +733,81 @@ pub fn nsd_list() -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// Whether PeroxIDE may use the phone's shared storage (Documents, Download, …): Android's
+/// "All files access" for it (`Environment.isExternalStorageManager()`).
+#[allow(unsafe_code)]
+pub fn all_files_access() -> bool {
+    use jni::{jni_sig, jni_str};
+    let Some(app) = APP.get() else {
+        return false;
+    };
+    // SAFETY: the activity's VM pointer, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<bool> {
+        env.call_static_method(
+            jni_str!("android/os/Environment"),
+            jni_str!("isExternalStorageManager"),
+            jni_sig!("()Z"),
+            &[],
+        )?
+        .z()
+    })
+    .unwrap_or(false)
+}
+
+/// Opens Android's "All files access" page for PeroxIDE, where the person turns it on or
+/// off (an app can't change it itself).
+#[allow(unsafe_code)]
+pub fn open_all_files_settings() -> Result<(), String> {
+    use jni::objects::{JObject, JString, JValue};
+    use jni::{jni_sig, jni_str};
+    let app = APP.get().ok_or("no activity")?;
+    // SAFETY: the activity's VM and activity pointers, valid while the app runs.
+    let vm = unsafe { jni::JavaVM::from_raw(app.vm_as_ptr().cast()) };
+    vm.attach_current_thread(|env| -> jni::errors::Result<()> {
+        // SAFETY: a global reference held by the activity glue.
+        let activity = unsafe { JObject::from_raw(env, app.activity_as_ptr().cast()) };
+        let action = env.new_string("android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION")?;
+        let pkg = env
+            .call_method(
+                &activity,
+                jni_str!("getPackageName"),
+                jni_sig!("()Ljava/lang/String;"),
+                &[],
+            )?
+            .l()?;
+        let pkg = env.cast_local::<JString>(pkg)?.to_string();
+        let uri_text = env.new_string(format!("package:{pkg}"))?;
+        let uri = env
+            .call_static_method(
+                jni_str!("android/net/Uri"),
+                jni_str!("parse"),
+                jni_sig!("(Ljava/lang/String;)Landroid/net/Uri;"),
+                &[JValue::Object(&uri_text)],
+            )?
+            .l()?;
+        let intent = env.new_object(
+            jni_str!("android/content/Intent"),
+            jni_sig!("(Ljava/lang/String;Landroid/net/Uri;)V"),
+            &[JValue::Object(&action), JValue::Object(&uri)],
+        )?;
+        env.call_method(
+            &intent,
+            jni_str!("addFlags"),
+            jni_sig!("(I)Landroid/content/Intent;"),
+            &[JValue::Int(0x1000_0000)],
+        )?;
+        env.call_method(
+            &activity,
+            jni_str!("startActivity"),
+            jni_sig!("(Landroid/content/Intent;)V"),
+            &[JValue::Object(&intent)],
+        )?;
+        Ok(())
+    })
+    .map_err(|e| e.to_string())
+}
+
 /// Opens Developer options (Wireless debugging is in it).
 #[allow(unsafe_code)]
 pub fn open_developer_options() -> Result<(), String> {

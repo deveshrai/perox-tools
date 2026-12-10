@@ -190,6 +190,15 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 std::env::set_var("CARGO_HTTP_CAINFO", &ca);
                 std::env::set_var("GIT_SSL_CAINFO", &ca);
             }
+            // git finds its helpers (git-remote-https for clone and fetch) and templates
+            // from where it was started, and started through the system linker it reads
+            // that as /apex/com.android.runtime/bin: name its own folders.
+            let git = home.join("toolchain");
+            std::env::set_var("GIT_EXEC_PATH", git.join("libexec/git-core"));
+            // No templates come with it: an empty folder, so git doesn't warn on each clone.
+            let templates = git.join("share/git-core/templates");
+            let _ = std::fs::create_dir_all(&templates);
+            std::env::set_var("GIT_TEMPLATE_DIR", templates);
             if std::env::var_os("PEROXIDE_CONFIG_DIR").is_none() {
                 std::env::set_var("PEROXIDE_CONFIG_DIR", home.join(".config/peroxide"));
             }

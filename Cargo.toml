@@ -5,7 +5,7 @@ members = ["crates/*", "apps/*", "examples/*", "walkthroughs/*", "tools/*", "too
 default-members = ["crates/*", "apps/*", "examples/*", "walkthroughs/*", "tools/*"]
 
 [workspace.package]
-version = "0.8.21"
+version = "0.8.22"
 edition = "2024"
 rust-version = "1.100"
 license = "GPL-3.0-or-later"
@@ -125,4 +125,4 @@ winit = { path = "third_party/winit" }
 # The build letter: 0.8.5p is version 0.8.5, build p. Each preview (android/release.sh)
 # and each batch of fixes takes the next letter; shown in the IDE's title bar.
 [workspace.metadata.peroxide]
-build = "g"
+build = "h"

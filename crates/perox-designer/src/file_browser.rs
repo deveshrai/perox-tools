@@ -103,6 +103,27 @@ pub fn default_dir() -> PathBuf {
     projects
 }
 
+/// The phone's shared folders the browser offers (key, label, path): on Android, its
+/// storage, Documents and Download, once PeroxIDE may read them ("All files access").
+/// Elsewhere none: the system's own dialogs show them.
+pub fn shared_places() -> Vec<(&'static str, &'static str, PathBuf)> {
+    if !cfg!(target_os = "android") {
+        return Vec::new();
+    }
+    let root = PathBuf::from("/storage/emulated/0");
+    if std::fs::read_dir(&root).is_err() {
+        return Vec::new();
+    }
+    [
+        ("phone", "Phone", root.clone()),
+        ("documents", "Documents", root.join("Documents")),
+        ("download", "Download", root.join("Download")),
+    ]
+    .into_iter()
+    .filter(|(_, _, p)| p.is_dir())
+    .collect()
+}
+
 impl Browser {
     pub fn new(req: Request) -> Self {
         let dir = req
@@ -165,6 +186,15 @@ impl Browser {
                     at.push(("files.projects".into(), r.rect));
                     if r.clicked() {
                         go = Some(default_dir());
+                    }
+                    // Android: the phone's shared storage, when PeroxIDE may use it
+                    // (Settings › Phone storage).
+                    for (key, label, p) in shared_places() {
+                        let r = ui.button(label);
+                        at.push((format!("files.{key}"), r.rect));
+                        if r.clicked() {
+                            go = Some(p);
+                        }
                     }
                     ui.separator();
                     let mut acc = PathBuf::new();

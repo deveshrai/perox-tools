@@ -34,7 +34,13 @@ fn main() {
             .map(|b| vec![("assets/bundle/".to_string(), b.into())])
             .unwrap_or_default(),
         debuggable: true,
-        permissions: vec!["INTERNET".into(), "REQUEST_INSTALL_PACKAGES".into()],
+        // MANAGE_EXTERNAL_STORAGE: the phone's shared storage (Documents, Download), once
+        // the person turns on "All files access" (Settings › Phone storage).
+        permissions: vec![
+            "INTERNET".into(),
+            "REQUEST_INSTALL_PACKAGES".into(),
+            "MANAGE_EXTERNAL_STORAGE".into(),
+        ],
         // DEX=<classes.dex>: PeroxIDE's ApkProvider (android/java), which hands the APKs
         // it builds to Android's installer.
         dex: std::env::var_os("DEX").map(|p| std::fs::read(p).expect("DEX: couldn't read it")),
