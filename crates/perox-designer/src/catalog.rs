@@ -894,6 +894,7 @@ pub fn enum_type(prop: &str) -> Option<&'static str> {
         "overflow" => "TextOverflow",
         "image-fit" | "fit" => "ImageFit",
         "alignment" => "LayoutAlignment",
+        "accessible-role" => "AccessibleRole",
         "mouse-cursor" => "MouseCursor",
         "kind" => "StandardButtonKind",
         "flex-direction" => "FlexboxLayoutDirection",
@@ -923,6 +924,47 @@ pub const COMMON: &[PropSpec] = &[
     // Every element has one (a Path's steam, a Text that fades), not only rectangles.
     p("opacity", Float, "0 (invisible) to 1"),
     p("enabled", Bool, "(true) for widgets"),
+];
+
+/// What a screen reader says an element is (`accessible-role: button`) and calls it.
+pub const ACCESSIBILITY: &[PropSpec] = &[
+    p(
+        "accessible-role",
+        Choice(&[
+            "none",
+            "button",
+            "checkbox",
+            "combobox",
+            "groupbox",
+            "image",
+            "list",
+            "list-item",
+            "slider",
+            "spinbox",
+            "switch",
+            "radio-button",
+            "radio-group",
+            "tab",
+            "tab-list",
+            "tab-panel",
+            "text",
+            "text-input",
+            "table",
+            "tree",
+            "progress-indicator",
+            "navigation",
+            "main",
+            "search",
+            "region",
+        ]),
+        "What it is to a screen reader",
+    ),
+    p("accessible-label", Text, "What a screen reader calls it"),
+    p(
+        "accessible-description",
+        Text,
+        "More about it, read after the label",
+    ),
 ];
 
 /// Position of a child of a container without a layout.

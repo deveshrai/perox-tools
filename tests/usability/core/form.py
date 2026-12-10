@@ -11,7 +11,8 @@ import json, os, re, subprocess, time
 # `start` button).
 ENUM_PROPS = {"input-type", "horizontal-alignment", "vertical-alignment", "wrap", "overflow",
               "image-fit", "fit", "alignment", "mouse-cursor", "kind", "flex-direction",
-              "flex-wrap", "cross-axis-alignment", "cross-axis-self-alignment"}
+              "flex-wrap", "cross-axis-alignment", "cross-axis-self-alignment",
+              "accessible-role"}
 
 
 def unesc(v):
@@ -574,7 +575,16 @@ class FormReplay:
                 self.log("gap", f"{pkey(path)}: `{c['kind']}` isn't in the widgets palette or the components")
                 continue
             count = len(self.tree_at(parent_path)["children"])
-            self.s.drag(source, target)
+            try:
+                self.s.drag(source, target)
+            except NotOnScreen:
+                if not (isinstance(target, tuple) and str(target[0]).startswith("designer.element.")):
+                    raise
+                # Drawn when the drop point was picked, gone a moment later (its `if`
+                # applied, the canvas caught up): its parent's row in the Objects tree.
+                self.log("info", f"{pkey(parent_path)} left the canvas before the drop; dropped on its row in the Objects tree")
+                target = self.tree_target(parent_path)
+                self.s.drag(source, target)
             if len(self.tree_at(parent_path)["children"]) == count:
                 # Nothing added at all (rare, cause not found yet: about one drop in a
                 # few hundred, on macOS and Windows). Noted, then dropped again as a

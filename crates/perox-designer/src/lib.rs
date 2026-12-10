@@ -3296,6 +3296,25 @@ impl Designer {
                 });
             self.note_section("Size and layout", &r);
         }
+        // What a screen reader says it is: elements people use (a Rectangle made into a
+        // button), not layouts, which aren't drawn.
+        let access: Vec<PropSpec> = if geometry && !catalog::is_layout(&el.kind) {
+            catalog::ACCESSIBILITY.to_vec()
+        } else {
+            Vec::new()
+        };
+        if !access.is_empty() {
+            let set = access
+                .iter()
+                .any(|a| el.props.iter().any(|p| p.name == a.name));
+            let r = egui::CollapsingHeader::new("Accessibility")
+                .default_open(set)
+                .open(self.reveals(&access))
+                .show(ui, |ui| {
+                    self.prop_rows(ui, &c.name, &el, &path, &access, source, actions)
+                });
+            self.note_section("Accessibility", &r);
+        }
         // Properties in the file the catalog doesn't know (components, expressions).
         let other: Vec<PropSpec> = el
             .props
@@ -3304,6 +3323,7 @@ impl Designer {
                 !known
                     .iter()
                     .chain(&layout)
+                    .chain(&access)
                     .any(|k| k.name == p.name.as_str())
             })
             .map(|p| PropSpec {
@@ -4803,6 +4823,7 @@ pub fn expose_property_as(
         .flat_map(|k| k.props.iter())
         .chain(catalog::COMMON)
         .chain(catalog::FREE_CHILD)
+        .chain(catalog::ACCESSIBILITY)
         .find(|p| p.name == prop);
     let ty = spec
         .and_then(catalog::slint_type)
