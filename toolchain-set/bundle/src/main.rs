@@ -99,6 +99,15 @@ fn samples(root: &Path, out: &Path) -> Res<()> {
         &std::fs::read_to_string(&ws_path).map_err(io(&ws_path))?,
         &ws_path,
     )?;
+    // Per-crate build settings (an app's heavy crates optimised in debug builds): each
+    // sample gets those of the crates it uses.
+    let dev_profiles = ws
+        .get("profile")
+        .and_then(|p| p.get("dev"))
+        .and_then(|d| d.get("package"))
+        .and_then(|p| p.as_table())
+        .cloned()
+        .unwrap_or_default();
     let ws = ws
         .get("workspace")
         .and_then(|w| w.as_table())
@@ -164,10 +173,51 @@ fn samples(root: &Path, out: &Path) -> Res<()> {
                 ));
             }
         }
+        let lock = to.join("Cargo.lock");
+        let used = locked_names(&std::fs::read_to_string(&lock).map_err(io(&lock))?, &lock)?;
+        let profiles = dev_profiles_for(&dev_profiles, &used);
+        if !profiles.is_empty() {
+            let text = std::fs::read_to_string(&m).map_err(io(&m))? + &profiles;
+            std::fs::write(&m, text).map_err(io(&m))?;
+        }
         names.push(name);
     }
     println!("  samples: {}", names.join(", "));
     Ok(())
+}
+
+/// The package names in a Cargo.lock.
+fn locked_names(lock: &str, what: &Path) -> Res<std::collections::BTreeSet<String>> {
+    Ok(table(lock, what)?
+        .get("package")
+        .and_then(|p| p.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|p| p.get("name")?.as_str().map(str::to_owned))
+        .collect())
+}
+
+/// The workspace's `[profile.dev.package.<crate>]` sections for the crates in `used`, as
+/// TOML to add to a sample's manifest ("" if none): only those, as cargo warns about
+/// one that names a crate the project doesn't have.
+fn dev_profiles_for(profiles: &toml::Table, used: &std::collections::BTreeSet<String>) -> String {
+    let mut out = String::new();
+    for (name, settings) in profiles.iter().filter(|(n, _)| used.contains(*n)) {
+        let Some(settings) = settings.as_table() else {
+            continue;
+        };
+        out.push_str(&format!("\n[profile.dev.package.{name}]\n"));
+        for (k, v) in settings {
+            out.push_str(&format!("{k} = {v}\n"));
+        }
+    }
+    if !out.is_empty() {
+        out.insert_str(
+            0,
+            "\n# Optimised even in debug builds (from PeroxIDE's workspace).",
+        );
+    }
+    out
 }
 
 /// PeroxIDE's copies of the crates it patches (sdk/third_party), as a standalone app does.
@@ -1073,6 +1123,25 @@ fn crates(root: &Path, out: &Path) -> Res<()> {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn samples_get_the_dev_profiles_of_crates_they_use() {
+        let profiles: toml::Table = toml::from_str(
+            "[candle-core]\nopt-level = 3\noverflow-checks = false\n[tract-core]\nopt-level = 3\n",
+        )
+        .unwrap();
+        let used = ["candle-core".to_owned(), "serde".to_owned()].into();
+        let got = super::dev_profiles_for(&profiles, &used);
+        assert!(
+            got.contains(
+                "[profile.dev.package.candle-core]\nopt-level = 3\noverflow-checks = false\n"
+            ),
+            "{got}"
+        );
+        assert!(!got.contains("tract"), "{got}");
+        assert_eq!(super::dev_profiles_for(&profiles, &Default::default()), "");
+    }
+
     use super::*;
 
     /// perox-ui as the repository has it builds in its fonts; its `src` alone (what the
