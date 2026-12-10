@@ -6,6 +6,14 @@ what goes wrong is a failure. Then the result is compared with the original."""
 import json, os, re, subprocess, time
 
 
+# The choice properties (the designer's catalog::enum_type): a bare value is one of
+# their choices even when an element has that name (`alignment: start` beside a
+# `start` button).
+ENUM_PROPS = {"input-type", "horizontal-alignment", "vertical-alignment", "wrap", "overflow",
+              "image-fit", "fit", "alignment", "mouse-cursor", "kind", "flex-direction",
+              "flex-wrap", "cross-axis-alignment", "cross-axis-self-alignment"}
+
+
 def unesc(v):
     """`\\u{b7}` read as `·`: the same string (Android types the escape, adb's input
     being ASCII only)."""
@@ -143,6 +151,10 @@ class FormReplay:
         have = self.tree_at(path)["props"].get(name)
         if have is not None and have.replace(" ", "") == value.replace(" ", ""):
             return True
+        if have is not None and name in ENUM_PROPS and have.rsplit(".", 1)[-1] == value.rsplit(".", 1)[-1]:
+            # The designer writes `LayoutAlignment.start` when the form has an element
+            # called `start`: the same choice.
+            return True
         if not self.has_field(name):
             self.log("gap", f"{pkey(path)} {kind}.{name}: no field in the inspector (value {value})")
             return False
@@ -185,7 +197,8 @@ class FormReplay:
         # A colour's name (`fill: transparent`) is a brush, set as an expression: a colour
         # field opens a picker, not a list of choices.
         colour = value in COLOUR_NAMES
-        if not colour and ((re.match(r"^[a-z][a-z0-9-]*$", value) and value not in names)
+        if not colour and ((re.match(r"^[a-z][a-z0-9-]*$", value)
+                            and (value not in names or name in ENUM_PROPS))
                            or re.match(r"^[A-Z]\w*\.[a-z0-9-]+$", value)):
             choice = value.rsplit(".", 1)[-1]
             self.s.click(f"designer.field.{name}", settle=0.3)
