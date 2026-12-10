@@ -258,12 +258,12 @@ export component MainWindow inherits Window {
                 msg_list := ListView {
                     // Follows the answer as it's written, unless you've scrolled up to read.
                     property <bool> at-bottom: true;
-                    changed viewport-y => {
-                        self.at-bottom = self.viewport-y <= self.visible-height - self.viewport-height + 40px;
+                    changed content-y => {
+                        self.at-bottom = self.content-y <= self.visible-height - self.content-height + 40px;
                     }
-                    changed viewport-height => {
+                    changed content-height => {
                         if (self.at-bottom) {
-                            self.viewport-y = min(0px, self.visible-height - self.viewport-height);
+                            self.content-y = min(0px, self.visible-height - self.content-height);
                         }
                     }
                     vertical-stretch: 1;

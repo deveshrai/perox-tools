@@ -125,6 +125,23 @@ fn android_main(app: winit::platform::android::activity::AndroidApp) {
                 format!("{}:{}:{system}", ours.display(), cargo_bin.display()),
             );
             std::env::set_var("CARGO_HOME", home.join(".cargo"));
+            // Every build's compiling (build scripts, which cargo runs) in PeroxIDE's own
+            // storage, the one place Android lets it start programs from: a project in
+            // the phone's Documents (shared storage) would fail at its first build script.
+            // The template apps' config names the same folder; the project's target/
+            // still gets what's built.
+            std::env::set_var(
+                "CARGO_BUILD_BUILD_DIR",
+                home.join(".cargo/build/peroxide-apps"),
+            );
+            // As many compilers at once as memory allows: Android stops an app whose
+            // memory (with the programs it starts) passes about half the phone's RAM,
+            // and cargo would start one compiler per core, a big crate's taking over a GB.
+            if std::env::var_os("CARGO_BUILD_JOBS").is_none() {
+                let jobs = android::build_jobs();
+                log::info!("cargo builds {jobs} crates at once");
+                std::env::set_var("CARGO_BUILD_JOBS", jobs.to_string());
+            }
             std::env::set_var("ENV", home.join(".shrc"));
             // What the APK carries, unpacked here: toolchain/, sdk/, crates/.
             std::env::set_var("PEROXIDE_BUNDLE", &home);

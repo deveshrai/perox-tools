@@ -4,13 +4,17 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use eframe::egui;
 use notify::{EventKind, RecursiveMode, Watcher as _};
 
 pub struct Watcher {
-    _watcher: notify::RecommendedWatcher,
+    watcher: Arc<Mutex<notify::RecommendedWatcher>>,
+    /// The project's top-level folders being watched (all but `target` and `.git`).
+    watched: Arc<Mutex<BTreeSet<PathBuf>>>,
+    root: PathBuf,
     rx: Receiver<notify::Result<notify::Event>>,
     changed: BTreeSet<PathBuf>,
     structure_changed: bool,
@@ -67,15 +71,53 @@ impl Watcher {
             }
         })
         .ok()?;
-        watcher.watch(root, RecursiveMode::Recursive).ok()?;
-        Some(Self {
-            _watcher: watcher,
+        // The project folder itself; its folders (each a walk of all it holds) on another
+        // thread: on a phone's shared storage that walk takes seconds, and Android closes
+        // an app that doesn't answer for 5.
+        watcher.watch(root, RecursiveMode::NonRecursive).ok()?;
+        let w = Self {
+            watcher: Arc::new(Mutex::new(watcher)),
+            watched: Arc::default(),
+            root: root.to_owned(),
             rx,
             changed: BTreeSet::new(),
             structure_changed: false,
             quiet_since: None,
             ctx,
-        })
+        };
+        w.watch_new_folders();
+        Some(w)
+    }
+
+    /// Watches the project's top-level folders not watched yet (all of each), on another
+    /// thread. `target` (builds) and `.git` aren't: their changes are never wanted, and
+    /// a build's `target` holds tens of thousands of folders.
+    fn watch_new_folders(&self) {
+        let (watcher, watched, root) = (
+            Arc::clone(&self.watcher),
+            Arc::clone(&self.watched),
+            self.root.clone(),
+        );
+        let _ = std::thread::Builder::new()
+            .name("watch-folders".into())
+            .spawn(move || {
+                let dirs = std::fs::read_dir(&root)
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .filter(|e| e.file_type().is_ok_and(|t| t.is_dir()))
+                    .map(|e| e.path())
+                    .filter(|p| !ignored(&p.join("x"), &root));
+                for dir in dirs {
+                    let new = watched
+                        .lock()
+                        .map(|mut w| w.insert(dir.clone()))
+                        .unwrap_or(false);
+                    if new && let Ok(mut w) = watcher.lock() {
+                        let _ = w.watch(&dir, RecursiveMode::Recursive);
+                    }
+                }
+            });
     }
 
     /// Collects events; returns them once things have been quiet for a moment.
@@ -106,6 +148,10 @@ impl Watcher {
             return None;
         }
         self.quiet_since = None;
+        if self.structure_changed {
+            // A folder made at the top (a new crate, `docs`): watch it too.
+            self.watch_new_folders();
+        }
         Some(Changes {
             files: std::mem::take(&mut self.changed),
             structure: std::mem::take(&mut self.structure_changed),
@@ -137,6 +183,37 @@ mod tests {
         let changes = seen.expect("an event within 5 s");
         assert!(
             changes.files.contains(&root.join("src/a.rs")),
+            "{:?}",
+            changes.files
+        );
+    }
+
+    /// A folder made at the top after the project opened is watched too.
+    #[test]
+    fn sees_a_file_in_a_new_folder() {
+        let dir = std::env::temp_dir().join(format!("perox-watch-new-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let root = perox_build::canonical(&dir);
+        let mut w = Watcher::new(&root, egui::Context::default()).expect("watcher");
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::create_dir_all(root.join("docs")).unwrap();
+        let mut poll = |what: &str| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(100));
+                if let Some(c) = w.poll(&root) {
+                    return c;
+                }
+            }
+            panic!("no event for {what} within 5 s");
+        };
+        assert!(poll("the new folder").structure);
+        std::thread::sleep(Duration::from_millis(300));
+        std::fs::write(root.join("docs/a.md"), "one").unwrap();
+        let changes = poll("a file in it");
+        let _ = std::fs::remove_dir_all(&dir);
+        assert!(
+            changes.files.contains(&root.join("docs/a.md")),
             "{:?}",
             changes.files
         );

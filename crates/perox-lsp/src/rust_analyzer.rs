@@ -89,11 +89,14 @@ fn cargo_options(root: &Path) -> Value {
 }
 
 /// The environment rust-analyzer's own cargo runs need: for PeroxIDE apps, which share
-/// their compiled libraries, the shared build folder of its own.
+/// their compiled libraries, the shared build folder of its own. On Android every
+/// project builds in a shared folder (PeroxIDE sets `CARGO_BUILD_BUILD_DIR`: programs
+/// start only from its own storage), so rust-analyzer always gets its own there.
 pub fn analyzer_env(root: &Path) -> Option<(&'static str, &'static str)> {
-    std::fs::read_to_string(root.join(".cargo").join("config.toml"))
-        .is_ok_and(|c| c.contains("build/peroxide-apps"))
-        .then_some(("CARGO_BUILD_BUILD_DIR", ANALYZER_BUILD_DIR))
+    (cfg!(target_os = "android")
+        || std::fs::read_to_string(root.join(".cargo").join("config.toml"))
+            .is_ok_and(|c| c.contains("build/peroxide-apps")))
+    .then_some(("CARGO_BUILD_BUILD_DIR", ANALYZER_BUILD_DIR))
 }
 
 /// Where rust-analyzer's own checks build: `target/rust-analyzer`, as with `targetDir`.

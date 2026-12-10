@@ -733,6 +733,22 @@ pub fn nsd_list() -> Vec<String> {
     .unwrap_or_default()
 }
 
+/// How many crates cargo compiles at once on this device: what fits in the memory
+/// Android lets PeroxIDE use (about half the RAM, the IDE and rust-analyzer included),
+/// at most one per core.
+pub fn build_jobs() -> usize {
+    let total_kb = std::fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|m| {
+            m.lines()
+                .find_map(|l| l.strip_prefix("MemTotal:"))
+                .and_then(|v| v.trim().trim_end_matches("kB").trim().parse::<u64>().ok())
+        })
+        .unwrap_or(8 << 20);
+    let cores = std::thread::available_parallelism().map_or(4, usize::from);
+    perox_build::cache::jobs_for_memory(total_kb, cores)
+}
+
 /// Whether PeroxIDE may use the phone's shared storage (Documents, Download, …): Android's
 /// "All files access" for it (`Environment.isExternalStorageManager()`).
 #[allow(unsafe_code)]

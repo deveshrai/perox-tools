@@ -27,6 +27,17 @@ pub const KEEP_INCREMENTAL: usize = 2;
 /// On Android, the most PeroxIDE, its toolchain and its caches take, together.
 pub const ANDROID_LIMIT: u64 = 8 << 30;
 
+/// How many crates cargo may compile at once with `total_kb` of RAM and `cores` on
+/// Android, which stops an app whose memory (with the programs it starts) passes about
+/// half the RAM: that half, less 1.5 GB for the IDE and rust-analyzer, at 1.25 GB per
+/// compiler (a big crate takes over a GB). At least 1, at most one per core.
+pub fn jobs_for_memory(total_kb: u64, cores: usize) -> usize {
+    const GB: u64 = 1 << 20; // in kB
+    let budget = (total_kb / 2).saturating_sub(GB * 3 / 2);
+    let jobs = usize::try_from(budget / (GB * 5 / 4)).unwrap_or(1);
+    jobs.clamp(1, cores.max(1))
+}
+
 /// The shared build folder (`$CARGO_HOME/build`), holding `peroxide-apps` and
 /// `peroxide-apps-analyzer`.
 pub fn root() -> Option<PathBuf> {
@@ -244,6 +255,15 @@ pub fn trim_to(root: &Path, budget: u64, extra: &[PathBuf]) -> Trimmed {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn jobs_fit_the_memory() {
+        // A Pixel 9 (12 GB, 8 cores): 3. Small phones: 1. Plenty: one per core.
+        assert_eq!(jobs_for_memory(11_848_804, 8), 3);
+        assert_eq!(jobs_for_memory(4 << 20, 8), 1);
+        assert_eq!(jobs_for_memory(64 << 20, 8), 8);
+    }
+
     use super::*;
     use std::time::Duration;
 
