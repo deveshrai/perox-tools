@@ -485,7 +485,9 @@ class FormReplay:
             # Placed freely: anywhere in it that isn't inside a child it would go into.
             inside = []
             for i in seen:
-                if kids[i] in CONTAINERS:
+                # A project component (AdaptiveNav filling the window) takes a drop on it
+                # into its own @children, as a container does.
+                if kids[i] in CONTAINERS or kids[i] in self.components():
                     try:
                         inside.append(self.s.rect(f"designer.element.{pkey(parent_path + [i])}"))
                     except Exception:
