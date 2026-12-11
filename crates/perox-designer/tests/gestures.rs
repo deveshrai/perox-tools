@@ -2079,3 +2079,28 @@ fn a_list_with_details_is_shown_by_size() {
     assert!(diags.is_empty(), "{diags:?}");
     assert!(h.designer.breakpoint().is_some());
 }
+
+#[test]
+fn select_all_selects_the_elements_beside_the_selected_one() {
+    let mut h = Harness::new(FORM);
+    let a = h.rect(&[0, 0]);
+    h.click(a.center());
+    assert_eq!(h.designer.selected, Some(vec![0, 0]));
+    let cmd = Modifiers {
+        mac_cmd: cfg!(target_os = "macos"),
+        ctrl: !cfg!(target_os = "macos"),
+        command: true,
+        ..Modifiers::NONE
+    };
+    let ev = |pressed| Event::Key {
+        key: egui::Key::A,
+        physical_key: None,
+        pressed,
+        repeat: false,
+        modifiers: cmd,
+    };
+    h.frame(vec![ev(true)]);
+    h.frame(vec![ev(false)]);
+    assert_eq!(h.designer.selected, Some(vec![0, 0]));
+    assert_eq!(h.designer.multi, vec![vec![0, 1]]);
+}

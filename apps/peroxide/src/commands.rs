@@ -89,6 +89,8 @@ pub struct AppState {
     pub new_file_requested: bool,
     /// New Inherited Form…: the forms to pick a base from, while the picker is open.
     pub inherit_picker: Option<Vec<(String, std::path::PathBuf)>>,
+    /// An Edit menu item to carry out on the next frame (see edit.rs).
+    pub edit_request: Option<&'static str>,
     pub ctx: egui::Context,
 }
 
@@ -123,6 +125,7 @@ impl AppState {
             new_form_requested: None,
             new_file_requested: false,
             inherit_picker: None,
+            edit_request: None,
             ctx,
             settings,
             mcp,

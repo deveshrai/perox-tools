@@ -89,6 +89,8 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 
 # Android (local port, not pushed): NativeActivity, no Java of our own.
 [target.'cfg(not(target_os = "android"))'.dependencies]
+# The Edit menu's Paste reads the clipboard (eframe's copy of it isn't public).
+arboard = { version = "3.7", default-features = false }
 eframe = { workspace = true, features = ["accesskit", "wayland", "x11", "web_screen_reader"] }
 
 [target.'cfg(target_os = "android")'.dependencies]

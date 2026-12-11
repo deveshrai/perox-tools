@@ -45,6 +45,8 @@ pub struct PeroxApp {
     intro: Option<crate::intro::Intro>,
     /// The icon, for the About box.
     about_icon: Option<egui::TextureHandle>,
+    /// Where the Edit menu sends its keys.
+    edit_target: crate::edit::Target,
     /// File › New App…: the template picked, while the picker is open.
     new_app: Option<usize>,
 }
@@ -58,6 +60,7 @@ impl PeroxApp {
         let mut bus = CommandBus::new();
         commands::register(&mut bus);
         ide::register(&mut bus);
+        crate::edit::register(&mut bus);
         crate::testing::register(&mut bus);
         crate::debug::register(&mut bus);
         crate::git::register(&mut bus);
@@ -89,6 +92,7 @@ impl PeroxApp {
             mcp_page: McpPage::default(),
             intro: None,
             about_icon: None,
+            edit_target: Default::default(),
             new_app: None,
             browser: None,
         };
@@ -412,6 +416,28 @@ impl PeroxApp {
                 item(ui, actions, "app.quit");
             });
             crate::locate::note(ui.ctx(), "menu.File", r.response.rect);
+            let r = ui.menu_button("Edit", |ui| {
+                for group in [
+                    &["edit.undo", "edit.redo"][..],
+                    &["edit.cut", "edit.copy", "edit.paste", "edit.delete"],
+                    &["edit.select_all", "edit.duplicate"],
+                    &[
+                        "edit.find",
+                        "edit.replace",
+                        "edit.find_next",
+                        "edit.find_previous",
+                    ],
+                    &["edit.toggle_comment", "edit.indent", "edit.outdent"],
+                ] {
+                    if group[0] != "edit.undo" {
+                        ui.separator();
+                    }
+                    for id in group {
+                        item(ui, actions, id);
+                    }
+                }
+            });
+            crate::locate::note(ui.ctx(), "menu.Edit", r.response.rect);
             let r = ui.menu_button("Go", |ui| {
                 item(ui, actions, "view.quick_open");
                 item(ui, actions, "editor.goto_line_prompt");
@@ -1461,19 +1487,39 @@ impl PeroxApp {
 }
 
 impl eframe::App for PeroxApp {
+    /// The Edit menu's keys, for what had the keyboard (edit.rs).
+    ///
     /// Android: the strips the system bars and a desktop window's caption bar cover
     /// are egui's safe area, so windows (Settings, dialogs) open and stay below them;
-    /// the panels leave them empty themselves (`android::reserve_system_bars`).
-    #[cfg(target_os = "android")]
+    /// the panels leave them empty themselves (`android::reserve_system_bars`). A
+    /// keyboard's Ctrl+V pastes Android's clipboard (egui has no clipboard there).
     fn raw_input_hook(&mut self, ctx: &egui::Context, raw_input: &mut egui::RawInput) {
-        crate::android::log_input(raw_input);
-        let (top, bottom) = crate::android::insets(ctx);
-        raw_input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
-            left: 0.0,
-            right: 0.0,
-            top,
-            bottom,
-        }));
+        self.edit_target.frame(ctx, &mut self.state, raw_input);
+        #[cfg(target_os = "android")]
+        {
+            crate::android::log_input(raw_input);
+            let (top, bottom) = crate::android::insets(ctx);
+            raw_input.safe_area_insets = Some(egui::SafeAreaInsets(egui::epaint::MarginF32 {
+                left: 0.0,
+                right: 0.0,
+                top,
+                bottom,
+            }));
+            let paste_key = raw_input.events.iter().any(|e| {
+                matches!(e, egui::Event::Key { key: egui::Key::V, pressed: true, modifiers, .. }
+                    if modifiers.command && !modifiers.shift)
+            });
+            let pasted = raw_input
+                .events
+                .iter()
+                .any(|e| matches!(e, egui::Event::Paste(_)));
+            if paste_key
+                && !pasted
+                && let Some(text) = crate::android::clipboard_text()
+            {
+                raw_input.events.push(egui::Event::Paste(text));
+            }
+        }
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
@@ -1497,6 +1543,13 @@ impl eframe::App for PeroxApp {
             self.state.settings.save();
         }
         self.frame_ui(ui);
+        // Android: what Copy and Cut put on egui's clipboard goes on the system's.
+        #[cfg(target_os = "android")]
+        for c in ctx.output(|o| o.commands.clone()) {
+            if let egui::OutputCommand::CopyText(text) = c {
+                crate::android::set_clipboard_text(&text);
+            }
+        }
         // The on-screen keyboard only for a tap on a text field (see android.rs).
         #[cfg(target_os = "android")]
         crate::android::soft_keyboard(ui.ctx(), self.state.settings.android.on_screen_keyboard);

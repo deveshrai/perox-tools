@@ -35,8 +35,34 @@ pub const BINDINGS: &[(KeyboardShortcut, &str)] = &[
     (KeyboardShortcut::new(Modifiers::NONE, Key::F2), "editor.rename_prompt"),
 ];
 
+/// The Edit menu's keys: the focused widget (the code editor, the form designer, a text
+/// field) handles them itself, so they're shown in the menu but not taken here. The menu
+/// sends the same key to whatever had the keyboard.
+#[rustfmt::skip]
+pub const WIDGET_KEYS: &[(KeyboardShortcut, &str)] = &[
+    (KeyboardShortcut::new(CMD_SHIFT, Key::Z), "edit.redo"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::Z), "edit.undo"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::X), "edit.cut"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::C), "edit.copy"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::V), "edit.paste"),
+    (KeyboardShortcut::new(Modifiers::NONE, Key::Delete), "edit.delete"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::A), "edit.select_all"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::D), "edit.duplicate"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::F), "edit.find"),
+    (KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::ALT), Key::F), "edit.replace"),
+    (KeyboardShortcut::new(Modifiers::NONE, Key::F3), "edit.find_next"),
+    (KeyboardShortcut::new(Modifiers::SHIFT, Key::F3), "edit.find_previous"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::Slash), "edit.toggle_comment"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::CloseBracket), "edit.indent"),
+    (KeyboardShortcut::new(Modifiers::COMMAND, Key::OpenBracket), "edit.outdent"),
+];
+
 pub fn shortcut_for(id: &str) -> Option<KeyboardShortcut> {
-    BINDINGS.iter().find(|(_, c)| *c == id).map(|(s, _)| *s)
+    BINDINGS
+        .iter()
+        .chain(WIDGET_KEYS)
+        .find(|(_, c)| *c == id)
+        .map(|(s, _)| *s)
 }
 
 /// Commands whose shortcuts were pressed this frame (consumed, so widgets don't also see them).

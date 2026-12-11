@@ -120,6 +120,12 @@ class FormReplay:
             t = t["children"][i]
         return t
 
+    def has_children(self, path):
+        try:
+            return bool(self.tree_at(path)["children"])
+        except (IndexError, KeyError):
+            return False
+
     # Selecting
 
     def select(self, path):
@@ -487,7 +493,10 @@ class FormReplay:
             for i in seen:
                 # A project component (AdaptiveNav filling the window) takes a drop on it
                 # into its own @children, as a container does.
-                if kids[i] in CONTAINERS or kids[i] in self.components():
+                # So does any child with children of its own (an Image holding a
+                # gesture handler's TouchArea, over the whole stage).
+                if (kids[i] in CONTAINERS or kids[i] in self.components()
+                        or self.has_children(parent_path + [i])):
                     try:
                         inside.append(self.s.rect(f"designer.element.{pkey(parent_path + [i])}"))
                     except Exception:

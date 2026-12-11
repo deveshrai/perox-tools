@@ -12,6 +12,7 @@ mod commands;
 mod debug;
 mod devices;
 mod docs;
+mod edit;
 // PeroxIDE's own Open/Save window, shared with the designer.
 use perox_designer::file_browser;
 mod git;

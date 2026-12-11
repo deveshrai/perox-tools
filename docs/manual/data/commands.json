@@ -2118,6 +2118,136 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Copies the selection (text, or the designer's selected elements as .slint) to the clipboard.",
+      "id": "edit.copy",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+C",
+      "shortcut_mac": "⌘C",
+      "title": "Copy"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Cuts the selection (text, or the designer's selected elements) to the clipboard.",
+      "id": "edit.cut",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+X",
+      "shortcut_mac": "⌘X",
+      "title": "Cut"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Deletes the selection: text after the cursor, or the designer's selected elements.",
+      "id": "edit.delete",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Delete",
+      "shortcut_mac": "Delete",
+      "title": "Delete"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "In the form designer, copies the selected elements in place. In the code editor, adds the next occurrence of the selection to the selections.",
+      "id": "edit.duplicate",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+D",
+      "shortcut_mac": "⌘D",
+      "title": "Duplicate"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Opens the code editor's find bar.",
+      "id": "edit.find",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+F",
+      "shortcut_mac": "⌘F",
+      "title": "Find…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Goes to the next match of the find bar's text.",
+      "id": "edit.find_next",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F3",
+      "shortcut_mac": "F3",
+      "title": "Find Next"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Goes to the previous match of the find bar's text.",
+      "id": "edit.find_previous",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Shift+F3",
+      "shortcut_mac": "⇧F3",
+      "title": "Find Previous"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Indents the selected lines in the code editor.",
+      "id": "edit.indent",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+CloseBracket",
+      "shortcut_mac": "⌘]",
+      "title": "Indent"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Outdents the selected lines in the code editor.",
+      "id": "edit.outdent",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+OpenBracket",
+      "shortcut_mac": "⌘[",
+      "title": "Outdent"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Pastes the clipboard's text: into the code editor or a text field at the cursor, or as elements into the designer's selection.",
+      "id": "edit.paste",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+V",
+      "shortcut_mac": "⌘V",
+      "title": "Paste"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Redoes the last undone edit in a file (default: the active one).",
       "id": "edit.redo",
       "params": {
@@ -2129,9 +2259,48 @@
         },
         "type": "object"
       },
-      "shortcut": null,
-      "shortcut_mac": null,
+      "shortcut": "Ctrl+Shift+Z",
+      "shortcut_mac": "⇧⌘Z",
       "title": "Redo"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Opens the code editor's find bar with replacing.",
+      "id": "edit.replace",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Alt+F",
+      "shortcut_mac": "⌥⌘F",
+      "title": "Replace…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Selects all the text, or in the form designer every element beside the selected one.",
+      "id": "edit.select_all",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+A",
+      "shortcut_mac": "⌘A",
+      "title": "Select All"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Comments out the selected lines in the code editor, or uncomments them.",
+      "id": "edit.toggle_comment",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Slash",
+      "shortcut_mac": "⌘/",
+      "title": "Toggle Comment"
     },
     {
       "access": "edit",
@@ -2147,8 +2316,8 @@
         },
         "type": "object"
       },
-      "shortcut": null,
-      "shortcut_mac": null,
+      "shortcut": "Ctrl+Z",
+      "shortcut_mac": "⌘Z",
       "title": "Undo"
     },
     {

@@ -1482,6 +1482,10 @@ impl Designer {
             out
         });
         let duplicate = ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::D));
+        if ui.input_mut(|i| i.consume_key(egui::Modifiers::COMMAND, egui::Key::A)) {
+            self.select_all();
+            return;
+        }
         if copy || cut || duplicate {
             if let Some(text) = self.copy_selection(source) {
                 ui.ctx().copy_text(text.clone());
@@ -1521,6 +1525,34 @@ impl Designer {
         }
         if redo {
             actions.push(Action::Redo);
+        }
+    }
+
+    /// Select All: every element beside the selected one (in the same parent), or the
+    /// form's top-level elements when nothing (or the form itself) is selected.
+    pub fn select_all(&mut self) {
+        let parent = match &self.selected {
+            Some(p) if !p.is_empty() => p[..p.len() - 1].to_vec(),
+            _ => Vec::new(),
+        };
+        let Some(n) = self
+            .current()
+            .and_then(|c| c.at(&parent))
+            .map(|e| e.children.len())
+        else {
+            return;
+        };
+        let paths: Vec<Vec<usize>> = (0..n)
+            .map(|i| {
+                let mut q = parent.clone();
+                q.push(i);
+                q
+            })
+            .collect();
+        if let Some((first, rest)) = paths.split_first() {
+            self.selected = Some(first.clone());
+            self.multi = rest.to_vec();
+            self.keep_multi = true;
         }
     }
 
