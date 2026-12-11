@@ -3287,6 +3287,8 @@ impl Designer {
         if geometry && parent_kind.as_deref() == Some("FlexboxLayout") {
             layout.extend_from_slice(catalog::FLEX_CHILD);
         }
+        // Once only: a part that declares its own `enabled` has it in Properties.
+        layout.retain(|l| !known.iter().any(|k| k.name == l.name));
         if !layout.is_empty() {
             let r = egui::CollapsingHeader::new("Size and layout")
                 .default_open(free_child || part_root)
@@ -3299,7 +3301,11 @@ impl Designer {
         // What a screen reader says it is: elements people use (a Rectangle made into a
         // button), not layouts, which aren't drawn.
         let access: Vec<PropSpec> = if geometry && !catalog::is_layout(&el.kind) {
-            catalog::ACCESSIBILITY.to_vec()
+            catalog::ACCESSIBILITY
+                .iter()
+                .filter(|a| !known.iter().any(|k| k.name == a.name))
+                .cloned()
+                .collect()
         } else {
             Vec::new()
         };
