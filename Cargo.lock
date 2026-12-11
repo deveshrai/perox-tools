@@ -7023,6 +7023,7 @@ name = "peroxide"
 version = "0.8.22"
 dependencies = [
  "android_logger",
+ "arboard",
  "chrono",
  "directories",
  "eframe",
