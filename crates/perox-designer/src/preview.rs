@@ -341,6 +341,12 @@ impl Preview {
     ) -> Option<&TextureHandle> {
         let window = self.window.clone()?;
         slint::platform::update_timers_and_animations();
+        // No bigger than the GPU takes in one texture (8192 on many): a form zoomed in
+        // far, on a scaled screen, is drawn less sharp rather than failing.
+        let most = ctx.input(|i| i.max_texture_side).max(1) as f32;
+        let scale = scale
+            .min(most / size.x.max(1.0))
+            .min(most / size.y.max(1.0));
         let px = (
             (size.x * scale).round().max(1.0) as u32,
             (size.y * scale).round().max(1.0) as u32,
