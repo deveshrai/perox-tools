@@ -276,7 +276,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a desktop, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
+      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a Mac, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
       "id": "build.package",
       "params": {
         "properties": {
@@ -310,7 +310,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on this computer: builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.",
+      "description": "Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on a Mac (not yet on Windows or Linux): builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.",
       "id": "build.package_android",
       "params": {
         "properties": {

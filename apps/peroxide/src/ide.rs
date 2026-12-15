@@ -758,6 +758,10 @@ fn start_package(
     }))
 }
 
+/// Where an APK can be made from a desktop: macOS, where it's been tried. Windows and
+/// Linux hosts wait until it's tested there (their NDK file names differ).
+pub const APK_FROM_DESKTOP: bool = matches!(perox_platform::OS, perox_platform::Os::MacOs);
+
 /// Package App with an APK, on a desktop: builds the app's library for Android.
 fn start_android_package(
     s: &mut AppState,
@@ -767,6 +771,11 @@ fn start_android_package(
     formats: Vec<perox_package::Format>,
 ) -> Result<Value, CommandError> {
     use perox_build::ndk;
+    if !APK_FROM_DESKTOP {
+        return Err(err(
+            "Making an Android APK on Windows or Linux isn't available yet (it works on a Mac, and in PeroxIDE on Android).",
+        ));
+    }
     if info.console {
         return Err(err(format!(
             "{} is a console program: an APK is for windowed apps.",
@@ -2996,7 +3005,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("build.package_android", "Package for Android (APK)", Access::Execute)
-                .description("Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on this computer: builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.")
+                .description("Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on a Mac (not yet on Windows or Linux): builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.")
                 .params(json!({ "type": "object", "properties": {
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
                 } })),
@@ -3010,7 +3019,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("build.package", "Package App…", Access::Execute)
-                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a desktop, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
+                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a Mac, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
                 .params(json!({ "type": "object", "properties": {
                     "formats": { "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`, `apk`); default: every one this system can make", "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip", "apk"] } },
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
@@ -3387,6 +3396,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
     ];
+    // Not offered where it hasn't been tried (APK_FROM_DESKTOP).
+    let commands = commands
+        .into_iter()
+        .filter(|(spec, _)| spec.id != "build.package_android" || APK_FROM_DESKTOP);
     for (spec, h) in commands {
         bus.register(spec, h)
             .expect("ide command ids are valid and unique");

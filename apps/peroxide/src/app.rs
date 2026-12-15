@@ -541,7 +541,7 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "project.details");
                 item(ui, actions, "build.package");
-                if perox_platform::OS != perox_platform::Os::Android {
+                if crate::ide::APK_FROM_DESKTOP {
                     item(ui, actions, "build.package_android");
                 }
                 item(ui, actions, "build.export");
