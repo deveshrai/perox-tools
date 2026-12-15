@@ -1008,7 +1008,14 @@ fn llvm_tools_find_llvm(dir: &Path) -> Res<()> {
                     return Err(format!("{cmd} failed on {}", exe.display()));
                 }
             }
+            // rust-lld is a driver: it answers once told which linker to be.
+            let flavor: &[&str] = if tool == "rust-lld" {
+                &["-flavor", "gnu"]
+            } else {
+                &[]
+            };
             let ok = Command::new(&exe)
+                .args(flavor)
                 .arg("--version")
                 .output()
                 .is_ok_and(|o| o.status.success());
