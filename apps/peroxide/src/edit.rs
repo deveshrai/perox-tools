@@ -142,6 +142,9 @@ pub fn clipboard_text() -> Option<String> {
 #[derive(Default)]
 pub struct Target {
     focus: Option<egui::Id>,
+    /// A text field's cursor and selection then: clicking the menu clears them, and
+    /// Copy needs the selection back.
+    text: Option<egui::text_edit::TextEditState>,
 }
 
 impl Target {
@@ -150,6 +153,9 @@ impl Target {
     pub fn frame(&mut self, ctx: &egui::Context, state: &mut AppState, input: &mut egui::RawInput) {
         if let Some(id) = state.edit_request.take() {
             let focus = self.focus;
+            if let (Some(f), Some(t)) = (focus, self.text.clone()) {
+                t.store(ctx, f);
+            }
             ctx.memory_mut(|m| match focus {
                 Some(f) => m.request_focus(f),
                 None => {
@@ -159,10 +165,24 @@ impl Target {
                 }
             });
             input.events.extend(events(id, clipboard_text));
-        } else if !egui::Popup::is_any_open(ctx) && !state.show_palette {
+        } else if !egui::Popup::is_any_open(ctx) && !state.show_palette && !clicking(ctx, input) {
             self.focus = ctx.memory(|m| m.focused());
+            self.text = self
+                .focus
+                .and_then(|f| egui::text_edit::TextEditState::load(ctx, f));
         }
     }
+}
+
+/// A mouse button is down, or goes down or up in this input: a click on the Edit menu
+/// takes the keyboard from a text field before the menu opens, so what had it isn't
+/// noted then (it is again once the pointer is still).
+fn clicking(ctx: &egui::Context, input: &egui::RawInput) -> bool {
+    ctx.input(|i| i.pointer.any_down())
+        || input
+            .events
+            .iter()
+            .any(|e| matches!(e, Event::PointerButton { .. } | Event::Touch { .. }))
 }
 
 #[cfg(test)]
