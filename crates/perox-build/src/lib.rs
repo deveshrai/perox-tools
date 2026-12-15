@@ -3,6 +3,7 @@
 
 pub mod cache;
 pub mod job;
+pub mod ndk;
 pub mod setup;
 pub mod testing;
 pub mod tools;

@@ -276,7 +276,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
+      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a desktop, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
       "id": "build.package",
       "params": {
         "properties": {
@@ -306,6 +306,24 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Package App…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on this computer: builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.",
+      "id": "build.package_android",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Package for Android (APK)"
     },
     {
       "access": "execute",
@@ -3522,6 +3540,19 @@
       "title": "List Problems"
     },
     {
+      "access": "execute",
+      "agents": true,
+      "description": "Stops the clone going on and removes the folder it was making.",
+      "id": "project.cancel_clone",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Cancel Cloning"
+    },
+    {
       "access": "edit",
       "agents": false,
       "description": "Opens a picker for the app's icon (App Properties' Choose…).",
@@ -3533,6 +3564,19 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Choose the App's Icon…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "How the clone project.open_github started is going: `running` with git's last progress line, else how the last one ended (`opened` folder, `error`, or `cancelled`).",
+      "id": "project.clone_status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Clone Status"
     },
     {
       "access": "read",
@@ -3689,6 +3733,52 @@
       "shortcut": "Ctrl+O",
       "shortcut_mac": "⌘O",
       "title": "Open Project…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Clones a GitHub repository with the user's own git (its credential helper or SSH keys sign in to private ones; nothing is asked for or stored) into `dest`/<repo>, then opens it as the project, PeroxIDE app or not. `url`: https://github.com/owner/repo (a /tree/<branch>, /commit/<sha> or /releases/tag/<tag> link checks that out), github.com/owner/repo, owner/repo or git@github.com:owner/repo.git. If that folder is already a clone of the repository it's opened as it is. Runs in the background: project.clone_status follows it.",
+      "id": "project.open_github",
+      "params": {
+        "properties": {
+          "dest": {
+            "description": "The folder to clone into (absolute; the repository gets its own folder inside it). Default: where new apps go, else ~/Projects",
+            "type": "string"
+          },
+          "ref": {
+            "description": "A branch, tag or commit to check out (default: the link's, else the repository's default branch)",
+            "type": "string"
+          },
+          "shallow": {
+            "description": "The latest version only, without history (faster); default false",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The repository link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open from GitHub"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "project.open_github_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open from GitHub…"
     },
     {
       "access": "edit",

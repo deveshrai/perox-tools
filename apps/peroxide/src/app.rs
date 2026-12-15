@@ -49,6 +49,8 @@ pub struct PeroxApp {
     edit_target: crate::edit::Target,
     /// File › New App…: the template picked, while the picker is open.
     new_app: Option<usize>,
+    /// File › Open from GitHub's fields, while its dialog is open.
+    clone_form: Option<CloneForm>,
 }
 
 impl PeroxApp {
@@ -61,6 +63,7 @@ impl PeroxApp {
         commands::register(&mut bus);
         ide::register(&mut bus);
         crate::edit::register(&mut bus);
+        crate::github::register(&mut bus);
         crate::testing::register(&mut bus);
         crate::debug::register(&mut bus);
         crate::git::register(&mut bus);
@@ -94,6 +97,7 @@ impl PeroxApp {
             about_icon: None,
             edit_target: Default::default(),
             new_app: None,
+            clone_form: None,
             browser: None,
         };
         // What building needs: checked in the background; Set Up opens if something
@@ -399,6 +403,7 @@ impl PeroxApp {
             let r = ui.menu_button("File", |ui| {
                 item(ui, actions, "project.new_dialog");
                 item(ui, actions, "project.open_dialog");
+                item(ui, actions, "project.open_github_dialog");
                 item(ui, actions, "project.samples");
                 ui.separator();
                 item(ui, actions, "file.new_dialog");
@@ -536,6 +541,9 @@ impl PeroxApp {
                 ui.separator();
                 item(ui, actions, "project.details");
                 item(ui, actions, "build.package");
+                if perox_platform::OS != perox_platform::Os::Android {
+                    item(ui, actions, "build.package_android");
+                }
                 item(ui, actions, "build.export");
                 ui.separator();
                 item(ui, actions, "build.stop");
@@ -699,8 +707,25 @@ impl PeroxApp {
             self.state.update_git();
         }
         let background = perox_designer::prof::scope("ide: mcp, lsp, cargo, debug");
-        // Agent calls next: they wait on a reply.
+        // A repository being cloned: its progress, and the project once it's done.
+        crate::github::poll(&mut self.state);
+        // Agent calls next: they wait on a reply. An agent may have just written a file
+        // the IDE has open, sooner than the watcher reports it: what's open is brought up
+        // to date first, so the call sees what's on disk.
+        let mut checked = false;
         while let Ok(call) = self.calls.try_recv() {
+            if !std::mem::replace(&mut checked, true) {
+                let open: Vec<_> = self
+                    .state
+                    .docs
+                    .list
+                    .iter()
+                    .map(|d| d.path.clone())
+                    .collect();
+                for path in &open {
+                    self.state.take_disk_change(path);
+                }
+            }
             if call.abandoned.load(std::sync::atomic::Ordering::Relaxed) {
                 continue;
             }
@@ -741,6 +766,7 @@ impl PeroxApp {
         if let Some((kind, ok)) = self.state.build.poll() {
             crate::debug::build_finished(&mut self.state, ok);
             crate::ide::package_built(&mut self.state, ok);
+            crate::ide::android_built(&mut self.state, ok);
             crate::ide::run_built(&mut self.state, ok);
             #[cfg(target_os = "android")]
             crate::android::install_built(&mut self.state, ok);
@@ -1114,6 +1140,7 @@ impl PeroxApp {
             self.new_app = (pick != usize::MAX).then_some(pick);
         }
         self.new_app_picker(&ctx);
+        self.clone_dialog(&ctx);
         crate::setup_ui::show(&ctx, &mut self.state);
         if let Some(forms) = self.state.inherit_picker.clone() {
             let mut open = true;
@@ -1370,9 +1397,140 @@ impl PeroxApp {
     }
 }
 
+/// File › Open from GitHub's fields.
+#[derive(Debug, Clone)]
+struct CloneForm {
+    link: String,
+    folder: String,
+    shallow: bool,
+    error: String,
+    /// A clone this form started is going (or just ended).
+    started: bool,
+}
+
+impl PeroxApp {
+    /// File › Open from GitHub: a link and a folder, then the clone's progress.
+    fn clone_dialog(&mut self, ctx: &egui::Context) {
+        if std::mem::take(&mut self.state.show_clone_dialog) && self.clone_form.is_none() {
+            self.clone_form = Some(CloneForm {
+                link: String::new(),
+                folder: crate::github::default_parent(&self.state)
+                    .to_string_lossy()
+                    .into_owned(),
+                shallow: false,
+                error: String::new(),
+                started: false,
+            });
+        }
+        let Some(form) = &mut self.clone_form else {
+            return;
+        };
+        let mut open = true;
+        let (mut clone, mut cancel, mut browse) = (false, false, false);
+        let cloning = self.state.cloning.as_ref().map(|c| {
+            (
+                format!("{}/{}", c.link.owner, c.link.repo),
+                c.progress.clone(),
+            )
+        });
+        egui::Window::new("Open from GitHub")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .show(ctx, |ui| {
+                if let Some((name, progress)) = &cloning {
+                    ui.label(format!("Cloning {name}…"));
+                    ui.add(egui::Spinner::new());
+                    ui.label(egui::RichText::new(progress).weak());
+                    let r = ui.button("Cancel");
+                    crate::locate::note(ctx, "clone.cancel", r.rect);
+                    cancel = r.clicked();
+                    return;
+                }
+                ui.label("The repository's link (https://github.com/owner/repo, or owner/repo):");
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut form.link)
+                        .hint_text("https://github.com/owner/repo")
+                        .desired_width(420.0),
+                );
+                crate::locate::note(ctx, "clone.link", r.rect);
+                if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
+                    clone = true;
+                }
+                ui.add_space(6.0);
+                ui.label("Clone into (the repository gets its own folder inside):");
+                ui.horizontal(|ui| {
+                    let r = ui.add(egui::TextEdit::singleline(&mut form.folder).desired_width(330.0));
+                    crate::locate::note(ctx, "clone.folder", r.rect);
+                    let b = ui.button("Browse…");
+                    crate::locate::note(ctx, "clone.browse", b.rect);
+                    browse = b.clicked();
+                });
+                ui.checkbox(&mut form.shallow, "Latest version only (faster, without the history)");
+                ui.label(
+                    egui::RichText::new(
+                        "Private repositories use git's own sign-in (a credential helper, gh auth, or SSH keys).",
+                    )
+                    .weak(),
+                );
+                if !form.error.is_empty() {
+                    ui.colored_label(ui.visuals().error_fg_color, &form.error);
+                }
+                ui.add_space(6.0);
+                let ok = ui.add_enabled(!form.link.trim().is_empty(), egui::Button::new("Clone and Open"));
+                crate::locate::note(ctx, "clone.start", ok.rect);
+                clone |= ok.clicked();
+            });
+        if cancel {
+            crate::github::cancel(&mut self.state);
+        }
+        // Done: the project is open (or it failed, said in the form).
+        if cloning.is_none() && std::mem::take(&mut form.started) {
+            match self.state.cloned.clone() {
+                Some(crate::github::Outcome::Opened(_)) => {
+                    self.clone_form = None;
+                    return;
+                }
+                Some(crate::github::Outcome::Failed(e)) => form.error = e,
+                _ => {}
+            }
+        }
+        if browse {
+            let req = Request::new(Kind::OpenFolder, "Where to clone the repository")
+                .dir(std::path::PathBuf::from(&form.folder));
+            self.pick(req, Picked::CloneFolder);
+            return;
+        }
+        if clone {
+            let parent = std::path::PathBuf::from(form.folder.trim());
+            let shallow = form.shallow;
+            match crate::github::parse(&form.link) {
+                Err(e) => form.error = e,
+                Ok(_) if !parent.is_absolute() => {
+                    form.error = "Choose the folder to clone into (Browse…).".into();
+                }
+                Ok(link) => match crate::github::start(&mut self.state, link, &parent, shallow) {
+                    Ok(_) => {
+                        form.error.clear();
+                        form.started = true;
+                    }
+                    Err(e) => form.error = e,
+                },
+            }
+        }
+        if !open {
+            if self.state.cloning.is_some() {
+                crate::github::cancel(&mut self.state);
+            }
+            self.clone_form = None;
+        }
+    }
+}
+
 /// What a chosen path is for.
 #[derive(Debug, Clone)]
 enum Picked {
+    CloneFolder,
     FormInheriting(String),
     Form(&'static str),
     File,
@@ -1408,6 +1566,11 @@ impl PeroxApp {
             }
             Picked::Project => {
                 self.run_user("project.open", json!({ "path": path }));
+            }
+            Picked::CloneFolder => {
+                if let Some(f) = &mut self.clone_form {
+                    f.folder = path.to_string_lossy().into_owned();
+                }
             }
             Picked::NewApp(template) => {
                 if let Some(dir) = path.parent() {
@@ -1523,7 +1686,7 @@ impl eframe::App for PeroxApp {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
-        crate::mcp_host::FRAMES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let _frame = crate::mcp_host::FrameGuard::start();
         let start = std::time::Instant::now();
         self.state.perf.record_causes(ui.ctx(), start);
         // The interface's size, as chosen in Settings (100 % unless one is).

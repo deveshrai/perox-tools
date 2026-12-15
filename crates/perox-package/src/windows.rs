@@ -265,7 +265,7 @@ fn set_gui_subsystem(exe: &mut [u8]) {
 
 /// Makes `out/<name>-<version>.msi` with `wix build`.
 pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let info = &info.with_icon(out);
+    let info = &info.with_icon(out, log);
     if !wix_available() {
         return Err(
             "The WiX Toolset isn't installed: `dotnet tool install --global wix` (or make a .zip instead)"
@@ -325,7 +325,7 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 
 /// Makes `out/<name>-<version>-windows.zip`: a folder with the app (and its icon).
 pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let info = &info.with_icon(out);
+    let info = &info.with_icon(out, log);
     // Named for the system it's made on (and runs on): -android.zip on a tablet.
     let os = perox_platform::OS.name();
     let file = out.join(format!("{}-{os}.zip", info.file_stem()));
@@ -407,7 +407,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut info = crate::info::sample(&dir);
         info.copyright = "© 2026 Example Ltd".into();
-        let info = info.with_icon(&dir);
+        let info = info.with_icon(&dir, &mut |_| {});
         let out = stamp_exe(&info, std::fs::read(path).unwrap()).unwrap();
         std::fs::write(dir.join("stamped.exe"), &out).unwrap();
         let image = editpe::Image::parse(out).unwrap();

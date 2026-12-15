@@ -53,10 +53,23 @@ pub struct BuildState {
     /// APK and handed to Android's installer (android.rs).
     #[cfg_attr(not(target_os = "android"), allow(dead_code))]
     pub install_after: Option<perox_package::AppInfo>,
+    /// Package App with an APK on a desktop: the app's library is being built for
+    /// Android; then the rest (see [`android_built`]).
+    pub android_package: Option<AndroidPackage>,
+    /// That library, stripped, for the packager.
+    pub android_lib: Option<PathBuf>,
     /// Packaging running on a thread: its log lines, then the result.
     pub packaging: Option<std::sync::mpsc::Receiver<PackMsg>>,
     /// What the last packaging made, or why it failed.
     pub packaged: Option<Result<Vec<PathBuf>, String>>,
+}
+
+/// Package App's Android build on a desktop: what to package once it's done.
+#[derive(Debug)]
+pub struct AndroidPackage {
+    pub app: PathBuf,
+    pub formats: Vec<perox_package::Format>,
+    pub ndk: perox_build::ndk::Ndk,
 }
 
 impl BuildState {
@@ -722,6 +735,13 @@ fn start_package(
     } else {
         formats
     };
+    // An APK on a desktop: the app's library is built for Android first, with the
+    // Android NDK's compilers (then the release build for the other formats).
+    if formats.contains(&perox_package::Format::Apk)
+        && perox_platform::OS != perox_platform::Os::Android
+    {
+        return start_android_package(s, &root, app, info, formats);
+    }
     let mut args: Vec<String> = vec!["--release".into()];
     if app != root {
         args.extend(["-p".into(), info.name.clone()]);
@@ -738,12 +758,116 @@ fn start_package(
     }))
 }
 
+/// Package App with an APK, on a desktop: builds the app's library for Android.
+fn start_android_package(
+    s: &mut AppState,
+    root: &Path,
+    app: PathBuf,
+    info: perox_package::AppInfo,
+    formats: Vec<perox_package::Format>,
+) -> Result<Value, CommandError> {
+    use perox_build::ndk;
+    if info.console {
+        return Err(err(format!(
+            "{} is a console program: an APK is for windowed apps.",
+            info.display_name
+        )));
+    }
+    let manifest = std::fs::read_to_string(app.join("Cargo.toml")).unwrap_or_default();
+    if !manifest.contains("cdylib") {
+        return Err(err(
+            "Cargo.toml has no library section for Android ([lib] with crate-type = [\"cdylib\"]), so there's nothing to put in an APK. New apps have one; copy it from an app made with File › New App.",
+        ));
+    }
+    let ndk = ndk::find().map_err(err)?;
+    ndk::target_installed().map_err(err)?;
+    let env = ndk.env().map_err(err)?;
+    let mut args: Vec<String> = ["--release", "--lib", "--target", ndk::TARGET]
+        .map(String::from)
+        .to_vec();
+    if app != root {
+        args.extend(["-p".into(), info.name.clone()]);
+    }
+    let started = start_build_env(s, Kind::Build, &args, &env)?;
+    s.build.output.push(format!(
+        "Building {} for Android ({}) with NDK {}",
+        info.display_name,
+        ndk::TARGET,
+        ndk.version
+    ));
+    let names: Vec<&str> = formats.iter().map(|f| f.name()).collect();
+    let names = json!(names);
+    s.build.android_package = Some(AndroidPackage { app, formats, ndk });
+    s.build.android_lib = None;
+    s.build.packaged = None;
+    Ok(json!({
+        "started": started["started"],
+        "app": info.display_name,
+        "formats": names,
+        "hint": "A release build of the app's library for Android (with the Android NDK), then the other formats' release build, then packaging. build.status shows `packaging` while it runs and `packaged` (the files, in target/peroxide/package) when done."
+    }))
+}
+
+/// Called when a build finishes, after [`package_built`]: if it was Package App's
+/// Android build, strips the library and goes on to the other formats' release build,
+/// or (an APK alone) to packaging.
+pub fn android_built(s: &mut AppState, ok: bool) {
+    let Some(p) = s.build.android_package.take() else {
+        return;
+    };
+    if !ok {
+        s.build.packaged = Some(Err(
+            "The Android build failed, so nothing was packaged.".into()
+        ));
+        return;
+    }
+    let root = s.project.as_ref().map_or(p.app.clone(), |r| r.root.clone());
+    let name = match perox_package::AppInfo::load(&p.app, &root.join("target")) {
+        Ok(i) => i.name,
+        Err(e) => {
+            s.build.packaged = Some(Err(e));
+            return;
+        }
+    };
+    let Some(lib) = perox_build::ndk::built_library(&p.app, &root, &name) else {
+        s.build.packaged = Some(Err(format!(
+            "The Android build finished, but lib{}.so isn't in target/{}/release.",
+            name.replace('-', "_"),
+            perox_build::ndk::TARGET
+        )));
+        return;
+    };
+    if let Err(e) = p.ndk.strip(&lib) {
+        s.build.packaged = Some(Err(e));
+        return;
+    }
+    s.build.android_lib = Some(lib);
+    let others = p.formats.iter().any(|f| *f != perox_package::Format::Apk);
+    if !others {
+        s.build.package_after = Some((p.app, p.formats));
+        package_built(s, true);
+        return;
+    }
+    let mut args: Vec<String> = vec!["--release".into()];
+    if p.app != root {
+        args.extend(["-p".into(), name]);
+    }
+    match start_build_with(s, Kind::Build, &args) {
+        Ok(_) => s.build.package_after = Some((p.app, p.formats)),
+        Err(e) => {
+            s.build.android_lib = None;
+            s.build.packaged = Some(Err(e.to_string()));
+        }
+    }
+}
+
 /// Called when a build finishes: if it was Package App's release build, packages it.
 pub fn package_built(s: &mut AppState, ok: bool) {
     let Some((app, formats)) = s.build.package_after.take() else {
         return;
     };
     if !ok {
+        s.build.android_lib = None;
         s.build.packaged = Some(Err(
             "The release build failed, so nothing was packaged.".into()
         ));
@@ -757,6 +881,8 @@ pub fn package_built(s: &mut AppState, ok: bool) {
             return;
         }
     };
+    // Built for Android beforehand (a desktop's APK).
+    info.android_lib = s.build.android_lib.take();
     // The build says where it put the executable (a workspace's target folder, say).
     if let Some(a) = s
         .build
@@ -897,6 +1023,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if !crate::docs::is_form(&path) {
                     return Err(err("Not a .slint file."));
                 }
+                // Changed on disk but with unsaved edits here: those are what's drawn.
+                let kept_edits = s.take_disk_change(&path);
                 let text = match s.docs.list.iter().find(|d| d.path == path) {
                     Some(d) => d.editor.core.text(),
                     None => std::fs::read_to_string(&path).map_err(|e| err(e.to_string()))?,
@@ -948,7 +1076,11 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 }
                 image::save_buffer(&out, &rgba, w as u32, h as u32, image::ExtendedColorType::Rgba8)
                     .map_err(|e| err(format!("couldn't write the PNG: {e}")))?;
-                Ok(json!({ "path": out, "component": component, "style": style, "width": w, "height": h }))
+                let mut result = json!({ "path": out, "component": component, "style": style, "width": w, "height": h });
+                if kept_edits {
+                    result["note"] = json!("The file changed on disk, but it has unsaved edits in PeroxIDE: this is the IDE's version. Save it (file.save) or close it with `discard` (file.close) to use the disk's.");
+                }
+                Ok(result)
             },
         ),
         (
@@ -2863,8 +2995,22 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("build.package_android", "Package for Android (APK)", Access::Execute)
+                .description("Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on this computer: builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
+                } })),
+            |s, inv| {
+                let app = match inv.args.get("path") {
+                    Some(_) => Some(resolve(s, inv, "path")?),
+                    None => None,
+                };
+                start_package(s, app, vec![perox_package::Format::Apk])
+            },
+        ),
+        (
             CommandSpec::new("build.package", "Package App…", Access::Execute)
-                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
+                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a desktop, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
                 .params(json!({ "type": "object", "properties": {
                     "formats": { "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`, `apk`); default: every one this system can make", "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip", "apk"] } },
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
@@ -2945,7 +3091,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({
                     "running": s.build.running().map(Kind::verb),
                     "last": s.build.last.map(|(k, ok)| json!({ "command": k.verb(), "success": ok, "stopped": s.build.stopped })),
-                    "packaging": s.build.packaging.is_some() || s.build.package_after.is_some(),
+                    "packaging": s.build.packaging.is_some() || s.build.package_after.is_some() || s.build.android_package.is_some(),
                     "packaged": s.build.packaged.as_ref().map(|r| match r {
                         Ok(files) => json!({ "files": files.iter().map(|f| rel(s, f)).collect::<Vec<_>>() }),
                         Err(e) => json!({ "error": e }),

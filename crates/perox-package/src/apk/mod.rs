@@ -219,7 +219,7 @@ pub fn package_app(
     debuggable: bool,
     log: &mut dyn FnMut(&str),
 ) -> Result<PathBuf, String> {
-    let info = &info.with_icon(out);
+    let info = &info.with_icon(out, log);
     if !so.is_file() {
         return Err(format!(
             "{} wasn't built: does Cargo.toml have Android's [lib] section (apps made on Android do)?",
@@ -242,7 +242,11 @@ pub fn package_app(
         debuggable,
         permissions: app_permissions(&info.android.permissions),
         dex: Some(PEROX_UI_DEX.to_vec()),
-        providers: vec![],
+        // perox_ui::system::open and share hand the app's own files to other apps.
+        providers: vec![(
+            "dev.perox.ui.Files".into(),
+            format!("{}.perox.files", info.android.package),
+        )],
         icon: info.icon.clone(),
         activities: vec![],
         window: window_size(&info.project),

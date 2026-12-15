@@ -50,6 +50,9 @@ pub struct AppInfo {
     pub after_package: Vec<String>,
     /// Android: `[package.metadata.peroxide.android]`.
     pub android: AndroidInfo,
+    /// The app's library built for Android, when it was built somewhere other than
+    /// beside [`AppInfo::binary`] (a desktop's cross-build for Android).
+    pub android_lib: Option<PathBuf>,
 }
 
 /// What only macOS uses.
@@ -125,10 +128,15 @@ impl AppInfo {
     }
 
     /// This info with an icon: its own, else one made from its name (written as
-    /// `dir/app-icon.svg`, so the app doesn't get the platform's blank icon).
-    pub fn with_icon(&self, dir: &Path) -> AppInfo {
+    /// `dir/app-icon.svg`, so the app doesn't get the platform's blank icon), which
+    /// `log` is told.
+    pub fn with_icon(&self, dir: &Path, log: &mut dyn FnMut(&str)) -> AppInfo {
         let mut info = self.clone();
         if info.icon.is_none() {
+            log(&format!(
+                "Warning: the app has no icon (none in App Properties, and no {}), so it gets one made from its name.",
+                crate::icon::DEFAULT_ICON
+            ));
             let path = dir.join("app-icon.svg");
             let made = std::fs::create_dir_all(dir)
                 .and_then(|()| std::fs::write(&path, crate::icon::generate(&self.display_name)));
@@ -363,6 +371,7 @@ impl AppInfo {
         };
         Ok(Self {
             android,
+            android_lib: None,
             macos,
             copyright: s(&meta, "copyright").unwrap_or_default(),
             category: s(&meta, "category").unwrap_or_default(),

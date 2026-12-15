@@ -8,7 +8,9 @@
 //! perox_ui::system::print(&pdf_path)?;         // the system's print dialog
 //! ```
 //!
-//! On Android these aren't available yet: they return an error saying so.
+//! On Android, `open` and `share` hand a file of the app's own folders (or a
+//! `content://` URI from [`crate::files::save_to_downloads`]) to another app, `reveal`
+//! shows the Downloads list, and `print` isn't available yet (it says so).
 
 use std::path::Path;
 
@@ -64,14 +66,27 @@ pub fn open(target: impl AsRef<std::ffi::OsStr>) -> Result<(), String> {
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     let r = spawn("xdg-open", &[t]);
     #[cfg(target_os = "android")]
+    let r = crate::android_native::view(&t.to_string_lossy());
+    r
+}
+
+/// Offers a file to other apps: Android's share sheet (send it by mail, a chat, save it
+/// to a cloud drive), with `title` over it. A desktop has no share sheet: it shows the
+/// file in its folder instead ([`reveal`]).
+pub fn share(target: impl AsRef<std::ffi::OsStr>, title: &str) -> Result<(), String> {
+    let t = target.as_ref();
+    #[cfg(target_os = "android")]
+    let r = crate::android_native::share(&t.to_string_lossy(), title);
+    #[cfg(not(target_os = "android"))]
     let r = {
-        let _ = t;
-        Err("opening files in other apps isn't available on Android yet".into())
+        let _ = title;
+        reveal(Path::new(t))
     };
     r
 }
 
-/// Shows the file in the system's file manager, selected where it can be.
+/// Shows the file in the system's file manager, selected where it can be. (Android:
+/// the Downloads list.)
 pub fn reveal(path: &Path) -> Result<(), String> {
     #[cfg(target_os = "macos")]
     let r = spawn("open", &["-R".as_ref(), path.as_os_str()]);
@@ -83,10 +98,12 @@ pub fn reveal(path: &Path) -> Result<(), String> {
     };
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     let r = spawn("xdg-open", &[path.parent().unwrap_or(path).as_os_str()]);
+    // Android has no folder view to select a file in: the Downloads list, where
+    // files::save_to_downloads puts them.
     #[cfg(target_os = "android")]
     let r = {
         let _ = path;
-        Err("showing files isn't available on Android yet".into())
+        crate::android_native::show_downloads()
     };
     r
 }

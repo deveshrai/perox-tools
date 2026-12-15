@@ -972,7 +972,51 @@ fn toolchain(_root: &Path, out: &Path) -> Res<()> {
         ));
     }
     let bytes = copy_tree(src, &dir, &["doc", "man"])?;
+    llvm_tools_find_llvm(&dir)?;
     println!("  toolchain: Rust {v}, {} MB", bytes / 1_000_000);
+    Ok(())
+}
+
+/// macOS: rust-objcopy and rust-lld (in `lib/rustlib/<host>/bin`) look for libLLVM in
+/// `lib/rustlib/<host>/lib`, but it's in the toolchain's `lib`, so rustc's stripping of
+/// a cross build (for Android) failed with a warning for every crate. They're also
+/// told to look there, and signed again.
+fn llvm_tools_find_llvm(dir: &Path) -> Res<()> {
+    if !cfg!(target_os = "macos") {
+        return Ok(());
+    }
+    let rustlib = dir.join("lib/rustlib");
+    for host in std::fs::read_dir(&rustlib).map_err(io(&rustlib))?.flatten() {
+        for tool in ["rust-objcopy", "rust-lld"] {
+            let exe = host.path().join("bin").join(tool);
+            if !exe.is_file() {
+                continue;
+            }
+            for (cmd, args) in [
+                (
+                    "install_name_tool",
+                    &["-add_rpath", "@loader_path/../../.."][..],
+                ),
+                ("codesign", &["--force", "--sign", "-"][..]),
+            ] {
+                let st = Command::new(cmd)
+                    .args(args)
+                    .arg(&exe)
+                    .status()
+                    .map_err(|e| format!("{cmd}: {e}"))?;
+                if !st.success() {
+                    return Err(format!("{cmd} failed on {}", exe.display()));
+                }
+            }
+            let ok = Command::new(&exe)
+                .arg("--version")
+                .output()
+                .is_ok_and(|o| o.status.success());
+            if !ok {
+                return Err(format!("{} still can't start", exe.display()));
+            }
+        }
+    }
     Ok(())
 }
 

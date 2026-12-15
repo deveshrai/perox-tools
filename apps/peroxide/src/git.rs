@@ -164,6 +164,11 @@ fn run(root: &Path, args: &[&str]) -> Result<String, String> {
 
 use perox_build::canonical;
 
+/// The `origin` remote's URL of the repository at `dir`, if it is one.
+pub fn remote_url(dir: &Path) -> Option<String> {
+    git(dir, &["config", "--get", "remote.origin.url"]).map(|s| s.trim().to_owned())
+}
+
 const NO_REPO: &str = "The project isn't in a git repository (or git isn't installed).";
 
 impl Git {

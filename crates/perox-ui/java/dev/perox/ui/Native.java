@@ -221,4 +221,123 @@ public final class Native {
             @Override public void onActivityDestroyed(Activity act) {}
         });
     }
+
+    // ── Files: Downloads, opening and sharing ──
+
+    /** The MIME type for a file name's extension, else a generic one. */
+    public static String mimeOf(String name) {
+        int dot = name.lastIndexOf('.');
+        String ext = dot < 0 ? "" : name.substring(dot + 1).toLowerCase(java.util.Locale.ROOT);
+        String m = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+        return m != null ? m : "application/octet-stream";
+    }
+
+    /**
+     * Saves data as a new file in the shared Downloads folder (MediaStore: no permission
+     * needed), where the user finds it in Files and Downloads. Returns its content:// URI.
+     */
+    public static String saveToDownloads(Activity a, String name, byte[] data) throws java.io.IOException {
+        android.content.ContentResolver r = a.getContentResolver();
+        android.content.ContentValues v = new android.content.ContentValues();
+        v.put(android.provider.MediaStore.MediaColumns.DISPLAY_NAME, name);
+        v.put(android.provider.MediaStore.MediaColumns.MIME_TYPE, mimeOf(name));
+        v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 1);
+        android.net.Uri uri = r.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+        if (uri == null) {
+            throw new java.io.IOException("Android wouldn't make " + name + " in Downloads");
+        }
+        try (java.io.OutputStream out = r.openOutputStream(uri)) {
+            if (out == null) {
+                throw new java.io.IOException("couldn't write " + name);
+            }
+            out.write(data);
+        } catch (java.io.IOException e) {
+            r.delete(uri, null, null);
+            throw e;
+        }
+        v.clear();
+        v.put(android.provider.MediaStore.MediaColumns.IS_PENDING, 0);
+        r.update(uri, v, null, null);
+        return uri.toString();
+    }
+
+    /**
+     * A content:// URI other apps can read a file of this app's through (see Files): a
+     * file in its files or cache folder. Anything else is refused.
+     */
+    public static String fileUri(Activity a, String path) throws java.io.IOException {
+        String file = new java.io.File(path).getCanonicalPath();
+        String[][] roots = {
+            {"files", a.getFilesDir().getCanonicalPath()},
+            {"cache", a.getCacheDir().getCanonicalPath()},
+        };
+        for (String[] root : roots) {
+            if (file.startsWith(root[1] + "/")) {
+                return new android.net.Uri.Builder().scheme("content")
+                    .authority(a.getPackageName() + Files.SUFFIX)
+                    .appendPath(root[0])
+                    .appendEncodedPath(android.net.Uri.encode(file.substring(root[1].length() + 1), "/"))
+                    .build().toString();
+            }
+        }
+        throw new java.io.IOException(path + " isn't in the app's own folders, so other apps can't be given it");
+    }
+
+    private static String typeOf(Activity a, android.net.Uri uri, String name) {
+        String t = "content".equals(uri.getScheme()) ? a.getContentResolver().getType(uri) : null;
+        return t != null ? t : mimeOf(name);
+    }
+
+    /** Opens a content:// URI, or a web or mailto link, in the app the user has for it. */
+    public static void view(Activity a, String target) {
+        android.net.Uri uri = android.net.Uri.parse(target);
+        Intent i = new Intent(Intent.ACTION_VIEW);
+        if ("content".equals(uri.getScheme())) {
+            i.setDataAndType(uri, typeOf(a, uri, target));
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        } else {
+            i.setData(uri);
+        }
+        a.startActivity(Intent.createChooser(i, null));
+    }
+
+    /** Android's share sheet for a content:// URI. */
+    public static void share(Activity a, String target, String title) {
+        android.net.Uri uri = android.net.Uri.parse(target);
+        Intent i = new Intent(Intent.ACTION_SEND);
+        i.setType(typeOf(a, uri, target));
+        i.putExtra(Intent.EXTRA_STREAM, uri);
+        i.setClipData(android.content.ClipData.newRawUri(null, uri));
+        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        a.startActivity(Intent.createChooser(i, title));
+    }
+
+    /** The Downloads list (the Files app). */
+    public static void showDownloads(Activity a) {
+        Intent i = new Intent(android.app.DownloadManager.ACTION_VIEW_DOWNLOADS);
+        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        a.startActivity(i);
+    }
+
+    // ── Clipboard ──
+
+    /** The clipboard's text, or null. Android lets an app read it only while it's in front. */
+    public static String clipboardText(Activity a) {
+        android.content.ClipboardManager c =
+            (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+        android.content.ClipData clip = c == null ? null : c.getPrimaryClip();
+        if (clip == null || clip.getItemCount() == 0) {
+            return null;
+        }
+        CharSequence t = clip.getItemAt(0).coerceToText(a);
+        return t == null ? null : t.toString();
+    }
+
+    public static void setClipboardText(Activity a, String text) {
+        android.content.ClipboardManager c =
+            (android.content.ClipboardManager) a.getSystemService(Context.CLIPBOARD_SERVICE);
+        if (c != null) {
+            c.setPrimaryClip(android.content.ClipData.newPlainText(null, text));
+        }
+    }
 }

@@ -29,6 +29,11 @@ pub struct AppState {
     pub perf: crate::perf::Perf,
     pub show_settings: bool,
     pub show_palette: bool,
+    /// File › Open from GitHub's dialog is showing.
+    pub show_clone_dialog: bool,
+    /// A repository being cloned (github.rs), and how the last clone ended.
+    pub cloning: Option<crate::github::Cloning>,
+    pub cloned: Option<crate::github::Outcome>,
     /// Open the palette in this mode on the next frame.
     pub palette_request: Option<crate::palette::Mode>,
     pub reset_layout: bool,
@@ -135,6 +140,9 @@ impl AppState {
             show_about: false,
             show_settings: false,
             show_palette: false,
+            show_clone_dialog: false,
+            cloning: None,
+            cloned: None,
             palette_request: None,
             reset_layout: false,
             files: Vec::new(),
@@ -195,45 +203,52 @@ impl AppState {
             return;
         };
         for path in &changes.files {
-            let Some(id) = self.docs.by_path(path) else {
-                continue;
-            };
-            let Ok(disk) = std::fs::read_to_string(path) else {
-                continue;
-            };
-            let Some(doc) = self.docs.get_mut(id) else {
-                continue;
-            };
-            if doc.editor.core.text() == disk {
-                // Our own save, or no real change: what's on disk is what's shown.
-                doc.on_disk = crate::docs::content_hash(disk.as_bytes());
-                continue;
-            }
-            if crate::docs::content_hash(disk.as_bytes()) == doc.on_disk {
-                // The same as when it was read or saved here (another program only
-                // looked at it, or touched it): not a change.
-                continue;
-            }
-            let name = path
-                .file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            if doc.is_dirty() {
-                self.status = format!(
-                    "{name} changed on disk; your unsaved edits are kept. Save to overwrite."
-                );
-                continue;
-            }
-            doc.editor.set_text(&disk);
-            doc.editor.core.doc.mark_saved();
-            doc.on_disk = crate::docs::content_hash(disk.as_bytes());
-            let edits = doc.editor.take_lsp_edits();
-            self.lsp.did_change(id, &self.docs, &edits);
-            self.status = format!("Reloaded {name} (changed on disk)");
+            self.take_disk_change(path);
         }
         if changes.structure {
             self.refresh_tree();
         }
         self.git.refresh(&self.ctx);
+    }
+
+    /// Brings an open file up to date with the disk when another program changed it:
+    /// reloads it, unless it has unsaved edits here (those are kept, and the status
+    /// says so). Returns true when another program's change was left out for them.
+    pub fn take_disk_change(&mut self, path: &std::path::Path) -> bool {
+        let Some(id) = self.docs.by_path(path) else {
+            return false;
+        };
+        let Ok(disk) = std::fs::read_to_string(path) else {
+            return false;
+        };
+        let Some(doc) = self.docs.get_mut(id) else {
+            return false;
+        };
+        if doc.editor.core.text() == disk {
+            // Our own save, or no real change: what's on disk is what's shown.
+            doc.on_disk = crate::docs::content_hash(disk.as_bytes());
+            return false;
+        }
+        if crate::docs::content_hash(disk.as_bytes()) == doc.on_disk {
+            // The same as when it was read or saved here (another program only
+            // looked at it, or touched it): not a change.
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        if doc.is_dirty() {
+            self.status =
+                format!("{name} changed on disk; your unsaved edits are kept. Save to overwrite.");
+            return true;
+        }
+        doc.editor.set_text(&disk);
+        doc.editor.core.doc.mark_saved();
+        doc.on_disk = crate::docs::content_hash(disk.as_bytes());
+        let edits = doc.editor.take_lsp_edits();
+        self.lsp.did_change(id, &self.docs, &edits);
+        self.status = format!("Reloaded {name} (changed on disk)");
+        false
     }
 
     /// Takes finished git refreshes and keeps every open file's gutter marks current.

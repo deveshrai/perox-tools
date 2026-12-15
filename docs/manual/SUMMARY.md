@@ -68,6 +68,7 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [audio](api/audio.md)
 - [pdf](api/pdf.md)
 - [system](api/system.md)
+- [clipboard](api/clipboard.md)
 - [view3d](api/view3d.md)
 - [perox_slint::build](api/build.md)
 - [Project files](api/config.md)

@@ -235,7 +235,8 @@ pub fn package(
     log: &mut dyn FnMut(&str),
 ) -> Result<Vec<PathBuf>, String> {
     std::fs::create_dir_all(out).map_err(|e| format!("Couldn't make {}: {e}", out.display()))?;
-    if !info.binary.is_file() {
+    // An APK is made from the library built for Android, not the release build here.
+    if formats.iter().any(|f| *f != Format::Apk) && !info.binary.is_file() {
         return Err(format!(
             "There's no release build at {}: build it first (cargo build --release).",
             info.binary.display()
@@ -290,9 +291,11 @@ pub fn package(
                 ));
             }
             Format::Apk => {
-                let dir = info.binary.parent().unwrap_or(out);
-                let lib = format!("lib{}.so", info.name.replace('-', "_"));
-                made.push(apk::package_app(info, &dir.join(lib), out, false, log)?);
+                let lib = info.android_lib.clone().unwrap_or_else(|| {
+                    let dir = info.binary.parent().unwrap_or(out);
+                    dir.join(format!("lib{}.so", info.name.replace('-', "_")))
+                });
+                made.push(apk::package_app(info, &lib, out, false, log)?);
             }
         }
     }

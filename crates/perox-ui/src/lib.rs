@@ -38,6 +38,7 @@ mod android_native;
 pub mod audio;
 pub mod background;
 pub mod canvas;
+pub mod clipboard;
 pub mod data;
 pub mod demo;
 pub mod dialog;

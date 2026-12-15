@@ -155,3 +155,89 @@ pub fn notify(id: i32, title: &str, text: &str) -> Result<bool, String> {
         Ok(shown)
     })
 }
+
+/// Calls a static `Native` method that takes the activity and strings and returns a
+/// string (or nothing: `None`).
+fn call_strings(method: &str, sig: &str, args: &[&str]) -> Result<Option<String>, String> {
+    with_native(|env, activity, class| {
+        let strings = args
+            .iter()
+            .map(|a| env.new_string(a).map(JObject::from))
+            .collect::<jni::errors::Result<Vec<_>>>()?;
+        let mut values = vec![JValue::Object(activity)];
+        values.extend(strings.iter().map(JValue::Object));
+        let r = env.call_static_method(class, method, sig, &values)?;
+        if sig.ends_with(")V") {
+            return Ok(None);
+        }
+        let obj = r.l()?;
+        if obj.is_null() {
+            return Ok(None);
+        }
+        let s: String = env.get_string(&jni::objects::JString::from(obj))?.into();
+        Ok(Some(s))
+    })
+}
+
+const ACT: &str = "Landroid/app/Activity;";
+const STR: &str = "Ljava/lang/String;";
+
+/// Saves `bytes` as a new file named `name` in the shared Downloads folder; its
+/// content:// URI.
+pub fn save_to_downloads(name: &str, bytes: &[u8]) -> Result<String, String> {
+    with_native(|env, activity, class| {
+        let name = env.new_string(name)?;
+        let data = env.byte_array_from_slice(bytes)?;
+        let uri = env
+            .call_static_method(
+                class,
+                "saveToDownloads",
+                format!("({ACT}{STR}[B){STR}"),
+                &[
+                    JValue::Object(activity),
+                    JValue::Object(&name),
+                    JValue::Object(&data),
+                ],
+            )?
+            .l()?;
+        let s: String = env.get_string(&jni::objects::JString::from(uri))?.into();
+        Ok(s)
+    })
+}
+
+/// A content:// URI other apps can read: `target` itself if it's one already (or a web
+/// or mail link), else the URI of a file in the app's own folders.
+fn uri_for(target: &str) -> Result<String, String> {
+    if target.contains("://") || target.starts_with("mailto:") || target.starts_with("tel:") {
+        return Ok(target.to_owned());
+    }
+    call_strings("fileUri", &format!("({ACT}{STR}){STR}"), &[target])?
+        .ok_or_else(|| format!("{target} can't be given to another app"))
+}
+
+/// Opens a file, a content:// URI or a link in the app the user has for it.
+pub fn view(target: &str) -> Result<(), String> {
+    let uri = uri_for(target)?;
+    call_strings("view", &format!("({ACT}{STR})V"), &[&uri]).map(|_| ())
+}
+
+/// Android's share sheet for a file or content:// URI.
+pub fn share(target: &str, title: &str) -> Result<(), String> {
+    let uri = uri_for(target)?;
+    call_strings("share", &format!("({ACT}{STR}{STR})V"), &[&uri, title]).map(|_| ())
+}
+
+/// The Downloads list, in the Files app.
+pub fn show_downloads() -> Result<(), String> {
+    call_strings("showDownloads", &format!("({ACT})V"), &[]).map(|_| ())
+}
+
+pub fn clipboard_text() -> Option<String> {
+    call_strings("clipboardText", &format!("({ACT}){STR}"), &[])
+        .ok()
+        .flatten()
+}
+
+pub fn set_clipboard_text(text: &str) -> Result<(), String> {
+    call_strings("setClipboardText", &format!("({ACT}{STR})V"), &[text]).map(|_| ())
+}
