@@ -936,6 +936,17 @@ fn path_schema(extra: Value) -> Value {
 }
 
 pub fn register(bus: &mut CommandBus<AppState>) {
+    register_where(bus, APK_FROM_DESKTOP);
+}
+
+/// Every command, also those this platform doesn't offer: the manual lists them all, the
+/// same wherever it's made.
+#[cfg(test)]
+pub fn register_all(bus: &mut CommandBus<AppState>) {
+    register_where(bus, true);
+}
+
+fn register_where(bus: &mut CommandBus<AppState>, apk_from_desktop: bool) {
     let line_col = json!({
         "line": { "type": "integer", "minimum": 1, "description": "Line to put the cursor at, from 1" },
         "column": { "type": "integer", "minimum": 1, "description": "Column, from 1" }
@@ -3399,7 +3410,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
     // Not offered where it hasn't been tried (APK_FROM_DESKTOP).
     let commands = commands
         .into_iter()
-        .filter(|(spec, _)| spec.id != "build.package_android" || APK_FROM_DESKTOP);
+        .filter(|(spec, _)| spec.id != "build.package_android" || apk_from_desktop);
     for (spec, h) in commands {
         bus.register(spec, h)
             .expect("ide command ids are valid and unique");

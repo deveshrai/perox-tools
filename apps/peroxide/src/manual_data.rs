@@ -22,7 +22,7 @@ mod tests {
     fn commands() -> Value {
         let mut bus: CommandBus<AppState> = CommandBus::new();
         crate::commands::register(&mut bus);
-        crate::ide::register(&mut bus);
+        crate::ide::register_all(&mut bus);
         crate::edit::register(&mut bus);
         crate::github::register(&mut bus);
         crate::testing::register(&mut bus);
