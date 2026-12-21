@@ -273,14 +273,21 @@ mod tests {
         fs::write(&f, vec![0u8; bytes]).unwrap();
         let t = SystemTime::now() - Duration::from_secs(age_secs);
         for p in [&f, dir] {
-            File::options()
-                .write(true)
-                .open(p)
-                .or_else(|_| File::open(p))
-                .unwrap()
-                .set_modified(t)
-                .unwrap();
+            open_for_times(p).unwrap().set_modified(t).unwrap();
         }
+    }
+
+    /// A file or folder opened so its times can be set (Windows opens a folder only with
+    /// FILE_FLAG_BACKUP_SEMANTICS).
+    fn open_for_times(p: &Path) -> std::io::Result<File> {
+        let mut o = File::options();
+        o.write(true);
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            o.custom_flags(0x0200_0000);
+        }
+        o.open(p).or_else(|_| File::open(p))
     }
 
     fn temp(name: &str) -> PathBuf {

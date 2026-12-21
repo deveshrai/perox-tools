@@ -60,35 +60,35 @@ fn first_line(s: &str) -> String {
 }
 
 /// The Linux distribution's package manager: (install command, package names for a C
-/// toolchain, for Slint's libraries, for LLDB).
+/// toolchain, for Slint's libraries and perox-ui's sound, for LLDB).
 fn linux_packages() -> Option<(&'static str, &'static str, &'static str, &'static str)> {
     let has = |p: &str| runs("sh", &["-c", &format!("command -v {p}")]).is_some();
     if has("apt-get") {
         Some((
             "sudo apt-get install -y",
             "build-essential pkg-config",
-            "libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev",
+            "libfontconfig1-dev libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libasound2-dev",
             "lldb",
         ))
     } else if has("dnf") {
         Some((
             "sudo dnf install -y",
             "gcc gcc-c++ make pkgconf-pkg-config",
-            "fontconfig-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel",
+            "fontconfig-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel alsa-lib-devel",
             "lldb",
         ))
     } else if has("pacman") {
         Some((
             "sudo pacman -S --needed --noconfirm",
             "base-devel",
-            "fontconfig libxkbcommon libxkbcommon-x11 wayland",
+            "fontconfig libxkbcommon libxkbcommon-x11 wayland alsa-lib",
             "lldb",
         ))
     } else if has("zypper") {
         Some((
             "sudo zypper install -y",
             "gcc gcc-c++ make pkg-config",
-            "fontconfig-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel",
+            "fontconfig-devel libxkbcommon-devel libxkbcommon-x11-devel wayland-devel alsa-devel",
             "lldb",
         ))
     } else {
@@ -317,18 +317,22 @@ pub fn checks() -> Vec<Check> {
         fix,
     });
 
-    // Linux: what Slint draws and types with.
+    // Linux: what Slint draws and types with, and what perox-ui plays sound with.
     if cfg!(target_os = "linux") {
-        let ok = runs("pkg-config", &["--exists", "fontconfig", "xkbcommon"]).is_some();
+        let ok = runs(
+            "pkg-config",
+            &["--exists", "fontconfig", "xkbcommon", "alsa"],
+        )
+        .is_some();
         out.push(Check {
             id: "linux-libs",
-            title: "Window and font libraries (fontconfig, xkbcommon, Wayland)",
+            title: "Window, font and sound libraries (fontconfig, xkbcommon, Wayland, ALSA)",
             required: true,
             ok,
             detail: if ok {
                 "found".into()
             } else {
-                "fontconfig or xkbcommon development files are missing".into()
+                "fontconfig, xkbcommon or ALSA development files are missing".into()
             },
             fix: (!ok)
                 .then_some(linux)
