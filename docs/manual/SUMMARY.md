@@ -10,6 +10,16 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [Your first app](start/first-app.md)
 - [Templates](start/templates.md)
 
+## Walkthroughs
+
+- [Walkthroughs](walkthroughs/index.md)
+  - [Tip Splitter](walkthroughs/tip-splitter.md)
+  - [Reading List](walkthroughs/reading-list.md)
+  - [3D Shape Studio](walkthroughs/viewer.md)
+  - [Console: Dupe Finder](walkthroughs/dupe-finder.md)
+  - [Console: CSV Peek](walkthroughs/csv-peek.md)
+  - [Console: Tidy Folder](walkthroughs/tidy-folder.md)
+
 ## The IDE
 - [A tour](ide/tour.md)
 - [The editor](ide/editor.md)
@@ -24,6 +34,7 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [How an app is made](guide/project.md)
 - [Windows and code](guide/code.md)
 - [Layouts and placement](guide/layouts.md)
+- [Responsive apps](guide/responsive.md)
 - [Dialogs and message boxes](guide/dialogs.md)
 - [Opening and saving files](guide/files.md)
 - [Slow work in the background](guide/background.md)
@@ -46,12 +57,19 @@ Build with `cargo run -p perox-manual -- OUT_DIR`.
 - [perox_ui](api/index.md)
 - [Generated code](api/generated.md)
 - [msgbox](api/msgbox.md)
+- [toast](api/toast.md)
+- [notify](api/notify.md)
 - [files](api/files.md)
 - [dialog](api/dialog.md)
 - [background](api/background.md)
 - [canvas](api/canvas.md)
 - [data](api/data.md)
 - [snapshot](api/snapshot.md)
+- [audio](api/audio.md)
+- [pdf](api/pdf.md)
+- [system](api/system.md)
+- [clipboard](api/clipboard.md)
+- [view3d](api/view3d.md)
 - [perox_slint::build](api/build.md)
 - [Project files](api/config.md)
 

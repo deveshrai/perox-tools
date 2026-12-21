@@ -120,12 +120,7 @@ pub fn strip(
 
 /// `std-widgets.slint` exports that aren't in the palette but can still be added (by
 /// name, or over MCP).
-pub const MORE_STD_WIDGETS: &[&str] = &[
-    "ListView",
-    "AboutSlint",
-    "DatePickerPopup",
-    "TimePickerPopup",
-];
+pub const MORE_STD_WIDGETS: &[&str] = &["ListView", "AboutSlint"];
 
 /// Makes sure a `std-widgets.slint` kind is imported.
 pub fn import(work: &mut String, kind: &str) {

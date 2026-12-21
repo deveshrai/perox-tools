@@ -1,0 +1,58 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component NavItem inherits Rectangle {
+    in property <image> icon;
+    in property <string> label: "Item";
+    in property <bool> selected: false;
+    in property <string> badge: "";
+    callback clicked();
+    height: 40px;
+    border-radius: 10px;
+    background: root.selected ? #ffffff14 : ta.has-hover ? #ffffff0a : transparent;
+
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        glyph := Image {
+            colorize: root.selected ? #ffffff : #9ca3af;
+            height: 18px;
+            source: root.icon;
+            width: 18px;
+            y: (parent.height - self.height) / 2;
+        }
+        Text {
+            color: root.selected ? #ffffff : #cbd5e1;
+            font-size: 14px;
+            font-weight: root.selected ? 600 : 500;
+            horizontal-stretch: 1;
+            text: root.label;
+            vertical-alignment: center;
+        }
+        if root.badge != "" : pill := Rectangle {
+            background: #4f46e5;
+            border-radius: 10px;
+            height: 20px;
+            min-width: 22px;
+            y: (parent.height - self.height) / 2;
+            Text {
+                color: #ffffff;
+                font-size: 11px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                text: root.badge;
+                vertical-alignment: center;
+            }
+        }
+    }
+    if root.selected : bar := Rectangle {
+        background: #818cf8;
+        border-radius: 2px;
+        height: 18px;
+        width: 3px;
+        x: 0px;
+        y: (parent.height - self.height) / 2;
+    }
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+}

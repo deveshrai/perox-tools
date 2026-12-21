@@ -1,0 +1,16 @@
+export component Example inherits Window {
+    width: 320px;
+    property <int> count;
+    keys := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if event.text == Key.UpArrow { root.count += 1; return accept; }
+            if event.text == Key.DownArrow { root.count -= 1; return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 16px;
+            Text { text: "Press the up and down arrows: " + root.count; }
+        }
+    }
+}

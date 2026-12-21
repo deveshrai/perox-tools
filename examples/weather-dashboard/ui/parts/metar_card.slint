@@ -1,0 +1,169 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Metar { id: string, name: string, category: string, color: color, age: string, wind: string, visibility: string, ceiling: string, temp: string, altimeter: string, raw: string, taf: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component MetarCard inherits Rectangle {
+    in property <Metar> metar: { id: "KSFO", name: "San Francisco Intl, CA, US", category: "VFR", color: #22c55e, age: "12 min ago", wind: "100° at 3 kt", visibility: "10+ mi", ceiling: "None (few clouds at 20,000 ft)", temp: "14° / dew 10°", altimeter: "29.77 inHg", raw: "METAR KSFO 021756Z 10003KT 10SM FEW200 14/10 A2977", taf: "" };
+    callback removed();
+    background: #ffffff12;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: #ffffff1f;
+
+    col := VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        head := HorizontalLayout {
+            spacing: 12px;
+            cat := Rectangle {
+                background: root.metar.color.transparentize(75%);
+                border-radius: 8px;
+                height: 28px;
+                width: 64px;
+                Text {
+                    color: root.metar.color;
+                    font-size: 13px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                    text: root.metar.category;
+                    vertical-alignment: center;
+                }
+            }
+            names := VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 1px;
+                Text {
+                    color: #f8fafc;
+                    font-size: 18px;
+                    font-weight: 700;
+                    text: root.metar.id;
+                }
+                Text {
+                    color: #94a3b8;
+                    font-size: 12px;
+                    overflow: elide;
+                    text: root.metar.name + "  ·  " + root.metar.age;
+                }
+            }
+            del := Rectangle {
+                border-radius: 8px;
+                height: 28px;
+                width: 28px;
+                background: del_ta.has-hover ? #ffffff1a : transparent;
+                image1 := Image {
+                    colorize: #94a3b8;
+                    height: 14px;
+                    source: @image-url("images/trash-2.svg");
+                    width: 14px;
+                }
+                del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+            }
+        }
+        grid := GridLayout {
+            spacing-horizontal: 18px;
+            spacing-vertical: 8px;
+            Text {
+                col: 0;
+                color: #94a3b8;
+                font-size: 12px;
+                row: 0;
+                text: "Wind";
+            }
+            Text {
+                col: 1;
+                color: #f8fafc;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                row: 0;
+                text: root.metar.wind;
+            }
+            Text {
+                col: 0;
+                color: #94a3b8;
+                font-size: 12px;
+                row: 1;
+                text: "Visibility";
+            }
+            Text {
+                col: 1;
+                color: #f8fafc;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                row: 1;
+                text: root.metar.visibility;
+            }
+            Text {
+                col: 0;
+                color: #94a3b8;
+                font-size: 12px;
+                row: 2;
+                text: "Ceiling";
+            }
+            Text {
+                col: 1;
+                color: #f8fafc;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                row: 2;
+                text: root.metar.ceiling;
+            }
+            Text {
+                col: 0;
+                color: #94a3b8;
+                font-size: 12px;
+                row: 3;
+                text: "Temperature";
+            }
+            Text {
+                col: 1;
+                color: #f8fafc;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                row: 3;
+                text: root.metar.temp;
+            }
+            Text {
+                col: 0;
+                color: #94a3b8;
+                font-size: 12px;
+                row: 4;
+                text: "Altimeter";
+            }
+            Text {
+                col: 1;
+                color: #f8fafc;
+                font-size: 13px;
+                font-weight: 500;
+                horizontal-stretch: 1;
+                row: 4;
+                text: root.metar.altimeter;
+            }
+        }
+        raw_box := Rectangle {
+            background: #0000004d;
+            border-radius: 10px;
+            raw_pad := VerticalLayout {
+                padding: 10px;
+                Text {
+                    color: #a5f3fc;
+                    font-family: "Menlo";
+                    font-size: 12px;
+                    text: root.metar.raw;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.metar.taf != "" : taf := Text {
+            color: #cbd5e1;
+            font-family: "Menlo";
+            font-size: 11px;
+            text: root.metar.taf;
+            wrap: word-wrap;
+        }
+    }
+}

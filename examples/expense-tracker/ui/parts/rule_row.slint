@@ -1,0 +1,83 @@
+import { VerticalBox, Switch } from "std-widgets.slint";
+
+export struct Rule { id: int, payee: string, detail: string, initial: string, color: color, amount: string, income: bool, every: string, next: string, active: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component RuleRow inherits Rectangle {
+    in property <Rule> rule: { id: 0, payee: "Rent", detail: "Housing · monthly", initial: "H", color: #6366f1, amount: "-$1,450.00", income: false, every: "Monthly", next: "Jul 1", active: true };
+    callback toggled(on: bool);
+    callback clicked();
+    callback removed();
+    height: 62px;
+    border-radius: 12px;
+    background: ta.has-hover ? #f7f8fb : transparent;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    row := HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 8px;
+        spacing: 12px;
+        avatar := Rectangle {
+            background: root.rule.color.transparentize(85%);
+            border-radius: 12px;
+            height: 38px;
+            width: 38px;
+            y: (parent.height - self.height) / 2;
+            Text {
+                color: root.rule.color;
+                font-size: 15px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                text: root.rule.initial;
+                vertical-alignment: center;
+            }
+        }
+        mid := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #111827;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.rule.payee;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                overflow: elide;
+                text: root.rule.detail + "  ·  next " + root.rule.next;
+            }
+        }
+        Text {
+            color: root.rule.income ? #059669 : #111827;
+            font-size: 14px;
+            font-weight: 700;
+            text: root.rule.amount;
+            vertical-alignment: center;
+        }
+        on := Switch {
+            checked: root.rule.active;
+            y: (parent.height - self.height) / 2;
+            height: 24px;
+            toggled => { root.toggled(self.checked); }
+        }
+        del := Rectangle {
+            border-radius: 8px;
+            height: 32px;
+            width: 32px;
+            y: (parent.height - self.height) / 2;
+            background: del_ta.has-hover ? #fee2e2 : transparent;
+            image1 := Image {
+                colorize: del_ta.has-hover ? #e11d48 : #9ca3af;
+                height: 16px;
+                source: @image-url("images/trash-2.svg");
+                width: 16px;
+                x: 8px;
+                y: 8px;
+            }
+            del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}

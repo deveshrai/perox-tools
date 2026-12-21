@@ -1,14 +1,9 @@
 //! Finding a debug adapter (lldb-dap) and the toolchain's Rust support for LLDB.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 fn exe(name: &str) -> String {
-    if cfg!(windows) {
-        format!("{name}.exe")
-    } else {
-        name.to_owned()
-    }
+    perox_platform::exe(name)
 }
 
 /// The debug adapter to use: `configured` (a setting) if given, else `PEROXIDE_DAP`,
@@ -23,7 +18,9 @@ pub fn find(configured: Option<&Path>) -> Option<PathBuf> {
         return Some(p);
     }
     if cfg!(target_os = "macos")
-        && let Ok(out) = Command::new("xcrun").args(["-f", "lldb-dap"]).output()
+        && let Ok(out) = perox_platform::command("xcrun")
+            .args(["-f", "lldb-dap"])
+            .output()
         && out.status.success()
     {
         let p = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
@@ -78,12 +75,20 @@ pub fn find(configured: Option<&Path>) -> Option<PathBuf> {
 
 /// Where to get a debugger, for the message shown when none is found.
 pub fn install_hint() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Install Xcode's command line tools (xcode-select --install), which include lldb-dap."
-    } else if cfg!(windows) {
-        "Install LLVM (winget install LLVM.LLVM), which includes lldb-dap, or set the adapter in Settings."
-    } else {
-        "Install LLDB (for example sudo apt install lldb), which includes lldb-dap."
+    use perox_platform::Os;
+    match perox_platform::OS {
+        Os::Android | Os::Ios => {
+            "It comes with PeroxIDE for this system: its toolchain is incomplete (reinstall PeroxIDE)."
+        }
+        Os::MacOs => {
+            "Install Xcode's command line tools (xcode-select --install), which include lldb-dap."
+        }
+        Os::Windows => {
+            "Install LLVM (winget install LLVM.LLVM), which includes lldb-dap, or set the adapter in Settings."
+        }
+        Os::Linux | Os::Other => {
+            "Install LLDB (for example sudo apt install lldb), which includes lldb-dap."
+        }
     }
 }
 

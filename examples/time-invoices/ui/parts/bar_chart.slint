@@ -1,0 +1,38 @@
+export struct Bar { label: string, value: float, amount: string, current: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component BarChart inherits Rectangle {
+    in property <[Bar]> bars: [{ label: "Jul", value: 0.45, amount: "$3.1k" }, { label: "Aug", value: 0.7, amount: "$4.8k" }, { label: "Sep", value: 0.55, amount: "$3.8k" }, { label: "Oct", value: 0.9, amount: "$6.2k" }, { label: "Nov", value: 0.62, amount: "$4.3k" }, { label: "Dec", value: 0.3, amount: "$2.1k", current: true }];
+    min-height: 180px;
+
+    HorizontalLayout {
+        spacing: 10px;
+        for bar in root.bars : VerticalLayout {
+            spacing: 6px;
+            area := Rectangle {
+                vertical-stretch: 1;
+                fill := Rectangle {
+                    background: bar.current ? #4f46e5 : #c7d2fe;
+                    border-radius: 6px;
+                    height: max(4px, (parent.height - 18px) * bar.value);
+                    width: parent.width;
+                    y: parent.height - self.height;
+                }
+                Text {
+                    color: #64748b;
+                    font-size: 10px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                    text: bar.amount;
+                    width: parent.width;
+                    y: fill.y - 16px;
+                }
+            }
+            Text {
+                color: #64748b;
+                font-size: 11px;
+                horizontal-alignment: center;
+                text: bar.label;
+            }
+        }
+    }
+}

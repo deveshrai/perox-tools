@@ -1,0 +1,68 @@
+import { VerticalBox } from "std-widgets.slint";
+import { WeatherIcon } from "weather_icon.slint";
+
+export struct Place { name: string, region: string, temp: string, condition: string, kind: int, time: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component CityRow inherits Rectangle {
+    in property <Place> place: { name: "Lisbon", region: "Portugal", temp: "13°", condition: "Mostly clear", kind: 1, time: "18:45" };
+    in property <bool> selected: false;
+    callback clicked();
+    callback removed();
+    height: 64px;
+    border-radius: 14px;
+    background: root.selected ? #ffffff1f : ta.has-hover ? #ffffff0d : transparent;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 12px;
+        weather_icon1 := WeatherIcon {
+            height: 30px;
+            kind: root.place.kind;
+            width: 30px;
+            y: (parent.height - self.height) / 2;
+        }
+        names := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #f8fafc;
+                font-size: 15px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.place.name;
+            }
+            Text {
+                color: #94a3b8;
+                font-size: 12px;
+                overflow: elide;
+                text: root.place.time + "  ·  " + root.place.condition;
+            }
+        }
+        Text {
+            color: #f8fafc;
+            font-size: 24px;
+            font-weight: 300;
+            text: root.place.temp;
+            vertical-alignment: center;
+        }
+    }
+    if root.selected : del := Rectangle {
+        background: #0f172acc;
+        border-radius: 11px;
+        height: 22px;
+        width: 22px;
+        x: parent.width - self.width - 4px;
+        y: 4px;
+        image1 := Image {
+            colorize: #cbd5e1;
+            height: 12px;
+            source: @image-url("images/x.svg");
+            width: 12px;
+        }
+        del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+    }
+}

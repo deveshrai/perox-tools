@@ -1,0 +1,27 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Cover inherits Rectangle {
+    in property <image> image;
+    in property <bool> has_image: false;
+    in property <color> tint: #6366f1;
+    in property <string> letters: "AB";
+    in property <length> radius: 10px;
+    border-radius: root.radius;
+    clip: true;
+    background: @linear-gradient(135deg, root.tint 0%, root.tint.darker(60%) 100%);
+
+    if !root.has_image : Text {
+        color: #ffffffcc;
+        font-size: min(root.width, root.height) * 0.3;
+        font-weight: 800;
+        text: root.letters;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    if root.has_image : image1 := Image {
+        height: 100%;
+        image-fit: cover;
+        source: root.image;
+        width: 100%;
+    }
+    @children
+}

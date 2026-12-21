@@ -1,0 +1,963 @@
+import { BoardItem, BoardTile } from "parts/board_tile.slint";
+import { Column, BoardView } from "parts/board_view.slint";
+import { Task, TaskRow } from "parts/task_row.slint";
+import { CheckItem, CheckRow } from "parts/check_row.slint";
+import { Named, NameRow } from "parts/name_row.slint";
+import { DatePickerPopup, ScrollView, LineEdit, ComboBox, TextEdit } from "std-widgets.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { Avatar } from "parts/avatar.slint";
+import { Chip } from "parts/chip.slint";
+import { Field } from "parts/field.slint";
+export struct Toggle { id: int, name: string, color: color, on: bool }
+
+// Team Kanban: the navigation (a sidebar, a tab bar on a phone) with four pages, the card
+// panel, the sheet and the toast. Made in PeroxIDE's designer: see BUILDING.md.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 800px;
+    in-out property <int> page: 1;
+    in-out property <string> toast: "";
+    in property <string> user_name: "Dana Reyes";
+    in property <[BoardItem]> boards: [{ id: 1, name: "Website relaunch", color: #7c3aed, detail: "14 cards · 4 columns", updated: "Edited 2 h ago", people: ["DR", "LP", "JW"] }, { id: 2, name: "Mobile app", color: #0ea5e9, detail: "9 cards · 3 columns", updated: "Edited yesterday", people: ["DR"] }];
+    in property <string> boards_note: "2 boards, kept in a folder you can sync";
+    in property <bool> has_board: true;
+    in property <string> board_name: "Website relaunch";
+    in property <color> board_color: #7c3aed;
+    in property <string> board_note: "14 cards · 3 people";
+    in property <[string]> board_people: ["DR", "LP", "JW"];
+    in property <[Column]> columns: [{ id: 1, name: "To do", count: "2", cards: [{ id: 1, title: "Write the release notes", tags: [{ name: "Docs", color: #10b981 }], due: "Dec 10", due_tint: #dc2626, initials: "LP", person: #f59e0b }, { id: 2, title: "Design the onboarding screens", tags: [{ name: "Design", color: #ec4899 }], checklist: "2/5", has_notes: true, initials: "DR", person: #0ea5e9 }] }, { id: 2, name: "Doing", count: "1 / 3", cards: [{ id: 3, title: "Checkout API", tags: [{ name: "Backend", color: #6366f1 }], due: "Dec 14", due_tint: #64748b, checklist: "4/6" }] }, { id: 3, name: "Done", count: "1", cards: [{ id: 4, title: "Set up CI", done: true, tags: [{ name: "Ops", color: #64748b }] }] }];
+    in-out property <int> board_column: 0;
+    in-out property <string> search: "";
+    in-out property <int> filter: 0;
+    in property <[Task]> tasks: [{ header: true, title: "OVERDUE" }, { board: 1, id: 1, title: "Write the release notes", where: "Website relaunch · To do", color: #7c3aed, due: "Dec 6", due_tint: #dc2626 }, { header: true, title: "THIS WEEK" }, { board: 1, id: 2, title: "Checkout API", where: "Website relaunch · Doing", color: #7c3aed, due: "Fri", due_tint: #d97706 }];
+    in property <string> tasks_note: "2 cards are yours";
+    in-out property <string> s_name: "Dana Reyes";
+    in property <string> sync_dir: "~/Library/Application Support/Team Kanban/boards";
+    in property <string> sync_note: "On this device only. Choose a synced folder to share boards.";
+    in property <bool> syncing: false;
+    in-out property <bool> delete_armed: false;
+    in-out property <bool> panel: false;
+    in property <bool> k_existing: true;
+    in-out property <string> k_title: "Design the onboarding screens";
+    in-out property <string> k_notes: "Three screens: welcome, sign in, first board.";
+    in-out property <int> k_column: 0;
+    in-out property <int> k_person: 1;
+    in-out property <string> k_due: "2026-12-12";
+    in property <[Toggle]> k_tags: [{ id: 1, name: "Design", color: #ec4899, on: true }, { id: 2, name: "Backend", color: #6366f1 }, { id: 3, name: "Docs", color: #10b981 }];
+    in property <[CheckItem]> k_checks: [{ id: 1, text: "Sketch the flows", done: true }, { id: 2, text: "High-fidelity mockups" }];
+    in property <float> k_progress: 0.5;
+    in property <string> k_check_note: "1 of 2 done";
+    in-out property <string> k_new_item: "";
+    in property <string> k_meta: "Added by Dana Reyes on Dec 3 · changed today";
+    in property <[string]> column_names: ["To do", "Doing", "Done"];
+    in property <[string]> people_names: ["Nobody", "Dana Reyes", "Lee Park"];
+    in-out property <string> sheet: "";
+    in property <string> sheet_title: "";
+    in-out property <string> sheet_error: "";
+    in-out property <string> b_name: "";
+    in-out property <int> b_color: 0;
+    in-out property <int> b_template: 0;
+    in property <[string]> templates: ["Simple: To do, Doing, Done", "Software: Backlog, In progress, Review, Done", "Content: Ideas, Writing, Editing, Published", "Empty"];
+    in property <[color]> colors: [#7c3aed, #0ea5e9, #10b981, #f59e0b, #ec4899, #ef4444, #6366f1, #14b8a6];
+    in property <[Named]> members: [{ id: 1, name: "Dana Reyes", color: #0ea5e9 }, { id: 2, name: "Lee Park", color: #f59e0b }];
+    in property <[Named]> labels: [{ id: 1, name: "Design", color: #ec4899 }, { id: 2, name: "Backend", color: #6366f1 }];
+    in-out property <string> b_new_member: "";
+    in-out property <string> b_new_label: "";
+    in-out property <string> c_name: "";
+    in-out property <string> c_wip: "";
+    callback page_changed(index: int);
+    callback open_board(id: int);
+    callback new_board();
+    callback save_board();
+    callback delete_board();
+    callback board_settings();
+    callback card_clicked(id: int);
+    callback card_moved(id: int, column: int, index: int);
+    callback add_card(column: int);
+    callback save_card();
+    callback delete_card();
+    callback close_card();
+    callback toggle_tag(id: int);
+    callback toggle_check(id: int);
+    callback remove_check(id: int);
+    callback add_check();
+    callback move_card(step: int);
+    callback column_clicked(id: int);
+    callback save_column();
+    callback delete_column();
+    callback shift_column(step: int);
+    callback add_column();
+    callback add_member();
+    callback remove_member(id: int);
+    callback add_label();
+    callback remove_label(id: int);
+    callback search_changed();
+    callback filter_changed(index: int);
+    callback task_clicked(board: int, id: int);
+    callback date_picked(year: int, month: int, day: int);
+    callback clear_due();
+    callback save_settings();
+    callback choose_sync();
+    callback use_local();
+    callback sync_now();
+    callback export_markdown();
+    callback load_sample();
+    callback delete_all();
+    callback poll();
+    title: "Team Kanban";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #f7f7fb;
+
+    poller := Timer {
+        interval: 3s;
+        running: true;
+        triggered => { root.poll(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    picker := DatePickerPopup {
+        title: "Due date";
+        x: (parent.width - 360px) / 2;
+        y: 80px;
+        accepted(date) => { root.date_picked(date.year, date.month, date.day); picker.close(); }
+        canceled => { picker.close(); }
+    }
+    nav := AdaptiveNav {
+        pages: ["Boards", "Board", "My work", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Team Kanban";
+        subtitle: root.user_name;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/layout-grid.svg"), @image-url("images/kanban.svg"), @image-url("images/circle-check-big.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #ffffff;
+        sidebar-foreground: #334155;
+        selected-background: #ede9fe;
+        selected-foreground: #5b21b6;
+        accent: #7c3aed;
+        sidebar-width: 224px;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : boards_page_scroll := ScrollView {
+            boards_page := VerticalLayout {
+                alignment: start;
+                min-height: boards_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 12px : 18px;
+                width: boards_page_scroll.visible-width;
+                boards_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "Boards";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.boards_note;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            new_board_btn := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                primary: true;
+                                text: "New board";
+                                clicked => { root.new_board(); }
+                            }
+                        }
+                    }
+                }
+                tiles := FlexboxLayout {
+                    spacing: 16px;
+                    for b in root.boards : board_tile1 := BoardTile { board: b; clicked(id) => { root.open_board(id); } }
+                }
+                if root.boards.length == 0 : Text {
+                    color: #64748b;
+                    font-size: 13px;
+                    text: "No boards yet. Make one, or load the sample boards in Settings.";
+                }
+            }
+        }
+        if nav.current == 1 : board_page := VerticalLayout {
+            padding: root.compact ? 14px : 28px;
+            padding-top: root.compact ? 14px : 26px;
+            spacing: root.compact ? 12px : 18px;
+            board_page_head := HorizontalLayout {
+                spacing: 12px;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #0f172a;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: root.board_name;
+                    }
+                    Text {
+                        color: #64748b;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.board_note;
+                    }
+                }
+                VerticalLayout {
+                    alignment: center;
+                    HorizontalLayout {
+                        spacing: 8px;
+                        if !root.compact : HorizontalLayout {
+                            alignment: end;
+                            spacing: -6px;
+                            for p in root.board_people : avatar1 := Avatar {
+                                initials: p;
+                                size: 30px;
+                                tint: root.board_color;
+                            }
+                        }
+                        if root.has_board : board_settings_btn := ActionButton {
+                            icon: @image-url("images/settings.svg");
+                            text: "";
+                            clicked => { root.board_settings(); }
+                        }
+                        if root.has_board && !root.compact : add_column_btn := ActionButton {
+                            icon: @image-url("images/plus.svg");
+                            text: "Column";
+                            clicked => { root.add_column(); }
+                        }
+                    }
+                }
+            }
+            if root.has_board : board_tools := HorizontalLayout {
+                spacing: 8px;
+                search_edit := LineEdit {
+                    horizontal-stretch: 1;
+                    max-width: root.compact ? 100000px : 320px;
+                    placeholder-text: "Search cards";
+                    text <=> root.search;
+                    edited(text) => { root.search_changed(); }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 6px;
+                    for f[i] in ["All", "Mine", "Due soon"] : chip1 := Chip {
+                        selected: root.filter == i;
+                        text: f;
+                        tint: #7c3aed;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.filter = i; root.filter_changed(i); }
+                    }
+                }
+                Rectangle { horizontal-stretch: root.compact ? 0 : 1; }
+            }
+            if root.has_board : board_view := BoardView {
+                columns: root.columns;
+                compact: root.compact;
+                current <=> root.board_column;
+                vertical-stretch: 1;
+                card-clicked(id) => { root.card_clicked(id); }
+                card-moved(id, column, index) => { root.card_moved(id, column, index); }
+                add-card(column) => { root.add_card(column); }
+                column-clicked(column) => { root.column_clicked(column); }
+            }
+            if !root.has_board : VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                vertical-stretch: 1;
+                Text {
+                    color: #64748b;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    text: "Pick a board on the Boards page, or make one.";
+                }
+                HorizontalLayout {
+                    alignment: center;
+                    empty_new_board := ActionButton {
+                        icon: @image-url("images/plus.svg");
+                        primary: true;
+                        text: "New board";
+                        clicked => { root.new_board(); }
+                    }
+                }
+            }
+        }
+        if nav.current == 2 : work_page_scroll := ScrollView {
+            work_page := VerticalLayout {
+                alignment: start;
+                min-height: work_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 12px : 18px;
+                width: work_page_scroll.visible-width;
+                work_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "My work";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.tasks_note;
+                        }
+                    }
+                }
+                work_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        for t in root.tasks : task_row1 := TaskRow { task: t; clicked(board, id) => { root.task_clicked(board, id); } }
+                        if root.tasks.length == 0 : Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "Nothing's yours yet. Cards you're on show up here, soonest first.";
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 3 : set_page_scroll := ScrollView {
+            set_page := VerticalLayout {
+                alignment: start;
+                min-height: set_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 12px : 18px;
+                width: set_page_scroll.visible-width;
+                set_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "Settings";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: "You, where boards are kept, and your data";
+                        }
+                    }
+                }
+                you_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "You";
+                        }
+                        field1 := Field {
+                            label: "Your name (on cards you add, and to find yours)";
+                            s_name_edit := LineEdit {
+                                placeholder-text: "Your name";
+                                text <=> root.s_name;
+                            }
+                        }
+                        HorizontalLayout {
+                            alignment: end;
+                            save_name_btn := ActionButton {
+                                icon: @image-url("images/check.svg");
+                                primary: true;
+                                text: "Save";
+                                clicked => { root.save_settings(); }
+                            }
+                        }
+                    }
+                }
+                sync_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Where boards are kept";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "Each board is a file. Keep them in a folder Dropbox, iCloud Drive, OneDrive or Syncthing syncs, and everyone with that folder shares the boards: changes merge card by card.";
+                            wrap: word-wrap;
+                        }
+                        Rectangle {
+                            background: #f8fafc;
+                            border-color: #e2e8f0;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                image1 := Image {
+                                    colorize: #7c3aed;
+                                    height: 20px;
+                                    source: root.syncing ? @image-url("images/folder-sync.svg") : @image-url("images/hard-drive.svg");
+                                    width: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        color: #0f172a;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                        text: root.sync_dir;
+                                    }
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        text: root.sync_note;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            choose_sync_btn := ActionButton {
+                                icon: @image-url("images/folder-open.svg");
+                                text: "Choose a folder";
+                                clicked => { root.choose_sync(); }
+                            }
+                            if root.syncing : use_local_btn := ActionButton {
+                                icon: @image-url("images/hard-drive.svg");
+                                text: "Keep on this device";
+                                clicked => { root.use_local(); }
+                            }
+                            sync_now_btn := ActionButton {
+                                icon: @image-url("images/refresh-cw.svg");
+                                text: "Check for changes";
+                                clicked => { root.sync_now(); }
+                            }
+                        }
+                    }
+                }
+                data_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Your data";
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            export_btn := ActionButton {
+                                icon: @image-url("images/download.svg");
+                                text: "Export board as Markdown";
+                                clicked => { root.export_markdown(); }
+                            }
+                            sample_btn := ActionButton {
+                                icon: @image-url("images/sparkles.svg");
+                                text: "Load sample boards";
+                                clicked => { root.load_sample(); }
+                            }
+                            delete_all_btn := ActionButton {
+                                danger: true;
+                                icon: @image-url("images/trash-2.svg");
+                                text: root.delete_armed ? "Press again to delete every board" : "Delete all boards";
+                                clicked => { root.delete_all(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.panel : panel_scrim := Rectangle {
+        background: #0f172a40;
+        touch_area1 := TouchArea { clicked => { root.close_card(); } }
+        panel_box := Rectangle {
+            background: #ffffff;
+            drop-shadow-blur: 24px;
+            drop-shadow-color: #0f172a33;
+            height: parent.height;
+            width: root.compact ? parent.width : min(460px, parent.width);
+            x: parent.width - self.width;
+            touch_area2 := TouchArea { }
+            VerticalLayout {
+                HorizontalLayout {
+                    padding: 14px;
+                    padding-left: 20px;
+                    padding-top: 14px + (root.compact ? root.safe-area-insets.top : 0px);
+                    spacing: 8px;
+                    Text {
+                        color: #64748b;
+                        font-size: 13px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        text: root.k_existing ? "Card" : "New card";
+                        vertical-alignment: center;
+                    }
+                    if root.k_existing : k_prev := ActionButton {
+                        icon: @image-url("images/arrow-left.svg");
+                        text: "";
+                        clicked => { root.move-card(-1); }
+                    }
+                    if root.k_existing : k_next := ActionButton {
+                        icon: @image-url("images/arrow-right.svg");
+                        text: "";
+                        clicked => { root.move-card(1); }
+                    }
+                    k_close := ActionButton {
+                        icon: @image-url("images/x.svg");
+                        text: "";
+                        clicked => { root.close_card(); }
+                    }
+                }
+                Rectangle {
+                    background: #e2e8f0;
+                    height: 1px;
+                }
+                panel_scroll := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 20px;
+                        spacing: 16px;
+                        width: panel_scroll.visible-width;
+                        k_title_input := TextInput {
+                            color: #0f172a;
+                            font-size: 20px;
+                            font-weight: 700;
+                            single-line: false;
+                            text <=> root.k_title;
+                            wrap: word-wrap;
+                        }
+                        GridLayout {
+                            spacing: 12px;
+                            field2 := Field {
+                                col: 0;
+                                label: "Column";
+                                row: 0;
+                                k_column_box := ComboBox {
+                                    current-index <=> root.k_column;
+                                    model: root.column_names;
+                                }
+                            }
+                            field3 := Field {
+                                col: 1;
+                                label: "Who";
+                                row: 0;
+                                k_person_box := ComboBox {
+                                    current-index <=> root.k_person;
+                                    model: root.people_names;
+                                }
+                            }
+                            field4 := Field {
+                                col: 0;
+                                colspan: 2;
+                                label: "Due";
+                                row: 1;
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    k_due_edit := LineEdit {
+                                        placeholder-text: "No date";
+                                        text <=> root.k_due;
+                                    }
+                                    k_due_pick := ActionButton {
+                                        icon: @image-url("images/calendar.svg");
+                                        text: "";
+                                        clicked => { picker.show(); }
+                                    }
+                                    if root.k_due != "" : k_due_clear := ActionButton {
+                                        icon: @image-url("images/x.svg");
+                                        text: "";
+                                        clicked => { root.clear_due(); }
+                                    }
+                                }
+                            }
+                        }
+                        field5 := Field {
+                            label: "Labels";
+                            FlexboxLayout {
+                                spacing: 6px;
+                                for t in root.k_tags : chip2 := Chip {
+                                    selected: t.on;
+                                    text: t.name;
+                                    tint: t.color;
+                                    clicked => { root.toggle-tag(t.id); }
+                                }
+                                if root.k_tags.length == 0 : Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    text: "Add labels in the board's settings.";
+                                }
+                            }
+                        }
+                        field6 := Field {
+                            label: "Notes";
+                            k_notes_edit := TextEdit {
+                                height: 110px;
+                                text <=> root.k_notes;
+                                wrap: word-wrap;
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 8px;
+                            HorizontalLayout {
+                                Text {
+                                    color: #475569;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    horizontal-stretch: 1;
+                                    text: "Checklist";
+                                }
+                                Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    text: root.k_check_note;
+                                }
+                            }
+                            Rectangle {
+                                background: #ede9fe;
+                                border-radius: 3px;
+                                height: 6px;
+                                Rectangle {
+                                    background: #7c3aed;
+                                    border-radius: 3px;
+                                    height: parent.height;
+                                    width: parent.width * root.k_progress;
+                                    x: 0px;
+                                }
+                            }
+                            for c in root.k_checks : check_row1 := CheckRow { item: c; toggled(id) => { root.toggle_check(id); } removed(id) => { root.remove_check(id); } }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                k_new_item_edit := LineEdit {
+                                    placeholder-text: "Add an item";
+                                    text <=> root.k_new_item;
+                                    accepted(text) => { root.add_check(); }
+                                }
+                                k_add_item := ActionButton {
+                                    icon: @image-url("images/plus.svg");
+                                    text: "";
+                                    clicked => { root.add_check(); }
+                                }
+                            }
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 11px;
+                            text: root.k_meta;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                Rectangle {
+                    background: #e2e8f0;
+                    height: 1px;
+                }
+                HorizontalLayout {
+                    alignment: end;
+                    padding: 14px;
+                    padding-bottom: 14px + (root.compact ? root.safe-area-insets.bottom : 0px);
+                    spacing: 8px;
+                    if root.k_existing : k_delete := ActionButton {
+                        danger: true;
+                        icon: @image-url("images/trash-2.svg");
+                        text: "Delete";
+                        clicked => { root.delete_card(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    k_save := ActionButton {
+                        icon: @image-url("images/check.svg");
+                        primary: true;
+                        text: root.k_existing ? "Save" : "Add card";
+                        clicked => { root.save_card(); }
+                    }
+                }
+            }
+        }
+    }
+    if root.sheet != "" : scrim := Rectangle {
+        background: #0f172a80;
+        touch_area3 := TouchArea { clicked => { root.sheet = ""; root.sheet_error = ""; } }
+        sheet_box := Rectangle {
+            background: #ffffff;
+            border-radius: 16px;
+            height: min(self.preferred-height, parent.height - 40px);
+            width: min(500px, parent.width - 24px);
+            x: (parent.width - self.width) / 2;
+            y: root.compact ? parent.height - self.height - 12px - root.safe-area-insets.bottom : (parent.height - self.height) / 2;
+            touch_area4 := TouchArea { }
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        color: #0f172a;
+                        font-size: 18px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        text: root.sheet_title;
+                        vertical-alignment: center;
+                    }
+                    sheet_close := ActionButton {
+                        icon: @image-url("images/x.svg");
+                        text: "";
+                        clicked => { root.sheet = ""; root.sheet_error = ""; }
+                    }
+                }
+                if root.sheet_error != "" : Text {
+                    color: #dc2626;
+                    font-size: 13px;
+                    text: root.sheet_error;
+                    wrap: word-wrap;
+                }
+                if root.sheet == "newboard" : sheet_newboard := VerticalLayout {
+                    spacing: 12px;
+                    field7 := Field {
+                        label: "Name";
+                        nb_name_edit := LineEdit {
+                            placeholder-text: "Website relaunch";
+                            text <=> root.b_name;
+                        }
+                    }
+                    field8 := Field {
+                        label: "Start with";
+                        nb_template_box := ComboBox {
+                            current-index <=> root.b_template;
+                            model: root.templates;
+                        }
+                    }
+                    field9 := Field {
+                        label: "Colour";
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for c[i] in root.colors : Rectangle {
+                                background: c;
+                                border-color: #0f172a;
+                                border-radius: 14px;
+                                border-width: root.b_color == i ? 3px : 0px;
+                                height: 28px;
+                                width: 28px;
+                                touch_area5 := TouchArea { mouse-cursor: pointer; clicked => { root.b_color = i; } }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        nb_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Make board";
+                            clicked => { root.save_board(); }
+                        }
+                    }
+                }
+                if root.sheet == "board" : sheet_board := VerticalLayout {
+                    spacing: 12px;
+                    field10 := Field {
+                        label: "Name";
+                        b_name_edit := LineEdit {
+                            placeholder-text: "";
+                            text <=> root.b_name;
+                        }
+                    }
+                    field11 := Field {
+                        label: "Colour";
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for c[i] in root.colors : Rectangle {
+                                background: c;
+                                border-color: #0f172a;
+                                border-radius: 14px;
+                                border-width: root.b_color == i ? 3px : 0px;
+                                height: 28px;
+                                width: 28px;
+                                touch_area6 := TouchArea { mouse-cursor: pointer; clicked => { root.b_color = i; } }
+                            }
+                        }
+                    }
+                    field12 := Field {
+                        label: "People";
+                        VerticalLayout {
+                            spacing: 4px;
+                            for m in root.members : name_row1 := NameRow { item: m; removed(id) => { root.remove_member(id); } }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                b_member_edit := LineEdit {
+                                    placeholder-text: "Add a person";
+                                    text <=> root.b_new_member;
+                                    accepted(text) => { root.add_member(); }
+                                }
+                                b_add_member := ActionButton {
+                                    icon: @image-url("images/plus.svg");
+                                    text: "";
+                                    clicked => { root.add_member(); }
+                                }
+                            }
+                        }
+                    }
+                    field13 := Field {
+                        label: "Labels";
+                        VerticalLayout {
+                            spacing: 4px;
+                            for l in root.labels : name_row2 := NameRow { item: l; removed(id) => { root.remove_label(id); } }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                b_label_edit := LineEdit {
+                                    placeholder-text: "Add a label";
+                                    text <=> root.b_new_label;
+                                    accepted(text) => { root.add_label(); }
+                                }
+                                b_add_label := ActionButton {
+                                    icon: @image-url("images/plus.svg");
+                                    text: "";
+                                    clicked => { root.add_label(); }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        b_delete := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: root.delete_armed ? "Press again to delete" : "Delete board";
+                            clicked => { root.delete_board(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        b_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_board(); }
+                        }
+                    }
+                }
+                if root.sheet == "column" : sheet_column := VerticalLayout {
+                    spacing: 12px;
+                    field14 := Field {
+                        label: "Name";
+                        c_name_edit := LineEdit {
+                            placeholder-text: "In review";
+                            text <=> root.c_name;
+                        }
+                    }
+                    field15 := Field {
+                        label: "Limit (cards at once; empty for none)";
+                        c_wip_edit := LineEdit {
+                            placeholder-text: "";
+                            text <=> root.c_wip;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        c_left := ActionButton {
+                            icon: @image-url("images/arrow-left.svg");
+                            text: "Move left";
+                            clicked => { root.shift-column(-1); }
+                        }
+                        c_right := ActionButton {
+                            icon: @image-url("images/arrow-right.svg");
+                            text: "Move right";
+                            clicked => { root.shift-column(1); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        c_delete := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: "Delete column";
+                            clicked => { root.delete_column(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        c_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_column(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #0f172a;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

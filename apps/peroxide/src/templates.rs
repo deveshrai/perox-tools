@@ -1,4 +1,4 @@
-//! New projects, from templates: six GUI apps (a Slint window and an About dialog,
+//! New projects, from templates: an empty window, seven GUI apps (a Slint window and an About dialog,
 //! their code-behind, and a `build.rs` that compiles them; ADR 0011) and a console
 //! program. The templates' own files are in `apps/peroxide/templates/`.
 
@@ -50,6 +50,8 @@ fn toml_path(p: &Path) -> String {
 pub struct Template {
     pub id: &'static str,
     pub title: &'static str,
+    /// Its picture in File › New App.
+    pub icon: perox_icons::Icon,
     pub summary: &'static str,
     /// A console program (no window): no Slint, no forms.
     pub console: bool,
@@ -65,11 +67,24 @@ macro_rules! file {
     };
 }
 
-/// Every template, the plain window first. Each builds as it is (a test checks).
+/// Every template, the empty window first. Each builds as it is (a test checks).
 pub const TEMPLATES: &[Template] = &[
+    Template {
+        id: "empty",
+        title: "Empty Form",
+        icon: perox_icons::Icon::SquareDashed,
+        summary: "An empty window to design from scratch, and its code-behind ready for the events you add.",
+        console: false,
+        files: &[
+            ("ui/main_window.slint", file!("empty", "main_window.slint")),
+            ("src/main.rs", file!("empty", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
     Template {
         id: "starter",
         title: "Starter",
+        icon: perox_icons::Icon::AppWindow,
         summary: "A window with a text field and a button, and an About dialog: the smallest app to build on.",
         console: false,
         files: &[
@@ -82,8 +97,28 @@ pub const TEMPLATES: &[Template] = &[
         open: "ui/main_window.slint",
     },
     Template {
+        id: "responsive",
+        title: "Responsive App",
+        icon: perox_icons::Icon::Smartphone,
+        summary: "Fits any window, phone to desktop: a sidebar that becomes a tab bar, notes whose details open over the list when narrow, and figures that wrap.",
+        console: false,
+        files: &[
+            (
+                "ui/main_window.slint",
+                file!("responsive", "main_window.slint"),
+            ),
+            (
+                perox_designer::ready::NAV_PATH,
+                perox_designer::ready::NAV_SOURCE,
+            ),
+            ("src/main.rs", file!("responsive", "main.rs")),
+        ],
+        open: "ui/main_window.slint",
+    },
+    Template {
         id: "document",
         title: "Document Editor",
+        icon: perox_icons::Icon::FileText,
         summary: "A menu bar, a text area and a status line: New, Open, Save and Save As, with a question before unsaved changes are lost.",
         console: false,
         files: &[
@@ -98,6 +133,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "records",
         title: "List and Details",
+        icon: perox_icons::Icon::List,
         summary: "A searchable list on the left and the picked record's fields on the right, with Add and Delete.",
         console: false,
         files: &[
@@ -112,6 +148,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "dashboard",
         title: "Dashboard",
+        icon: perox_icons::Icon::LayoutDashboard,
         summary: "Figures on cards (a reusable part) and a chart drawn in Rust, with a range picker and Refresh.",
         console: false,
         files: &[
@@ -130,6 +167,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "drawing",
         title: "Drawing",
+        icon: perox_icons::Icon::Paintbrush,
         summary: "A canvas you draw on with the mouse: colours, brush size, Undo, Clear and Save PNG.",
         console: false,
         files: &[
@@ -144,6 +182,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "folder-report",
         title: "Folder Report",
+        icon: perox_icons::Icon::Folder,
         summary: "Slow work done on another thread with progress: counts a folder's files by kind into a table.",
         console: false,
         files: &[
@@ -158,6 +197,7 @@ pub const TEMPLATES: &[Template] = &[
     Template {
         id: "console",
         title: "Console Program",
+        icon: perox_icons::Icon::Terminal,
         summary: "A command-line program with no window: Run starts it in the terminal panel, where you can type to it.",
         console: true,
         files: &[("src/main.rs", file!("console", "main.rs"))],
@@ -168,6 +208,46 @@ pub const TEMPLATES: &[Template] = &[
 /// The template with this id.
 pub fn template(id: &str) -> Option<&'static Template> {
     TEMPLATES.iter().find(|t| t.id == id)
+}
+
+/// What an app needs in its Cargo.toml to run on Android: a library target (Android
+/// starts apps as libraries; `perox_ui::include_ui!` gives it `android_main`), Slint's
+/// Android backend, and PeroxIDE's copies of the crates it patches (in the SDK's
+/// `third_party`: rfd, Slint's Android backend and its compiler).
+pub fn android_section(name: &str, sdk: &Path) -> String {
+    let lib = name.replace('-', "_");
+    // Installed: the SDK's third_party/. A development build's SDK is the source tree's
+    // crates/, beside third_party/.
+    let base = if sdk.join("third_party").is_dir() {
+        sdk.join("third_party")
+    } else {
+        sdk.join("../third_party")
+    };
+    let third = |c: &str| toml_path(&perox_build::canonical(&base.join(c)));
+    format!(
+        r#"
+# Android: the app is also a library, which Android starts (see perox_ui::include_ui!).
+[lib]
+name = "{lib}"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "{name}"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = {{ version = "=1.19.0", features = ["backend-android-activity-06"] }}
+
+[patch.crates-io]
+rfd = {{ path = "{rfd}" }}
+i-slint-backend-android-activity = {{ path = "{slint_android}" }}
+i-slint-compiler = {{ path = "{slint_compiler}" }}
+"#,
+        rfd = third("rfd"),
+        slint_android = third("i-slint-backend-android-activity"),
+        slint_compiler = third("i-slint-compiler"),
+    )
 }
 
 /// Writes a new app from `t` into `dir`, which must not exist or be empty. Returns the
@@ -248,6 +328,14 @@ opt-level = 2
         ]);
     }
     files.extend(t.files.iter().map(|(rel, text)| (*rel, fill(text))));
+    // Every GUI app runs on Android too: it also builds as the library Android starts.
+    if !t.console {
+        for (rel, text) in files.iter_mut() {
+            if *rel == "Cargo.toml" {
+                text.push_str(&android_section(&name, sdk));
+            }
+        }
+    }
     // Made inside another project's workspace (a folder of projects with a Cargo.toml
     // higher up): cargo won't open the app until it's a member there, or its own
     // workspace. A new app is its own.
@@ -616,6 +704,33 @@ fn pathdiff(path: &Path, base: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_android_section_names_the_library_and_patches() {
+        let sdk = std::env::temp_dir().join(format!("perox-sdk-{}", std::process::id()));
+        for c in [
+            "rfd",
+            "i-slint-backend-android-activity",
+            "i-slint-compiler",
+        ] {
+            std::fs::create_dir_all(sdk.join("third_party").join(c)).unwrap();
+        }
+        std::fs::create_dir_all(sdk.join("crates")).unwrap();
+        let t = android_section("my-app", &sdk);
+        assert!(t.contains("name = \"my_app\""));
+        assert!(t.contains("crate-type = [\"cdylib\"]"));
+        assert!(t.contains("third_party/rfd"), "{t}");
+        // A development build's SDK (crates/): third_party beside it.
+        let dev = android_section("my-app", &sdk.join("crates"));
+        assert!(
+            dev.contains("third_party/rfd") && !dev.contains("crates/../"),
+            "{dev}"
+        );
+        assert!(t.contains("backend-android-activity-06"));
+        // It parses as TOML.
+        let _: toml::Table = toml::from_str(&t).unwrap();
+        let _ = std::fs::remove_dir_all(&sdk);
+    }
 
     #[test]
     fn an_app_made_inside_a_workspace_is_its_own() {

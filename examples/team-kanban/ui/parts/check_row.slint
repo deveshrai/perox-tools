@@ -1,0 +1,54 @@
+export struct CheckItem { id: int, text: string, done: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component CheckRow inherits Rectangle {
+    in property <CheckItem> item: { id: 1, text: "Sketch the flows", done: true };
+    callback toggled(id: int);
+    callback removed(id: int);
+
+    HorizontalLayout {
+        padding-bottom: 4px;
+        padding-top: 4px;
+        spacing: 10px;
+        box := Rectangle {
+            background: root.item.done ? #7c3aed : #ffffff;
+            border-color: #cbd5e1;
+            border-radius: 6px;
+            border-width: root.item.done ? 0px : 1.5px;
+            height: 20px;
+            width: 20px;
+            y: (parent.height - self.height) / 2;
+            if root.item.done : Text {
+                color: #ffffff;
+                font-size: 13px;
+                font-weight: 700;
+                text: "✓";
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.toggled(root.item.id); } }
+        }
+        Text {
+            color: root.item.done ? #64748b : #0f172a;
+            font-size: 13px;
+            horizontal-stretch: 1;
+            text: root.item.text;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        Rectangle {
+            border-radius: 6px;
+            height: 24px;
+            width: 24px;
+            y: (parent.height - self.height) / 2;
+            background: rm_area.has-hover ? #fee2e2 : transparent;
+            Text {
+                color: #dc2626;
+                font-size: 16px;
+                text: "×";
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            rm_area := TouchArea { mouse-cursor: pointer; clicked => { root.removed(root.item.id); } }
+        }
+    }
+}

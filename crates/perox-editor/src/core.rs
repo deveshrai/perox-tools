@@ -5,7 +5,7 @@ use std::ops::Range;
 
 use crate::selection::{Selection, Selections};
 use crate::snippet::{Snippet, SnippetSession};
-use crate::text::{Change, Document, EditKind, Edited};
+use crate::text::{Change, Document, EditKind, Edited, Pos};
 
 pub const INDENT: &str = "    ";
 const INDENT_WIDTH: usize = 4;
@@ -128,6 +128,14 @@ impl EditorCore {
     /// Types text at every cursor (replacing selections), with bracket auto-pairing
     /// and over-typing of closers for single characters.
     pub fn type_text(&mut self, text: &str) {
+        self.type_text_in(text, false);
+    }
+
+    /// [`type_text`](Self::type_text), told whether the cursor is in a string or a
+    /// comment (the view knows from the syntax tree): a `"` typed there closes or is
+    /// part of it, so it isn't paired. (`r#"…"#` across lines: the closing `"` got a
+    /// second one after it.)
+    pub fn type_text_in(&mut self, text: &str, in_string: bool) {
         let mut chars = text.chars();
         let single = match (chars.next(), chars.next()) {
             (Some(c), None) => Some(c),
@@ -163,9 +171,15 @@ impl EditorCore {
                     let next_ok = next.is_none_or(|n| {
                         n.is_whitespace() || matches!(n, ')' | ']' | '}' | ',' | ';')
                     });
-                    let quote_ok =
-                        c != '"' || prev.is_none_or(|p| !p.is_alphanumeric() && p != '"');
-                    if next_ok && quote_ok {
+                    let quote_ok = c != '"'
+                        || (!in_string && prev.is_none_or(|p| !p.is_alphanumeric() && p != '"'));
+                    // `'('`: a bracket in a char literal isn't opening anything (paired,
+                    // the `)` typed later over-typed its pair and left one too many).
+                    let char_ok = prev != Some('\'');
+                    // In a comment or string a bracket is text: `(see `(`)` in a doc
+                    // comment left a `)` behind, as a char literal did.
+                    let code_ok = c == '"' || !in_string;
+                    if next_ok && quote_ok && char_ok && code_ok {
                         return Some((Change::replace(r, format!("{c}{close}")), 1, None));
                     }
                 }
@@ -176,17 +190,34 @@ impl EditorCore {
     }
 
     /// Enter: keeps the indentation; after an opening bracket, indents one more level
-    /// and, if the closer follows, puts it on its own line.
+    /// and, if the closer follows, puts it on its own line. A line left blank keeps no
+    /// indentation (no trailing spaces): it moves to the new line.
     pub fn newline(&mut self) {
+        self.newline_from(None);
+    }
+
+    /// Enter, with the indentation to go by when it isn't the current line's: a closure
+    /// whose parameters ran over lines goes by its first line (see
+    /// [`crate::syntax::Syntax::closure_start_row`]).
+    pub fn newline_from(&mut self, base: Option<String>) {
         self.edit_each(EditKind::Other, |doc, sel| {
-            let r = sel.range();
+            let mut r = sel.range();
             let line = doc.pos_of(r.start).line;
             let line_text = doc.line_text(line);
-            let indent: String = line_text
-                .chars()
-                .take_while(|c| *c == ' ' || *c == '\t')
-                .collect();
+            if sel.is_empty() && line_text.chars().all(|c| c == ' ' || c == '\t') {
+                r = doc.char_of(Pos { line, col: 0 })..doc.char_of(Pos {
+                    line,
+                    col: usize::MAX,
+                });
+            }
             let prev = r.start.checked_sub(1).and_then(|i| doc.char_at(i));
+            let indent: String = match &base {
+                Some(b) if prev == Some('{') => b.clone(),
+                _ => line_text
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect(),
+            };
             let next = doc.char_at(r.end);
             let opens = matches!(prev, Some('{' | '(' | '['));
             let closes = matches!(
@@ -894,6 +925,19 @@ mod tests {
         let mut e = ed("don|");
         e.type_text("\"");
         assert_eq!(show(&e), "don\"|", "no quote pair after a letter");
+        // A bracket in a char literal, inside a call: typing on leaves it balanced.
+        let mut e = ed("matches!(|)");
+        e.type_text("c");
+        for ch in [",", " ", "'", "(", "'", " ", "|", " ", "'", "×", "'", ")"] {
+            e.type_text(ch);
+        }
+        assert_eq!(show(&e), "matches!(c, '(' | '×')|");
+        // In a comment (the view says so), brackets aren't paired.
+        let mut e = ed("/// |");
+        for ch in "a (b `(`) c `${` d".chars() {
+            e.type_text_in(&ch.to_string(), true);
+        }
+        assert_eq!(show(&e), "/// a (b `(`) c `${` d|");
     }
 
     #[test]
@@ -913,6 +957,12 @@ mod tests {
         let mut e = ed("    let x = 1;|");
         e.newline();
         assert_eq!(show(&e), "    let x = 1;\n    |");
+        // Enter again: the blank line between keeps no spaces.
+        e.newline();
+        assert_eq!(show(&e), "    let x = 1;\n\n    |");
+        let mut e = ed("    a\n  |  \n    b");
+        e.newline();
+        assert_eq!(show(&e), "    a\n\n    |\n    b");
     }
 
     #[test]

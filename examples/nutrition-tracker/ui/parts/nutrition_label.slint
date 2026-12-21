@@ -1,0 +1,119 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct LabelLine { name: string, amount: string, dv: string, bold: bool, indent: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component NutritionLabel inherits Rectangle {
+    in property <string> serving: "1 meal (310 g)";
+    in property <string> calories: "412";
+    in property <[LabelLine]> lines: [{ name: "Total Fat", amount: "17g", dv: "22%", bold: true, indent: false }, { name: "Saturated Fat", amount: "5g", dv: "25%", bold: false, indent: true }, { name: "Sodium", amount: "520mg", dv: "23%", bold: true, indent: false }, { name: "Total Carbohydrate", amount: "40g", dv: "15%", bold: true, indent: false }, { name: "Dietary Fiber", amount: "4g", dv: "14%", bold: false, indent: true }, { name: "Total Sugars", amount: "6g", dv: "", bold: false, indent: true }, { name: "Protein", amount: "24g", dv: "48%", bold: true, indent: false }];
+    background: #ffffff;
+    border-width: 2px;
+    border-color: #000000;
+    width: 280px;
+
+    col := VerticalLayout {
+        padding: 10px;
+        spacing: 2px;
+        Text {
+            color: #000000;
+            font-size: 28px;
+            font-weight: 900;
+            text: "Nutrition Facts";
+        }
+        Rectangle {
+            background: #000000;
+            height: 1px;
+        }
+        srv := HorizontalLayout {
+            Text {
+                color: #000000;
+                font-size: 13px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                text: "Serving size";
+            }
+            Text {
+                color: #000000;
+                font-size: 13px;
+                font-weight: 700;
+                text: root.serving;
+            }
+        }
+        Rectangle {
+            background: #000000;
+            height: 9px;
+        }
+        Text {
+            color: #000000;
+            font-size: 11px;
+            font-weight: 700;
+            text: "Amount per serving";
+        }
+        cal := HorizontalLayout {
+            Text {
+                color: #000000;
+                font-size: 24px;
+                font-weight: 900;
+                horizontal-stretch: 1;
+                text: "Calories";
+            }
+            Text {
+                color: #000000;
+                font-size: 30px;
+                font-weight: 900;
+                text: root.calories;
+            }
+        }
+        Rectangle {
+            background: #000000;
+            height: 5px;
+        }
+        Text {
+            color: #000000;
+            font-size: 11px;
+            font-weight: 700;
+            horizontal-alignment: right;
+            text: "% Daily Value*";
+        }
+        for l in root.lines : line := VerticalLayout {
+            spacing: 2px;
+            Rectangle {
+                background: #000000;
+                height: 1px;
+            }
+            line_row := HorizontalLayout {
+                padding-left: l.indent ? 14px : 0px;
+                spacing: 4px;
+                Text {
+                    color: #000000;
+                    font-size: 12px;
+                    font-weight: l.bold ? 800 : 400;
+                    text: l.name;
+                }
+                Text {
+                    color: #000000;
+                    font-size: 12px;
+                    horizontal-stretch: 1;
+                    text: l.amount;
+                }
+                Text {
+                    color: #000000;
+                    font-size: 12px;
+                    font-weight: 800;
+                    text: l.dv;
+                }
+            }
+        }
+        Rectangle {
+            background: #000000;
+            height: 5px;
+        }
+        Text {
+            color: #000000;
+            font-size: 9px;
+            text: "* The % Daily Value tells you how much a nutrient in a serving contributes to a daily diet. 2,000 calories a day is used for general nutrition advice.";
+            wrap: word-wrap;
+        }
+    }
+}

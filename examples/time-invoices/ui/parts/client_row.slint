@@ -1,0 +1,56 @@
+export struct ClientItem { id: int, name: string, initials: string, color: color, detail: string, amount: string, selected: bool, muted: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ClientRow inherits Rectangle {
+    in property <ClientItem> item: { id: 1, name: "Northwind Traders", initials: "NT", color: #0ea5e9, detail: "2 projects · $95/h", amount: "$1,240 unbilled" };
+    callback clicked(id: int);
+    height: 60px;
+    border-radius: 10px;
+    background: root.item.selected ? #eef2ff : client_area.has-hover ? #f6f7fb : transparent;
+
+    client_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 12px;
+        spacing: 12px;
+        avatar := Rectangle {
+            background: root.item.color.transparentize(82%);
+            border-radius: 18px;
+            height: 36px;
+            width: 36px;
+            y: (parent.height - self.height) / 2;
+            Text {
+                color: root.item.color;
+                font-size: 13px;
+                font-weight: 700;
+                text: root.item.initials;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: root.item.muted ? #64748b : #0f172a;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.item.name;
+            }
+            Text {
+                color: #64748b;
+                font-size: 12px;
+                overflow: elide;
+                text: root.item.detail;
+            }
+        }
+        Text {
+            color: #64748b;
+            font-size: 12px;
+            font-weight: 600;
+            text: root.item.amount;
+            vertical-alignment: center;
+        }
+    }
+}

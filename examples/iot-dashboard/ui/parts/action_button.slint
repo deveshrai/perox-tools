@@ -1,0 +1,43 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ActionButton inherits Rectangle {
+    in property <string> text: "Save";
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 34px;
+    min-width: 34px;
+    border-radius: 8px;
+    background: !root.enabled ? #f1f5f9 : root.primary ? (btn_area.pressed ? #075985 : btn_area.has-hover ? #0369a1 : #0284c7) : btn_area.pressed ? #e2e8f0 : btn_area.has-hover ? (root.danger ? #fef2f2 : #f8fafc) : #ffffff;
+    border-width: root.primary ? 0px : 1px;
+    border-color: root.danger ? #fecaca : #e2e8f0;
+    accessible-role: button;
+    accessible-label: root.text;
+
+    HorizontalLayout {
+        alignment: center;
+        padding-left: root.text == "" ? 9px : 13px;
+        padding-right: root.text == "" ? 9px : 15px;
+        spacing: 7px;
+        if root.icon.width > 0 : image1 := Image {
+            colorize: !root.enabled ? #94a3b8 : root.primary ? #ffffff : root.danger ? #dc2626 : #0f172a;
+            height: 16px;
+            source: root.icon;
+            width: 16px;
+            y: (parent.height - self.height) / 2;
+        }
+        if root.text != "" : Text {
+            color: !root.enabled ? #94a3b8 : root.primary ? #ffffff : root.danger ? #dc2626 : #0f172a;
+            font-size: 13px;
+            font-weight: 600;
+            text: root.text;
+            vertical-alignment: center;
+        }
+    }
+    btn_area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+}

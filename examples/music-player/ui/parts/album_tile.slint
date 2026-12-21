@@ -1,0 +1,51 @@
+import { Cover } from "cover.slint";
+export struct AlbumItem { id: int, title: string, artist: string, detail: string, cover: image, has_cover: bool, tint: color, letters: string, badge: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component AlbumTile inherits Rectangle {
+    in property <AlbumItem> item: { id: 1, title: "Night Drive", artist: "Aurora Lane", detail: "2024 · 8 songs", tint: #6366f1, letters: "ND" };
+    callback clicked(id: int);
+    opacity: tile_area.pressed ? 0.75 : 1;
+
+    VerticalLayout {
+        spacing: 4px;
+        tile_cover := Cover {
+            has-image: root.item.has_cover;
+            height: self.width;
+            image: root.item.cover;
+            letters: root.item.letters;
+            radius: 12px;
+            tint: root.item.tint;
+            if root.item.badge != "" : Rectangle {
+                background: #f43f5e;
+                border-radius: 11px;
+                height: 22px;
+                x: parent.width - self.width - 8px;
+                y: 8px;
+                width: max(22px, badge_text.preferred-width + 14px);
+                badge_text := Text {
+                    color: #ffffff;
+                    font-size: 11px;
+                    font-weight: 700;
+                    text: root.item.badge;
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+            }
+        }
+        Rectangle { height: 4px; }
+        Text {
+            color: #f4f4f5;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+            text: root.item.title;
+        }
+        Text {
+            color: #9ca3af;
+            font-size: 12px;
+            overflow: elide;
+            text: root.item.artist;
+        }
+    }
+    tile_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+}

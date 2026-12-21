@@ -262,6 +262,22 @@ impl Syntax {
     }
 
     /// Smallest node kinds around a byte offset (for "in string or comment" checks).
+    /// For a `{` at `byte` that opens a closure's body: the row the closure starts on.
+    /// Its parameters can run over several lines (`let add = |a: i64,` … `b: i64| {`),
+    /// and the body and its `}` go by the closure's first line, as rustfmt writes them,
+    /// not by the continuation line the `{` ends.
+    pub fn closure_start_row(&self, byte: usize) -> Option<usize> {
+        let tree = self.tree.as_ref()?;
+        let node = tree.root_node().descendant_for_byte_range(byte, byte + 1)?;
+        if node.kind() != "{" {
+            return None;
+        }
+        let block = node.parent()?;
+        let closure = block.parent()?;
+        (block.kind() == "block" && closure.kind() == "closure_expression")
+            .then(|| closure.start_position().row)
+    }
+
     pub fn is_in_comment_or_string(&self, byte: usize) -> bool {
         let Some(tree) = &self.tree else { return false };
         let Some(node) = tree
@@ -436,5 +452,97 @@ mod tests {
         assert!(s.is_in_comment_or_string(10));
         assert!(s.is_in_comment_or_string(17));
         assert!(!s.is_in_comment_or_string(5));
+    }
+}
+
+/// Whether Rust source ending at `before` (the text up to the cursor) leaves the cursor
+/// in a string, raw string or comment. tree-sitter doesn't count a string that isn't
+/// closed yet, which is just when one is being typed (`r#"` over several lines).
+pub fn rust_open_string_or_comment(before: &str) -> bool {
+    let b = before.as_bytes();
+    let ident = |c: u8| c.is_ascii_alphanumeric() || c == b'_';
+    let mut i = 0;
+    while i < b.len() {
+        match b[i] {
+            b'/' if b.get(i + 1) == Some(&b'/') => match b[i..].iter().position(|&c| c == b'\n') {
+                Some(n) => i += n + 1,
+                None => return true,
+            },
+            b'/' if b.get(i + 1) == Some(&b'*') => match before[i + 2..].find("*/") {
+                Some(n) => i += n + 4,
+                None => return true,
+            },
+            // r"…", r#"…"#, br#"…"# (not the end of a name like `bar"`).
+            b'r' if (i == 0
+                || !ident(b[i - 1])
+                || (b[i - 1] == b'b' && (i < 2 || !ident(b[i - 2]))))
+                && {
+                    let mut j = i + 1;
+                    while b.get(j) == Some(&b'#') {
+                        j += 1;
+                    }
+                    b.get(j) == Some(&b'"')
+                } =>
+            {
+                let mut j = i + 1;
+                while b[j] == b'#' {
+                    j += 1;
+                }
+                let close = format!("\"{}", "#".repeat(j - i - 1));
+                match before[j + 1..].find(&close) {
+                    Some(n) => i = j + 1 + n + close.len(),
+                    None => return true,
+                }
+            }
+            b'"' => {
+                let mut j = i + 1;
+                loop {
+                    match b.get(j) {
+                        None => return true,
+                        Some(b'\\') => j += 2,
+                        Some(b'"') => break,
+                        _ => j += 1,
+                    }
+                }
+                i = j + 1;
+            }
+            // A char literal ('x', '\n', '"'); else a lifetime ('a).
+            b'\'' => {
+                if b.get(i + 1) == Some(&b'\\') {
+                    i += 2;
+                    while i < b.len() && b[i] != b'\'' {
+                        i += 1;
+                    }
+                    i += 1;
+                } else if b.get(i + 2) == Some(&b'\'') {
+                    i += 3;
+                } else {
+                    i += 1;
+                }
+            }
+            _ => i += 1,
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod open_string_tests {
+    use super::rust_open_string_or_comment as open;
+
+    #[test]
+    fn strings_and_comments_still_open_at_the_end() {
+        assert!(open("let s = r#\"\n{\"a\": 1}]}"));
+        assert!(open("let s = \"abc"));
+        assert!(open("let s = \"a\\\"b"));
+        assert!(open("// a note"));
+        assert!(open("/* a"));
+        assert!(open("let s = br##\"x\"# y"));
+        assert!(!open("let s = r#\"a\"# ;"));
+        assert!(!open("let s = \"a\"; f("));
+        assert!(!open("let c = '\"'; f("));
+        assert!(!open("fn f<'a>(x: &'a str) { g("));
+        assert!(!open("let bar = 1; bar"));
+        assert!(!open("/* done */ f("));
     }
 }

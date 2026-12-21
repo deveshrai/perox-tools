@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Manual Samples: an open book. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5b9bff"/>
+      <stop offset="1" stop-color="#1d4ed8"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M512 330 Q400 260 220 280 V760 Q400 740 512 810 Z" fill="#eff6ff"/>
+  <path d="M512 330 Q624 260 804 280 V760 Q624 740 512 810 Z" fill="#dbeafe"/>
+  <path d="M290 400 Q380 390 450 420 M290 490 Q380 480 450 510 M290 580 Q380 570 450 600" stroke="#93c5fd" stroke-width="22" stroke-linecap="round" fill="none"/>
+  <path d="M574 420 Q644 390 734 400 M574 510 Q644 480 734 490 M574 600 Q644 570 734 580" stroke="#93c5fd" stroke-width="22" stroke-linecap="round" fill="none"/>
+</svg>

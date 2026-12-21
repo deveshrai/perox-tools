@@ -1,0 +1,35 @@
+export struct AlertItem { text: string, meta: string, active: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component AlertRow inherits Rectangle {
+    in property <AlertItem> item: { text: "Freezer is 21 °C (above 0)", meta: "Today 14:02 · home/kitchen/freezer", active: true };
+    border-radius: 10px;
+    background: root.item.active ? #fef2f2 : transparent;
+
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 12px;
+        Rectangle {
+            background: root.item.active ? #ef4444 : #94a3b8;
+            border-radius: 5px;
+            height: 10px;
+            width: 10px;
+            y: (parent.height - self.height) / 2;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #0f172a;
+                font-size: 14px;
+                font-weight: 600;
+                text: root.item.text;
+                wrap: word-wrap;
+            }
+            Text {
+                color: #64748b;
+                font-size: 12px;
+                text: root.item.meta;
+            }
+        }
+    }
+}

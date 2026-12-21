@@ -54,6 +54,11 @@ export component MainWindow inherits Window {
     }
 
     VerticalLayout {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         editor := TextEdit {
             font-size: 14px;
             placeholder-text: "Type here, or open a file (File › Open).";

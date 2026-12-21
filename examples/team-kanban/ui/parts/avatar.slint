@@ -1,0 +1,21 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Avatar inherits Rectangle {
+    in property <string> initials: "DR";
+    in property <color> tint: #0ea5e9;
+    in property <length> size: 26px;
+    width: root.size;
+    height: root.size;
+    border-radius: root.size / 2;
+    background: root.tint;
+    border-width: 2px;
+    border-color: #ffffff;
+
+    Text {
+        color: #ffffff;
+        font-size: root.size * 0.4;
+        font-weight: 700;
+        text: root.initials;
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+}

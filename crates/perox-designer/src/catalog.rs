@@ -60,10 +60,26 @@ pub struct Event {
     pub name: &'static str,
     /// `(name, type)`.
     pub params: &'static [(&'static str, &'static str)],
+    /// It answers (a FocusScope's `key-pressed` returns `accept` or `reject`), so it's
+    /// written as code that calls callbacks, not wired to one.
+    pub code_only: bool,
 }
 
 const fn e(name: &'static str, params: &'static [(&'static str, &'static str)]) -> Event {
-    Event { name, params }
+    Event {
+        name,
+        params,
+        code_only: false,
+    }
+}
+
+/// An event that answers: see [`Event::code_only`].
+const fn answers(name: &'static str, params: &'static [(&'static str, &'static str)]) -> Event {
+    Event {
+        name,
+        params,
+        code_only: true,
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -93,6 +109,10 @@ use PropKind::*;
 const BOX: &[PropSpec] = &[
     p("spacing", Length, "Gap between children"),
     p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
     p(
         "alignment",
         Choice(&[
@@ -107,9 +127,106 @@ const BOX: &[PropSpec] = &[
     ),
 ];
 
+/// A row (or column) that wraps onto more lines when it runs out of room: cards that
+/// sit side by side on a wide window and stack on a phone.
+const FLEX: &[PropSpec] = &[
+    p(
+        "flex-direction",
+        Choice(&["row", "column", "row-reverse", "column-reverse"]),
+        "The way items flow (row: left to right, wrapping downwards)",
+    ),
+    p(
+        "flex-wrap",
+        Choice(&["wrap", "no-wrap", "wrap-reverse"]),
+        "Wrap onto more lines when items don't fit (wrap)",
+    ),
+    p("spacing", Length, "Gap between items and lines"),
+    p("spacing-horizontal", Length, "Overrides spacing across"),
+    p("spacing-vertical", Length, "Overrides spacing down"),
+    p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
+    p(
+        "alignment",
+        Choice(&[
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "space-between",
+            "space-around",
+            "space-evenly",
+        ]),
+        "Where spare space on a line goes (stretch: items grow by their stretch)",
+    ),
+    p(
+        "cross-axis-alignment",
+        Choice(&["stretch", "start", "center", "end"]),
+        "How items sit within their line",
+    ),
+];
+
+/// Extra properties for an item of a `FlexboxLayout`.
+pub const FLEX_CHILD: &[PropSpec] = &[
+    p(
+        "layout-order",
+        Int,
+        "Shown in this order (lower first), whatever the order in the file",
+    ),
+    p(
+        "cross-axis-self-alignment",
+        Choice(&["auto", "stretch", "start", "center", "end"]),
+        "How it sits within its line (auto: as the layout says)",
+    ),
+];
+
 const GRID: &[PropSpec] = &[
     p("spacing", Length, "Gap between cells"),
+    p(
+        "spacing-horizontal",
+        Length,
+        "Gap between columns (overrides spacing)",
+    ),
+    p(
+        "spacing-vertical",
+        Length,
+        "Gap between rows (overrides spacing)",
+    ),
     p("padding", Length, "Space inside the edges"),
+    p("padding-left", Length, "Overrides padding on that side"),
+    p("padding-right", Length, ""),
+    p("padding-top", Length, ""),
+    p("padding-bottom", Length, ""),
+];
+
+/// Text with Markdown styling (bold, italics, code, links) and clickable links.
+const STYLED: &[PropSpec] = &[
+    p(
+        "text",
+        Source,
+        "Markdown: **bold**, *italic*, `code`, [a link](https://…); from code, a slint::StyledText",
+    ),
+    p(
+        "default-color",
+        Color,
+        "The colour of text without one of its own",
+    ),
+    p(
+        "default-font-size",
+        Length,
+        "The size of text without one of its own",
+    ),
+    p("default-font-family", Font, ""),
+    p("link-color", Color, "The colour of links"),
+    p(
+        "horizontal-alignment",
+        Choice(&["left", "center", "right"]),
+        "",
+    ),
+    p("max-lines", Int, "Lines at most (0: no limit)"),
+    p("selectable", Bool, "Text can be selected and copied"),
 ];
 
 const FONT: &[PropSpec] = &[
@@ -121,6 +238,7 @@ const FONT: &[PropSpec] = &[
     ),
     p("font-size", Length, ""),
     p("font-weight", Int, "100–900 (400 normal, 700 bold)"),
+    p("letter-spacing", Length, "Extra space between letters"),
     p("color", Color, ""),
     p(
         "horizontal-alignment",
@@ -161,6 +279,40 @@ pub const KINDS: &[Kind] = &[
         props: GRID,
         events: &[],
     },
+    // The plain layouts: like the boxes, without the style's padding and spacing (for
+    // layouts inside cards and rows that set their own).
+    Kind {
+        name: "VerticalLayout",
+        icon: Icon::Rows3,
+        group: Group::Layout,
+        std: false,
+        props: BOX,
+        events: &[],
+    },
+    Kind {
+        name: "HorizontalLayout",
+        icon: Icon::Columns3,
+        group: Group::Layout,
+        std: false,
+        props: BOX,
+        events: &[],
+    },
+    Kind {
+        name: "GridLayout",
+        icon: Icon::Grid3x3,
+        group: Group::Layout,
+        std: false,
+        props: GRID,
+        events: &[],
+    },
+    Kind {
+        name: "FlexboxLayout",
+        icon: Icon::WrapText,
+        group: Group::Layout,
+        std: false,
+        props: FLEX,
+        events: &[],
+    },
     Kind {
         name: "Rectangle",
         icon: Icon::SquareDashed,
@@ -180,7 +332,6 @@ pub const KINDS: &[Kind] = &[
             p("drop-shadow-offset-x", Length, ""),
             p("drop-shadow-offset-y", Length, ""),
             p("clip", Bool, "Hide what children draw outside it"),
-            p("opacity", Float, "0 (invisible) to 1"),
         ],
         events: &[],
     },
@@ -220,12 +371,43 @@ pub const KINDS: &[Kind] = &[
         events: &[],
     },
     Kind {
+        // A scrolling list of rows (a `for` repeater inside), drawn only as far as seen.
+        name: "ListView",
+        icon: Icon::List,
+        group: Group::Container,
+        std: true,
+        props: &[],
+        events: &[],
+    },
+    Kind {
+        // A scrolled area without a frame or scroll bars: the viewport is moved in code
+        // or by dragging.
+        name: "Flickable",
+        icon: Icon::ScrollText,
+        group: Group::Container,
+        std: false,
+        props: &[
+            p("viewport-width", Length, "Width of the scrolled content"),
+            p("viewport-height", Length, "Height of the scrolled content"),
+            p("interactive", Bool, "(true) Dragging scrolls it"),
+        ],
+        events: &[],
+    },
+    Kind {
         name: "Text",
         icon: Icon::Type,
         group: Group::Widget,
         std: false,
         props: FONT,
         events: &[],
+    },
+    Kind {
+        name: "StyledText",
+        icon: Icon::LetterText,
+        group: Group::Widget,
+        std: false,
+        props: STYLED,
+        events: &[e("link-clicked", &[("link", "string")])],
     },
     Kind {
         name: "Button",
@@ -238,6 +420,11 @@ pub const KINDS: &[Kind] = &[
             p("checkable", Bool, "Stays down when clicked"),
             p("checked", Bool, ""),
             p("icon", Image, "Shown before the text"),
+            p(
+                "colorize-icon",
+                Bool,
+                "Tints the icon with the text's colour",
+            ),
         ],
         events: &[e("clicked", &[])],
     },
@@ -395,6 +582,15 @@ pub const KINDS: &[Kind] = &[
         events: &[],
     },
     Kind {
+        // Slint's credit, which its royalty-free licence asks for in an About box.
+        name: "AboutSlint",
+        icon: Icon::Info,
+        group: Group::Widget,
+        std: true,
+        props: &[],
+        events: &[],
+    },
+    Kind {
         name: "Spinner",
         icon: Icon::LoaderCircle,
         group: Group::Widget,
@@ -407,7 +603,14 @@ pub const KINDS: &[Kind] = &[
         icon: Icon::List,
         group: Group::Widget,
         std: true,
-        props: &[p("current-item", Int, "Selected row (-1: none)")],
+        props: &[
+            p(
+                "model",
+                Data("[StandardListViewItem]"),
+                "[{ text: \"a\" }, …]",
+            ),
+            p("current-item", Int, "Selected row (-1: none)"),
+        ],
         events: &[e("current-item-changed", &[("current-item", "int")])],
     },
     Kind {
@@ -489,6 +692,14 @@ pub const KINDS: &[Kind] = &[
         events: &[],
     },
     Kind {
+        name: "View3D",
+        icon: Icon::Cube,
+        group: Group::Widget,
+        std: false,
+        props: &[],
+        events: &[],
+    },
+    Kind {
         name: "TouchArea",
         icon: Icon::SquareMousePointer,
         group: Group::Container,
@@ -503,6 +714,23 @@ pub const KINDS: &[Kind] = &[
             e("double-clicked", &[]),
             e("moved", &[]),
             e("pointer-event", &[("event", "PointerEvent")]),
+            // The mouse wheel or a trackpad's scroll: answers accept or reject.
+            answers("scroll-event", &[("event", "PointerScrollEvent")]),
+        ],
+    },
+    Kind {
+        name: "FocusScope",
+        icon: Icon::Keyboard,
+        group: Group::Container,
+        std: false,
+        props: &[
+            p("enabled", Bool, "Takes keys at all"),
+            p("focus-on-click", Bool, "A click inside gives it the keys"),
+            p("focus-on-tab-navigation", Bool, "Tab can give it the keys"),
+        ],
+        events: &[
+            answers("key-pressed", &[("event", "KeyEvent")]),
+            answers("key-released", &[("event", "KeyEvent")]),
         ],
     },
     Kind {
@@ -575,6 +803,33 @@ pub const KINDS: &[Kind] = &[
         ],
         events: &[e("triggered", &[])],
     },
+    // Slint's date and time pickers: popups, drawn only while open (`picker.show()`),
+    // so they sit in the tray with Timer; x and y place them when they open.
+    Kind {
+        name: "DatePickerPopup",
+        icon: Icon::Calendar,
+        group: Group::NonVisual,
+        std: true,
+        props: &[
+            p("title", Text, "Above the calendar"),
+            p("x", Length, "Where it opens, from the left"),
+            p("y", Length, "Where it opens, from the top"),
+        ],
+        events: &[e("accepted", &[("date", "Date")]), e("canceled", &[])],
+    },
+    Kind {
+        name: "TimePickerPopup",
+        icon: Icon::Clock,
+        group: Group::NonVisual,
+        std: true,
+        props: &[
+            p("title", Text, "Above the clock"),
+            p("use-24-hour-format", Bool, ""),
+            p("x", Length, "Where it opens, from the left"),
+            p("y", Length, "Where it opens, from the top"),
+        ],
+        events: &[e("accepted", &[("time", "Time")]), e("canceled", &[])],
+    },
 ];
 
 pub const WINDOW: Kind = Kind {
@@ -639,8 +894,12 @@ pub fn enum_type(prop: &str) -> Option<&'static str> {
         "overflow" => "TextOverflow",
         "image-fit" | "fit" => "ImageFit",
         "alignment" => "LayoutAlignment",
+        "accessible-role" => "AccessibleRole",
         "mouse-cursor" => "MouseCursor",
         "kind" => "StandardButtonKind",
+        "flex-direction" => "FlexboxLayoutDirection",
+        "flex-wrap" => "FlexboxLayoutWrap",
+        "cross-axis-alignment" | "cross-axis-self-alignment" => "CrossAxisAlignment",
         _ => return None,
     })
 }
@@ -662,7 +921,50 @@ pub const COMMON: &[PropSpec] = &[
     p("preferred-width", Length, ""),
     p("preferred-height", Length, ""),
     p("visible", Bool, "(true)"),
+    // Every element has one (a Path's steam, a Text that fades), not only rectangles.
+    p("opacity", Float, "0 (invisible) to 1"),
     p("enabled", Bool, "(true) for widgets"),
+];
+
+/// What a screen reader says an element is (`accessible-role: button`) and calls it.
+pub const ACCESSIBILITY: &[PropSpec] = &[
+    p(
+        "accessible-role",
+        Choice(&[
+            "none",
+            "button",
+            "checkbox",
+            "combobox",
+            "groupbox",
+            "image",
+            "list",
+            "list-item",
+            "slider",
+            "spinbox",
+            "switch",
+            "radio-button",
+            "radio-group",
+            "tab",
+            "tab-list",
+            "tab-panel",
+            "text",
+            "text-input",
+            "table",
+            "tree",
+            "progress-indicator",
+            "navigation",
+            "main",
+            "search",
+            "region",
+        ]),
+        "What it is to a screen reader",
+    ),
+    p("accessible-label", Text, "What a screen reader calls it"),
+    p(
+        "accessible-description",
+        Text,
+        "More about it, read after the label",
+    ),
 ];
 
 /// Position of a child of a container without a layout.
@@ -740,6 +1042,7 @@ pub fn is_layout(kind: &str) -> bool {
             | "VerticalLayout"
             | "HorizontalLayout"
             | "GridLayout"
+            | "FlexboxLayout"
             | "GroupBox"
     )
 }
@@ -763,7 +1066,7 @@ pub fn accepts(parent: &str, child: &str) -> bool {
         (_, "Tab") => false,
         (
             "Window" | "Dialog" | "PopupWindow" | "Rectangle" | "Tab" | "TouchArea" | "GroupBox"
-            | "ScrollView" | "Flickable" | "ContextMenuArea",
+            | "ScrollView" | "Flickable" | "ListView" | "ContextMenuArea",
             _,
         ) => true,
         _ if custom_slot(parent).is_some() => true,
@@ -774,7 +1077,10 @@ pub fn accepts(parent: &str, child: &str) -> bool {
 /// Elements that aren't drawn on the form, shown in the component tray instead: they
 /// live at the top of the root, out of any layout.
 pub fn is_non_visual(kind: &str) -> bool {
-    matches!(kind, "Timer" | "MenuBar")
+    matches!(
+        kind,
+        "Timer" | "MenuBar" | "DatePickerPopup" | "TimePickerPopup"
+    )
 }
 
 /// Menus and their items: no place on the canvas of their own (the menu bar is drawn
@@ -798,7 +1104,8 @@ pub fn is_horizontal(kind: &str) -> bool {
     if let Some(slot) = custom_slot(kind) {
         return is_horizontal(&slot);
     }
-    matches!(kind, "HorizontalBox" | "HorizontalLayout")
+    // A FlexboxLayout flows across first (row), unless told otherwise.
+    matches!(kind, "HorizontalBox" | "HorizontalLayout" | "FlexboxLayout")
 }
 
 pub fn is_grid(kind: &str) -> bool {
@@ -814,6 +1121,7 @@ pub fn defaults(kind: &str) -> Vec<(String, String)> {
     let n = |k: &str, v: &str| (k.to_owned(), v.to_owned());
     match kind {
         "Text" => vec![s("text", "Label")],
+        "StyledText" => vec![n("text", "@markdown(\"Some **bold** and *italic* text\")")],
         "Button" => vec![s("text", "Button")],
         "StandardButton" => vec![n("kind", "ok")],
         "CheckBox" => vec![s("text", "Check box")],
@@ -845,7 +1153,7 @@ pub fn defaults(kind: &str) -> Vec<(String, String)> {
         "Menu" => vec![s("title", "Menu")],
         "MenuItem" => vec![s("title", "Item")],
         "Timer" => vec![n("interval", "1s")],
-        "Canvas" => vec![n("image-fit", "fill")],
+        "Canvas" | "View3D" => vec![n("image-fit", "fill")],
         "ToolBar" => vec![
             n("alignment", "start"),
             n("padding", "4px"),
@@ -864,6 +1172,28 @@ pub fn free_default_size(kind: &str) -> Option<(f64, f64)> {
         "StandardListView" | "TextEdit" => Some((160.0, 120.0)),
         "StandardTableView" => Some((260.0, 140.0)),
         "Path" => Some((160.0, 100.0)),
+        "View3D" => Some((320.0, 240.0)),
+        _ => None,
+    }
+}
+
+/// Starting size for an element dropped into a row or column (a box or layout), when it
+/// has no natural size there: squeezed to nothing, it couldn't be seen or clicked. Only
+/// the size along the layout is set (`preferred-height` in a column).
+pub fn layout_default_size(kind: &str) -> Option<(f64, f64)> {
+    match kind {
+        "Rectangle" | "TouchArea" | "ContextMenuArea" | "Flickable" | "ListView" => {
+            Some((200.0, 120.0))
+        }
+        // An empty plain layout has no size at all; children give it one.
+        "VerticalLayout" | "HorizontalLayout" | "GridLayout" | "FlexboxLayout" => {
+            Some((160.0, 60.0))
+        }
+        "TabWidget" => Some((280.0, 180.0)),
+        "TextEdit" => Some((160.0, 120.0)),
+        "Path" => Some((160.0, 100.0)),
+        "Image" | "Canvas" => Some((200.0, 150.0)),
+        "View3D" => Some((320.0, 240.0)),
         _ => None,
     }
 }
@@ -875,6 +1205,8 @@ pub fn template(kind: &str) -> Option<(&'static str, &'static str)> {
         "ToolBar" => Some(("HorizontalBox", "toolbar")),
         // An Image the code draws into (see `canvas`).
         "Canvas" => Some(("Image", "canvas")),
+        // An Image a 3D view draws into, with its pointer wired (see `canvas::wire_view3d`).
+        "View3D" => Some(("Image", "viewport")),
         _ => None,
     }
 }
@@ -911,6 +1243,7 @@ pub fn wants_id(kind: &str) -> bool {
             | "VerticalLayout"
             | "HorizontalLayout"
             | "GridLayout"
+            | "FlexboxLayout"
             | "Rectangle"
             | "GroupBox"
             | "Tab"
@@ -959,5 +1292,26 @@ mod tests {
         set_custom_containers(vec![("Panel".into(), "Rectangle".into())]);
         assert!(accepts("Panel", "Text") && is_free("Panel"));
         set_custom_containers(Vec::new());
+    }
+
+    /// A Button's icon tint is set in the inspector (Expense Tracker's icon buttons;
+    /// the usability suite found no field for it).
+    #[test]
+    fn a_button_offers_colorize_icon() {
+        let b = kind("Button").unwrap();
+        assert!(
+            b.props
+                .iter()
+                .any(|p| p.name == "colorize-icon" && matches!(p.kind, PropKind::Bool))
+        );
+    }
+
+    /// A StandardListView's rows can be set and used from code (Graphing Calculator's
+    /// history; the usability suite found no way to expose them).
+    #[test]
+    fn a_standard_list_view_offers_its_model() {
+        let k = kind("StandardListView").unwrap();
+        let m = k.props.iter().find(|p| p.name == "model").expect("model");
+        assert_eq!(slint_type(m), Some("[StandardListViewItem]"));
     }
 }

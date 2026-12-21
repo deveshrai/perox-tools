@@ -435,7 +435,7 @@ struct Metrics {
 type LineInlays = Vec<(usize, usize)>;
 
 fn inlays_on(st: &EditorState, line: usize) -> LineInlays {
-    if st.deco.inlays.is_empty() {
+    if st.deco.inlays.is_empty() || line >= st.core.doc.len_lines() {
         return Vec::new();
     }
     let rope = st.core.doc.rope();
@@ -541,6 +541,8 @@ pub fn show(
         });
         handle_keys(ui, st, recency, &mut out);
     }
+    // Keys and the find bar may have added or removed lines.
+    let n_lines = st.core.doc.len_lines();
 
     let max_cols = longest_line(st) + 8;
     let content = Vec2::new(
@@ -1333,7 +1335,8 @@ fn find_bar(ui: &mut egui::Ui, st: &mut EditorState) -> bool {
 // ── input ────────────────────────────────────────────────────────────────
 
 fn word_mod(m: &Modifiers) -> bool {
-    if cfg!(target_os = "macos") {
+    // Word by word: Option on Apple keyboards, Ctrl elsewhere.
+    if perox_platform::MODIFIER == perox_platform::Modifier::Command {
         m.alt
     } else {
         m.ctrl
@@ -1341,7 +1344,7 @@ fn word_mod(m: &Modifiers) -> bool {
 }
 
 fn line_mod(m: &Modifiers) -> bool {
-    cfg!(target_os = "macos") && m.mac_cmd
+    perox_platform::MODIFIER == perox_platform::Modifier::Command && m.mac_cmd
 }
 
 fn handle_keys(ui: &egui::Ui, st: &mut EditorState, recency: &mut Recency, out: &mut Output) {
@@ -1390,6 +1393,17 @@ fn popup_key(
     recency: &mut Recency,
     out: &mut Output,
 ) -> bool {
+    // Enter on a suggestion that is just the word already typed (a local `split`, a
+    // field `recipes`) starts a new line: taking it changes nothing, and typing a word
+    // then Enter otherwise lost the line break. (Tab still takes it.)
+    let unchanged = st.popup.as_ref().is_some_and(|p| {
+        let head = st.core.sels.primary().head;
+        p.current().is_some_and(|it| {
+            !it.is_snippet
+                && p.word_start <= head
+                && st.core.doc.slice(p.word_start..head) == it.insert_text
+        })
+    });
     let Some(popup) = &mut st.popup else {
         return false;
     };
@@ -1397,6 +1411,10 @@ fn popup_key(
         return false;
     }
     match key {
+        Key::Enter if unchanged => {
+            st.popup = None;
+            return false;
+        }
         Key::ArrowDown => popup.move_selection(1),
         Key::ArrowUp => popup.move_selection(-1),
         Key::PageDown => popup.move_selection(8),
@@ -1417,8 +1435,19 @@ fn accept_completion(st: &mut EditorState, recency: &mut Recency, out: &mut Outp
     // The item's edit started `prefix_len` chars before the request position.
     let start = st.popup_requested_at.saturating_sub(item.prefix_len);
     let prefix_len = head.saturating_sub(start);
-    recency.record(&item.label);
-    if !item.resolved {
+    recency.record(&item.recency_key());
+    // A name typed after `path::` is already qualified: an import with it (`use
+    // std::fmt::Result` for `fmt::Result`) only changes what the bare name means in the
+    // whole file (`Result<T, E>` then failed). Its imports, and resolving it for more,
+    // are left out.
+    let qualified = start >= 2 && st.core.doc.rope().slice(start - 2..start) == "::";
+    let edits: Vec<_> = item
+        .additional_edits
+        .iter()
+        .filter(|e| !(qualified && e.text.trim_start().starts_with("use ")))
+        .cloned()
+        .collect();
+    if !item.resolved && !qualified {
         out.requests.push(Request::ResolveCompletion {
             server_index: item.server_index,
         });
@@ -1428,7 +1457,7 @@ fn accept_completion(st: &mut EditorState, recency: &mut Recency, out: &mut Outp
         item.suffix_len,
         &item.insert_text,
         item.is_snippet,
-        item.additional_edits.clone(),
+        edits,
     );
     st.reveal = true;
     // Calls: show the signature right away.
@@ -1450,7 +1479,17 @@ fn close_popups(st: &mut EditorState) {
 }
 
 fn type_and_trigger(st: &mut EditorState, text: &str, recency: &Recency, out: &mut Output) {
-    st.core.type_text(text);
+    let head = st.core.sels.primary().head;
+    let in_string = st
+        .syntax
+        .as_ref()
+        .is_some_and(|s| s.is_in_comment_or_string(st.core.doc.rope().char_to_byte(head)))
+        || (st.lang == Lang::Rust
+            && matches!(text, "\"" | "(" | "[" | "{")
+            && crate::syntax::rust_open_string_or_comment(
+                &st.core.doc.rope().slice(..head).to_string(),
+            ));
+    st.core.type_text_in(text, in_string);
     st.sync();
     st.reveal = true;
     let mut chars = text.chars();
@@ -1507,6 +1546,26 @@ fn type_and_trigger(st: &mut EditorState, text: &str, recency: &Recency, out: &m
 }
 
 fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) {
+    // Enter after a closure's `{` whose parameters ran over lines: by the closure's
+    // first line.
+    let enter_base = (key == Key::Enter && st.lang == Lang::Rust && st.core.sels.len() == 1)
+        .then(|| {
+            let head = st.core.sels.primary().head;
+            let brace = head.checked_sub(1)?;
+            let rope = st.core.doc.rope();
+            let row = st
+                .syntax
+                .as_ref()?
+                .closure_start_row(rope.char_to_byte(brace))?;
+            let here = rope.char_to_line(brace);
+            (row != here).then(|| {
+                rope.line(row)
+                    .chars()
+                    .take_while(|c| *c == ' ' || *c == '\t')
+                    .collect::<String>()
+            })
+        })
+        .flatten();
     let core = &mut st.core;
     let shift = m.shift;
     let mut moved = true;
@@ -1560,7 +1619,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             edited = true;
         }
         Key::Enter => {
-            core.newline();
+            core.newline_from(enter_base);
             edited = true;
         }
         Key::Tab if shift => {
@@ -1588,7 +1647,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             core.undo();
             edited = true;
         }
-        Key::Y if m.command && !cfg!(target_os = "macos") => {
+        Key::Y if m.command && perox_platform::MODIFIER == perox_platform::Modifier::Control => {
             core.redo();
             edited = true;
         }
@@ -1609,7 +1668,7 @@ fn key_command(st: &mut EditorState, key: Key, m: &Modifiers, out: &mut Output) 
             open_find(st, m.alt);
             return;
         }
-        Key::H if m.ctrl && !cfg!(target_os = "macos") => {
+        Key::H if m.ctrl && perox_platform::MODIFIER == perox_platform::Modifier::Control => {
             open_find(st, true);
             return;
         }
@@ -1654,6 +1713,13 @@ fn handle_mouse(
     to_char: &dyn Fn(&EditorState, Pos2) -> usize,
     out: &mut Output,
 ) {
+    // A finger's swipe scrolls, as in any touch editor (taps still place the cursor,
+    // double taps select a word); a mouse drag selects.
+    if ui.input(|i| i.any_touches()) && (resp.dragged() || resp.drag_started()) {
+        ui.scroll_with_delta(resp.drag_delta());
+        st.drag_anchor = None;
+        return;
+    }
     let modifiers = ui.input(|i| i.modifiers);
     if resp.clicked() || resp.drag_started() || resp.double_clicked() || resp.triple_clicked() {
         resp.request_focus();
@@ -1839,8 +1905,27 @@ fn popup_ui(ui: &egui::Ui, st: &EditorState, pos: Pos2, m: &Metrics) -> Option<u
                 }
             });
         });
-    let _ = area;
+    // The pass number first: asking for it inside `data_mut` waits on the lock that's
+    // holding (a deadlock that froze the IDE the first time the popup showed).
+    let pass = ui.ctx().cumulative_pass_nr();
+    ui.ctx().data_mut(|d| {
+        d.insert_temp(
+            egui::Id::unique(COMPLETION_RECT),
+            (area.response.rect, pass),
+        )
+    });
     clicked
+}
+
+const COMPLETION_RECT: &str = "perox-editor.completion-rect";
+
+/// Where the completion popup was drawn, if it was in the last few frames (for
+/// `view.locate`: checking it's in sight, pointing at it in a video).
+pub fn completion_rect(ctx: &egui::Context) -> Option<Rect> {
+    let now = ctx.cumulative_pass_nr();
+    ctx.data(|d| d.get_temp::<(Rect, u64)>(egui::Id::unique(COMPLETION_RECT)))
+        .filter(|(_, pass)| now.saturating_sub(*pass) <= 3)
+        .map(|(r, _)| r)
 }
 
 fn signature_ui(ui: &egui::Ui, sig: &Signature, cursor: Pos2, m: &Metrics) {
@@ -2026,6 +2111,241 @@ pub fn markdown(ui: &mut egui::Ui, text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Enter on a suggestion that is just the word typed starts a new line; on one that
+    /// would put in more, it takes it (a usability run lost the line break after
+    /// `recipes` and after a local `split`).
+    #[test]
+    fn enter_in_a_closure_over_lines_goes_by_its_first_line() {
+        // Its parameters ran over lines: the body and its `}` go by the `let` line, as
+        // rustfmt writes them, not by the continuation line the `{` ends (16 spaces).
+        let head = "fn f() {\n    let rule = |payee: &str,\n                active: bool| {}\n}\n";
+        let mut st = EditorState::new(head, Lang::Rust);
+        let brace = head.find("| {").unwrap() + 3;
+        st.core.set_cursor(brace, false);
+        st.sync();
+        let mut out = Output::default();
+        key_command(&mut st, Key::Enter, &Modifiers::NONE, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert!(
+            text.contains("active: bool| {\n        \n    }\n}"),
+            "{text:?}"
+        );
+        // On one line (`.map(|x| {`): by that line, as before.
+        let one = "fn f() {\n    v.iter().map(|x| {})\n}\n";
+        let mut st = EditorState::new(one, Lang::Rust);
+        st.core.set_cursor(one.find("| {").unwrap() + 3, false);
+        st.sync();
+        key_command(&mut st, Key::Enter, &Modifiers::NONE, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert!(text.contains("|x| {\n        \n    })"), "{text:?}");
+    }
+
+    #[test]
+    fn a_name_after_a_path_brings_no_import() {
+        // `-> fmt::Result` with `Result` taken from the popup: the item's `use
+        // std::fmt::Result` would make every bare `Result<T, E>` in the file fmt's.
+        use crate::completion::{Item, Kind, Popup, Recency};
+        use crate::text::Change;
+        let src = "use std::fmt;\nfn f() -> fmt::Re";
+        let mut st = EditorState::new(src, Lang::Rust);
+        let end = st.core.doc.len_chars();
+        st.core.set_cursor(end, false);
+        let item = Item {
+            label: "Result".into(),
+            label_detail: None,
+            detail: None,
+            kind: Kind::Struct,
+            filter_text: "Result".into(),
+            sort_text: "0".into(),
+            insert_text: "Result".into(),
+            is_snippet: false,
+            prefix_len: 2,
+            suffix_len: 0,
+            additional_edits: vec![Change::insert(0, "use std::fmt::Result;\n")],
+            documentation: None,
+            deprecated: false,
+            preselect: false,
+            server_index: 0,
+            resolved: false,
+        };
+        let mut recency = Recency::default();
+        let mut p = Popup::new(vec![item], end, false);
+        p.filter("Re", &recency);
+        st.popup = Some(p);
+        st.popup_requested_at = end;
+        let mut out = Output::default();
+        accept_completion(&mut st, &mut recency, &mut out);
+        let text = st.core.doc.rope().to_string();
+        assert_eq!(text, "use std::fmt;\nfn f() -> fmt::Result", "{text:?}");
+        assert!(
+            !out.requests
+                .iter()
+                .any(|r| matches!(r, Request::ResolveCompletion { .. })),
+            "not resolved for its imports"
+        );
+    }
+
+    #[test]
+    fn enter_on_the_word_already_typed_is_a_new_line() {
+        use crate::completion::{Item, Kind, Popup, Recency};
+        let item = |label: &str| Item {
+            label: label.into(),
+            label_detail: None,
+            detail: None,
+            kind: Kind::Variable,
+            filter_text: label.into(),
+            sort_text: "0".into(),
+            insert_text: label.into(),
+            is_snippet: false,
+            prefix_len: 0,
+            suffix_len: 0,
+            additional_edits: vec![],
+            documentation: None,
+            deprecated: false,
+            preselect: false,
+            server_index: 0,
+            resolved: true,
+        };
+        let mut recency = Recency::default();
+        for (offered, handled) in [("recipes", false), ("recipes_all", true)] {
+            let mut st = EditorState::new("let x = recipes", Lang::Rust);
+            let end = st.core.doc.len_chars();
+            st.core.set_cursor(end, false);
+            let mut p = Popup::new(vec![item(offered)], 8, false);
+            p.filter("recipes", &recency);
+            st.popup = Some(p);
+            st.popup_requested_at = end;
+            let mut out = Output::default();
+            let took = popup_key(
+                &mut st,
+                Key::Enter,
+                &Modifiers::NONE,
+                &mut recency,
+                &mut out,
+            );
+            assert_eq!(took, handled, "{offered}");
+            assert!(st.popup.is_none(), "{offered}");
+        }
+    }
+
+    /// Closing a raw string typed over several lines (not closed yet): the `"` isn't
+    /// paired with a second one (a usability run's line ended `]}"#;"`). A `"` opening a
+    /// string in code still is.
+    #[test]
+    fn a_quote_in_a_string_is_not_paired() {
+        let recency = crate::completion::Recency::default();
+        let text = "fn f() {\n    let s = r#\"\n{\"a\": 1}]}";
+        let mut st = EditorState::new(text, Lang::Rust);
+        let end = st.core.doc.len_chars();
+        st.core.set_cursor(end, false);
+        st.type_text("\"", &recency);
+        st.type_text("#", &recency);
+        st.type_text(";", &recency);
+        assert!(
+            st.core.doc.text().ends_with("]}\"#;"),
+            "{:?}",
+            st.core.doc.text()
+        );
+        // In code: paired as before.
+        let mut st = EditorState::new("fn f() { g(); }", Lang::Rust);
+        st.core.set_cursor(11, false);
+        st.type_text("\"", &recency);
+        assert_eq!(st.core.doc.text(), "fn f() { g(\"\"); }");
+    }
+
+    /// Deleting lines with a key mustn't leave that frame drawing lines that are gone
+    /// (it panicked on a tablet: "line index 3, line count 2").
+    #[test]
+    fn a_frame_that_deletes_lines_draws_only_what_is_left() {
+        let ctx = egui::Context::default();
+        let mut st = EditorState::new("one\ntwo\nthree\nfour\n", Lang::Rust);
+        let mut recency = crate::completion::Recency::default();
+        st.focus_requested = true;
+        let mut frame = |st: &mut EditorState, events: Vec<egui::Event>| {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                events,
+                ..Default::default()
+            };
+            let mut out = ctx.run_ui(input, |ui| {
+                show(ui, st, &mut recency, "ed");
+            });
+            out.textures_delta.clear();
+        };
+        frame(&mut st, Vec::new());
+        frame(&mut st, Vec::new());
+        st.core.select_range(3..st.core.doc.len_chars());
+        let key = egui::Event::Key {
+            key: Key::Backspace,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: Modifiers::NONE,
+        };
+        frame(&mut st, vec![key]);
+        assert_eq!(st.core.doc.rope().to_string(), "one");
+        frame(&mut st, Vec::new());
+    }
+
+    /// Drawing the completion popup records where it is (view.locate); doing that once
+    /// deadlocked the IDE the first time the popup showed. On a thread with a time
+    /// limit, so a deadlock fails the test rather than hanging it.
+    #[test]
+    fn the_completion_popup_is_drawn_and_located() {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let ctx = egui::Context::default();
+            let mut st = EditorState::new("fn main() {\n    pri\n}\n", Lang::Rust);
+            let mut recency = crate::completion::Recency::default();
+            st.focus_requested = true;
+            let frame = |st: &mut EditorState, recency: &mut crate::completion::Recency| {
+                let input = egui::RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))),
+                    ..Default::default()
+                };
+                let mut out = ctx.run_ui(input, |ui| {
+                    show(ui, st, recency, "ed");
+                });
+                out.textures_delta.clear();
+            };
+            frame(&mut st, &mut recency);
+            frame(&mut st, &mut recency);
+            let at = st.core.doc.rope().line_to_char(1) + 7;
+            st.core.select_range(at..at);
+            let item = crate::completion::Item {
+                label: "println!".into(),
+                label_detail: None,
+                detail: None,
+                kind: crate::completion::Kind::Other,
+                filter_text: "println".into(),
+                sort_text: "println".into(),
+                insert_text: "println!".into(),
+                is_snippet: false,
+                prefix_len: 3,
+                suffix_len: 0,
+                additional_edits: Vec::new(),
+                documentation: None,
+                deprecated: false,
+                preselect: false,
+                server_index: 0,
+                resolved: true,
+            };
+            st.set_completions(
+                crate::completion::Popup::new(vec![item], at - 3, false),
+                at,
+                &recency,
+            );
+            assert!(st.popup.is_some(), "the popup is open");
+            frame(&mut st, &mut recency);
+            frame(&mut st, &mut recency);
+            let _ = done.send(completion_rect(&ctx));
+        });
+        let rect = wait
+            .recv_timeout(std::time::Duration::from_secs(20))
+            .expect("drawing the popup finished (no deadlock)");
+        assert!(rect.is_some_and(|r| r.width() > 50.0), "located: {rect:?}");
+    }
 
     #[test]
     fn breakpoints_follow_edits() {

@@ -1,0 +1,545 @@
+import { NoteItem, NoteRow } from "parts/note_row.slint";
+import { Block, MdBlock } from "parts/md_block.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { LineEdit, ComboBox, ScrollView, TextEdit, SpinBox } from "std-widgets.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { Chip } from "parts/chip.slint";
+// Notes Vault: the navigation (a sidebar, a tab bar on a phone), the notes list beside the
+// note (edit, split, read), Tags and Settings. Made in PeroxIDE's designer: see BUILDING.md.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 860px;
+    in-out property <int> page: 0;
+    in-out property <string> toast: "";
+    in property <string> vault_name: "Vault";
+    in-out property <string> search: "";
+    in property <[string]> folders: ["All notes", "Daily", "Projects", "Recipes"];
+    in-out property <int> folder: 0;
+    in-out property <int> sort: 0;
+    in property <[NoteItem]> notes: [{ id: 1, title: "Website relaunch", detail: @markdown("We launch on **January 12**."), meta: "Projects · today · #work", selected: true }, { id: 2, title: "Meeting notes", detail: @markdown("Agenda: pricing, launch date, hiring."), meta: "yesterday · #work #meetings" }, { id: 3, title: "Reading list", detail: @markdown("*The Design of Everyday Things*, *Deep Work*"), meta: "Dec 2 · #books" }];
+    in property <string> list_note: "12 notes";
+    in property <bool> has_note: true;
+    in-out property <bool> note_open: false;
+    in-out property <string> note_name: "Website relaunch";
+    in-out property <string> note_text: "# Website relaunch\n\nWe launch on **January 12**. See [[Meeting notes]] for the plan.\n\n## To do\n- [ ] Pricing page copy\n- [x] Cookie banner\n";
+    in property <string> note_where: "Projects/Website relaunch.md";
+    in property <string> note_status: "Saved · 214 words";
+    in-out property <bool> dirty: false;
+    in-out property <int> mode: 2;
+    in property <[Block]> blocks: [{ kind: 1, text: @markdown("Website relaunch") }, { kind: 0, text: @markdown("We launch on **January 12**. See [Meeting notes](note:Meeting%20notes) for the plan and [the brief](https://example.com).") }, { kind: 2, text: @markdown("To do") }, { kind: 5, text: @markdown("Pricing page copy"), line: 5 }, { kind: 5, text: @markdown("~~Cookie banner~~"), done: true, line: 6 }, { kind: 4, text: @markdown("Check the numbers with *finance*"), mark: "•" }, { kind: 7, text: @markdown("Ship small, ship often.") }, { kind: 6, code: "npm run build\nnpm run deploy" }];
+    in property <[NoteItem]> backlinks: [{ id: 2, title: "Meeting notes", detail: @markdown("…the plan for the **Website relaunch** is…"), meta: "yesterday" }];
+    in property <[string]> missing: ["Launch checklist"];
+    in property <bool> conflict: false;
+    in-out property <int> font_size: 15;
+    in property <[string]> tags: ["#work  12", "#books  4", "#meetings  6", "#recipes  5", "#ideas  3"];
+    in property <string> vault_dir: "~/Documents/Notes";
+    in property <string> vault_note: "38 notes · 6 folders · searched as you type";
+    in property <string> trash_note: "2 notes in the trash";
+    in-out property <bool> delete_armed: false;
+    callback page_changed(index: int);
+    callback search_changed();
+    callback folder_changed();
+    callback sort_changed(index: int);
+    callback note_clicked(id: int);
+    callback new_note();
+    callback daily_note();
+    callback delete_note();
+    callback rename_note();
+    callback text_edited();
+    callback autosave();
+    callback mode_changed(index: int);
+    callback open_link(target: string);
+    callback toggle_task(line: int);
+    callback create_missing(name: string);
+    callback keep_mine();
+    callback use_theirs();
+    callback tag_clicked(tag: string);
+    callback reveal_note();
+    callback choose_vault();
+    callback default_vault();
+    callback open_vault();
+    callback reindex();
+    callback load_sample();
+    callback empty_trash();
+    callback font_changed();
+    callback poll();
+    title: "Notes Vault";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #fbfaf7;
+
+    poller := Timer {
+        interval: 2s;
+        running: true;
+        triggered => { root.poll(); }
+    }
+    saver := Timer {
+        interval: 700ms;
+        running: root.dirty;
+        triggered => { root.autosave(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    nav := AdaptiveNav {
+        pages: ["Notes", "Tags", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Notes Vault";
+        subtitle: root.vault_name;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/notebook-pen.svg"), @image-url("images/hash.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #f5f3ee;
+        sidebar-foreground: #44403c;
+        selected-background: #fef3c7;
+        selected-foreground: #92400e;
+        accent: #d97706;
+        sidebar-width: 210px;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : notes_page := HorizontalLayout {
+            spacing: 0px;
+            if !root.compact || !root.note_open : list_col := VerticalLayout {
+                padding: root.compact ? 14px : 18px;
+                padding-right: root.compact ? 14px : 10px;
+                spacing: 10px;
+                width: root.compact ? parent.width : 320px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    search_edit := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Search notes";
+                        text <=> root.search;
+                        edited(text) => { root.search_changed(); }
+                    }
+                    new_btn := ActionButton {
+                        icon: @image-url("images/plus.svg");
+                        primary: true;
+                        text: "";
+                        clicked => { root.new_note(); }
+                    }
+                    daily_btn := ActionButton {
+                        icon: @image-url("images/calendar-days.svg");
+                        text: "";
+                        clicked => { root.daily_note(); }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    folder_box := ComboBox {
+                        current-index <=> root.folder;
+                        horizontal-stretch: 1;
+                        model: root.folders;
+                        selected(current-value) => { root.folder_changed(); }
+                    }
+                    for s[i] in ["Recent", "A–Z"] : chip1 := Chip {
+                        selected: root.sort == i;
+                        text: s;
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.sort = i; root.sort-changed(i); }
+                    }
+                }
+                Text {
+                    color: #78716c;
+                    font-size: 12px;
+                    text: root.list_note;
+                }
+                list_scroll := ScrollView {
+                    vertical-stretch: 1;
+                    VerticalLayout {
+                        alignment: start;
+                        width: list_scroll.visible-width;
+                        for n in root.notes : note_row1 := NoteRow { note: n; clicked(id) => { root.note_clicked(id); } }
+                    }
+                }
+            }
+            if !root.compact : Rectangle {
+                background: #e7e5e4;
+                width: 1px;
+            }
+            if !root.compact || root.note_open : note_col := VerticalLayout {
+                horizontal-stretch: 1;
+                padding: root.compact ? 10px : 18px;
+                padding-left: root.compact ? 10px : 8px;
+                spacing: 10px;
+                if root.has_note : note_bar := HorizontalLayout {
+                    spacing: 8px;
+                    if root.compact : back_btn := ActionButton {
+                        icon: @image-url("images/arrow-left.svg");
+                        text: "";
+                        clicked => { root.note_open = false; }
+                    }
+                    name_edit := LineEdit {
+                        horizontal-stretch: 1;
+                        text <=> root.note_name;
+                        accepted(text) => { root.rename_note(); }
+                    }
+                    HorizontalLayout {
+                        spacing: 4px;
+                        chip2 := Chip {
+                            selected: root.mode == 0;
+                            text: "Edit";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.mode = 0; root.mode-changed(0); }
+                        }
+                        if !root.compact : chip3 := Chip {
+                            selected: root.mode == 1;
+                            text: "Split";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.mode = 1; root.mode-changed(1); }
+                        }
+                        chip4 := Chip {
+                            selected: root.mode == 2;
+                            text: "Read";
+                            y: (parent.height - self.height) / 2;
+                            clicked => { root.mode = 2; root.mode-changed(2); }
+                        }
+                    }
+                    if !root.compact : reveal_btn := ActionButton {
+                        icon: @image-url("images/folder-open.svg");
+                        text: "";
+                        clicked => { root.reveal_note(); }
+                    }
+                    delete_btn := ActionButton {
+                        danger: true;
+                        icon: @image-url("images/trash-2.svg");
+                        text: "";
+                        clicked => { root.delete_note(); }
+                    }
+                }
+                if root.conflict && root.has_note : conflict_bar := Rectangle {
+                    background: #fff7ed;
+                    border-color: #fed7aa;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    HorizontalLayout {
+                        padding: 10px;
+                        spacing: 10px;
+                        image1 := Image {
+                            colorize: #c2410c;
+                            height: 18px;
+                            source: @image-url("images/triangle-alert.svg");
+                            width: 18px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        Text {
+                            color: #9a3412;
+                            font-size: 13px;
+                            horizontal-stretch: 1;
+                            text: "This note changed on disk while you were editing it.";
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                        keep_btn := ActionButton { text: "Keep mine"; clicked => { root.keep_mine(); } }
+                        theirs_btn := ActionButton { text: "Use theirs"; clicked => { root.use_theirs(); } }
+                    }
+                }
+                if root.has_note : paper := Rectangle {
+                    background: #ffffff;
+                    border-color: #e7e5e4;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    vertical-stretch: 1;
+                    HorizontalLayout {
+                        padding: 2px;
+                        spacing: 0px;
+                        if root.mode == 0 || (root.mode == 1 && !root.compact) : editor := TextEdit {
+                            font-size: root.font-size * 1px;
+                            horizontal-stretch: 1;
+                            text <=> root.note_text;
+                            wrap: word-wrap;
+                            edited(text) => { root.dirty = true; }
+                        }
+                        if root.mode == 1 && !root.compact : Rectangle {
+                            background: #e7e5e4;
+                            width: 1px;
+                        }
+                        if root.mode != 0 : preview_scroll := ScrollView {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                alignment: start;
+                                padding: root.compact ? 16px : 28px;
+                                padding-top: 12px;
+                                width: preview_scroll.visible-width;
+                                for b in root.blocks : md_block1 := MdBlock {
+                                    block: b;
+                                    size: root.font-size * 1px;
+                                    link(target) => { root.open_link(target); }
+                                    toggle(line) => { root.toggle_task(line); }
+                                }
+                                if root.backlinks.length > 0 || root.missing.length > 0 : VerticalLayout {
+                                    padding-top: 28px;
+                                    spacing: 8px;
+                                    Rectangle {
+                                        background: #e7e5e4;
+                                        height: 1px;
+                                    }
+                                    if root.backlinks.length > 0 : Text {
+                                        color: #78716c;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        text: "LINKED FROM";
+                                    }
+                                    for n in root.backlinks : note_row2 := NoteRow { note: n; clicked(id) => { root.note_clicked(id); } }
+                                    if root.missing.length > 0 : Text {
+                                        color: #78716c;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        text: "NOT WRITTEN YET";
+                                    }
+                                    if root.missing.length > 0 : FlexboxLayout {
+                                        spacing: 6px;
+                                        for m in root.missing : chip5 := Chip { text: "+ " + m; clicked => { root.create-missing(m); } }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                if root.has_note : Text {
+                    color: #a8a29e;
+                    font-size: 11px;
+                    overflow: elide;
+                    text: root.note_where + "  ·  " + root.note_status;
+                }
+                if !root.has_note : VerticalLayout {
+                    alignment: center;
+                    spacing: 12px;
+                    vertical-stretch: 1;
+                    Text {
+                        color: #78716c;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        text: "No note open. Pick one, or start a new one.";
+                    }
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 8px;
+                        empty_new := ActionButton {
+                            icon: @image-url("images/plus.svg");
+                            primary: true;
+                            text: "New note";
+                            clicked => { root.new_note(); }
+                        }
+                        empty_daily := ActionButton {
+                            icon: @image-url("images/calendar-days.svg");
+                            text: "Today's note";
+                            clicked => { root.daily_note(); }
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 1 : tags_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 14px : 28px;
+                spacing: 16px;
+                width: tags_scroll.visible-width;
+                Text {
+                    color: #1c1917;
+                    font-size: root.compact ? 22px : 26px;
+                    font-weight: 700;
+                    text: "Tags";
+                }
+                Text {
+                    color: #78716c;
+                    font-size: 13px;
+                    text: "Every #tag in your notes. Pick one to see its notes.";
+                }
+                tag_cloud := FlexboxLayout {
+                    spacing: 8px;
+                    for t in root.tags : chip6 := Chip { text: t; clicked => { root.tag-clicked(t); } }
+                }
+                if root.tags.length == 0 : Text {
+                    color: #78716c;
+                    font-size: 13px;
+                    text: "No tags yet: write #something in a note.";
+                }
+            }
+        }
+        if nav.current == 2 : set_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 14px : 28px;
+                spacing: 16px;
+                width: set_scroll.visible-width;
+                Text {
+                    color: #1c1917;
+                    font-size: root.compact ? 22px : 26px;
+                    font-weight: 700;
+                    text: "Settings";
+                }
+                vault_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e7e5e4;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #1c1917;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Your vault";
+                        }
+                        Text {
+                            color: #78716c;
+                            font-size: 13px;
+                            text: "Your notes are plain Markdown files in a folder: open them in any editor, sync them with any service, keep them forever. Changes made elsewhere show up here in a couple of seconds.";
+                            wrap: word-wrap;
+                        }
+                        Rectangle {
+                            background: #fafaf9;
+                            border-color: #e7e5e4;
+                            border-radius: 10px;
+                            border-width: 1px;
+                            HorizontalLayout {
+                                padding: 12px;
+                                spacing: 10px;
+                                image2 := Image {
+                                    colorize: #d97706;
+                                    height: 20px;
+                                    source: @image-url("images/folder.svg");
+                                    width: 20px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        color: #1c1917;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                        text: root.vault_dir;
+                                    }
+                                    Text {
+                                        color: #78716c;
+                                        font-size: 12px;
+                                        text: root.vault_note;
+                                    }
+                                }
+                            }
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            choose_vault_btn := ActionButton {
+                                icon: @image-url("images/folder-open.svg");
+                                text: "Choose a folder";
+                                clicked => { root.choose_vault(); }
+                            }
+                            open_vault_btn := ActionButton {
+                                icon: @image-url("images/folder.svg");
+                                text: "Show in folder";
+                                clicked => { root.open_vault(); }
+                            }
+                            default_vault_btn := ActionButton { text: "Use the app's folder"; clicked => { root.default_vault(); } }
+                            reindex_btn := ActionButton {
+                                icon: @image-url("images/refresh-cw.svg");
+                                text: "Read again";
+                                clicked => { root.reindex(); }
+                            }
+                        }
+                    }
+                }
+                reading_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e7e5e4;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #1c1917;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Reading and writing";
+                        }
+                        HorizontalLayout {
+                            spacing: 12px;
+                            Text {
+                                color: #1c1917;
+                                font-size: 13px;
+                                horizontal-stretch: 1;
+                                text: "Text size";
+                                vertical-alignment: center;
+                            }
+                            font_box := SpinBox {
+                                maximum: 26;
+                                minimum: 11;
+                                value <=> root.font_size;
+                                width: 130px;
+                                edited(value) => { root.font_changed(); }
+                            }
+                        }
+                    }
+                }
+                data_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e7e5e4;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #1c1917;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Trash and samples";
+                        }
+                        Text {
+                            color: #78716c;
+                            font-size: 13px;
+                            text: root.trash_note;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            sample_btn := ActionButton {
+                                icon: @image-url("images/sparkles.svg");
+                                text: "Add the sample notes";
+                                clicked => { root.load_sample(); }
+                            }
+                            trash_btn := ActionButton {
+                                danger: true;
+                                icon: @image-url("images/trash-2.svg");
+                                text: root.delete_armed ? "Press again to empty it" : "Empty the trash";
+                                clicked => { root.empty_trash(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #1c1917;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

@@ -12,20 +12,48 @@ publish.workspace = true
 [features]
 # `data::Database`: SQLite through sqlx.
 sqlite = ["dep:sqlx", "dep:tokio"]
+# `audio::Player`: playing music and podcasts (MP3, AAC/M4A, FLAC, Ogg Vorbis, WAV) through
+# rodio (cpal for the output, symphonia for decoding).
+audio = ["dep:rodio", "dep:symphonia"]
 
 [dependencies]
 rfd.workspace = true
 image.workspace = true
 tiny-skia = "=0.12.0"
+# PDF documents (pdf.rs): font metrics and outlines, and compression.
+ttf-parser.workspace = true
+miniz_oxide = "=0.8.9"
+# The 3D view draws with the window's own OpenGL (the same glow Slint's renderers use).
+glow = "=0.18.0"
 slint = { workspace = true, features = ["raw-window-handle-06"] }
 sqlx = { workspace = true, optional = true }
 tokio = { workspace = true, optional = true }
+rodio = { version = "=0.23.0", optional = true, default-features = false, features = ["playback", "flac", "mp3", "mp4", "vorbis", "wav"] }
+symphonia = { version = "=0.5.5", optional = true, default-features = false, features = ["mp3", "isomp4", "aac", "flac", "ogg", "vorbis", "wav", "pcm"] }
 
 # Demo mode (demo.rs) keeps macOS from napping the app while it's recorded. Both are
 # in every Slint app's build already (through its macOS backend).
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
+
+# Notifications (notify.rs): Windows' notification centre, macOS Notification Center,
+# the freedesktop service on Linux.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+notify-rust = "=4.19.0"
+# The clipboard (clipboard.rs).
+arboard = { version = "=3.7.0", default-features = false }
+
+# Windows: rounded corners for the toast window (toast.rs), the app's own name on
+# notifications (notify.rs).
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "=0.61.2", features = ["Win32_Graphics_Dwm", "Win32_Foundation", "Win32_System_Registry", "Win32_UI_Shell"] }
+raw-window-handle = "=0.6.2"
+
+# Android's own message boxes, toasts and notifications (android_native.rs), through
+# perox-ui's Java class.
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "=0.21.1"
 
 [dev-dependencies]
 slint = { workspace = true, features = ["renderer-software"] }

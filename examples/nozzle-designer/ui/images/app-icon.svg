@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Nozzle Designer: a rocket nozzle and its plume. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#334a6b"/>
+      <stop offset="1" stop-color="#111a2b"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M512 600 Q420 740 470 880 H554 Q604 740 512 600 Z" fill="#f97316"/>
+  <path d="M512 640 Q462 740 492 860 H532 Q562 740 512 640 Z" fill="#fde68a"/>
+  <rect x="412" y="160" width="200" height="120" rx="20" fill="#e6edf7"/>
+  <path d="M422 280 H602 L560 470 Q620 520 640 620 H384 Q404 520 464 470 Z" fill="#38bdf8"/>
+  <path d="M464 470 H560" stroke="#e6edf7" stroke-width="20"/>
+</svg>

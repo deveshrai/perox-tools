@@ -1,0 +1,35 @@
+export struct NoteItem { id: int, title: string, detail: styled-text, meta: string, selected: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component NoteRow inherits Rectangle {
+    in property <NoteItem> note: { id: 1, title: "Website relaunch", detail: @markdown("Launch on **January 12**; the pricing page needs copy."), meta: "Projects · today · #work" };
+    callback clicked(id: int);
+    border-radius: 10px;
+    background: root.note.selected ? #fef3c7 : row_area.has-hover ? #f5f5f4 : transparent;
+
+    row_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.note.id); } }
+    VerticalLayout {
+        padding: 12px;
+        padding-left: 14px;
+        spacing: 3px;
+        Text {
+            color: #1c1917;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+            text: root.note.title;
+        }
+        styled_text1 := StyledText {
+            default-color: #57534e;
+            default-font-size: 12px;
+            link-color: #d97706;
+            max-lines: 2;
+            text: root.note.detail;
+        }
+        Text {
+            color: #a8a29e;
+            font-size: 11px;
+            overflow: elide;
+            text: root.note.meta;
+        }
+    }
+}

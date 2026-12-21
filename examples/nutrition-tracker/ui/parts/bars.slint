@@ -1,0 +1,48 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Bar { label: string, value: float, text: string, over: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Bars inherits Rectangle {
+    in property <[Bar]> bars: [{ label: "M", value: 0.8, text: "1,840", over: false }, { label: "T", value: 1.05, text: "2,210", over: true }, { label: "W", value: 0.7, text: "1,610", over: false }];
+    in property <float> goal: 0.9;
+    in property <color> tint: #16a34a;
+    min-height: 160px;
+
+    col := VerticalLayout {
+        spacing: 6px;
+        plot := Rectangle {
+            vertical-stretch: 1;
+            cols := HorizontalLayout {
+                spacing: 6px;
+                for b in root.bars : bar := Rectangle {
+                    Rectangle {
+                        background: b.over ? #f97316 : root.tint;
+                        border-radius: 5px;
+                        height: parent.height * min(1, b.value / 1.25);
+                        width: min(18px, parent.width - 2px);
+                        x: (parent.width - self.width) / 2;
+                        y: parent.height - self.height;
+                    }
+                }
+            }
+            Rectangle {
+                background: #14211a40;
+                height: 2px;
+                width: parent.width;
+                x: 0px;
+                y: parent.height * (1 - root.goal / 1.25);
+            }
+        }
+        labels := HorizontalLayout {
+            spacing: 6px;
+            for b in root.bars : lab := Text {
+                color: #6b7a71;
+                font-size: 10px;
+                horizontal-alignment: center;
+                horizontal-stretch: 1;
+                text: b.label;
+            }
+        }
+    }
+}

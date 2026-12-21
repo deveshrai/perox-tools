@@ -11,7 +11,7 @@ A `.slint` file opens in the designer: the window as it will look, drawn by Slin
 | **Palette** (left) | Every element you can add, by group: layouts, containers, widgets, menus, and the project's own components. Drag one onto the canvas or into the object tree; double-click to add it to the selection. **Filter** finds one by name |
 | **Canvas** (middle) | The window, live. Click to select, drag to move, drag a handle to resize |
 | **Toolbar** (over the canvas) | Undo, redo, delete; align and distribute; lay out and break layout; tab order; the style to preview in; light or dark |
-| **Object tree** (right) | Every element, nested as in the file. Drag to reorder or move into another |
+| **Object tree** (right) | Every element, nested as in the file. Drag a row onto another to move it: into that element when it holds children, else after it. A widget from the palette dropped on a row goes there the same way: the way into a card or window whose layout fills it |
 | **Inspector** (right, under the tree) | The selected element's name (its id), properties and events |
 | **Component tray** (under the canvas) | What the window has but doesn't draw: its menu bar and timers |
 | **Design / Source** | Switches between the designer and the `.slint` text. Edits in either show in both |
@@ -46,9 +46,10 @@ The inspector lists the properties the element has, grouped, each with an editor
 
 - A value is a `.slint` expression. A plain value (`12px`, `"Save"`, `#ff8800`) gets a field; anything else (`root.width / 2`, `area.pressed ? red : blue`) is shown as written and edited as text.
 - An unset property shows its default, greyed. **Reset to the default** removes the setting.
+- **Bind to an expression** (the `(x)` symbol) beside a property turns its field into an expression field: type what the property follows, such as a value the window has (`root.total`) or a calculation (`root.count > 0`), and press Enter.
 - **Use from code** (`<>`) beside a property makes it a property of the window, so Rust can read and set it: `ui.get_<id>_<property>()` and `ui.set_<id>_<property>(…)`.
 - **Animate…** makes changes to the property play out over a duration.
-- **Name** at the top is the element's id: how other elements refer to it (`name.text`) and how its handlers are named.
+- **Name** at the top is the element's id: how other elements refer to it (`name.text`) and how its handlers are named. Renaming an element renames what still carries its old name: the handlers its events call (`button1_clicked` becomes `ok_clicked`, in the form and as the Rust method), the properties bound to it with **Use from code** (`button1_text`, and `ui.get_…`/`ui.set_…` in your code), and a Canvas's or 3D View's wiring (`ui.<name>_view()`). Names you chose yourself are left as they are. The Rust files changed are left open, unsaved; **Undo** in each takes it back.
 
 ## Events and handlers
 

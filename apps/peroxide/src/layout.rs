@@ -30,6 +30,7 @@ pub enum Pane {
     Debug,
     DebugConsole,
     Diff,
+    AppProperties,
 }
 
 /// Explorer on the left; editors above, Problems / Output / Activity below.
@@ -58,6 +59,114 @@ fn set_shares(tiles: &mut Tiles<Pane>, container: TileId, shares: &[(TileId, f32
     }
 }
 
+/// Below this width (points), the window is a phone's (or a narrow window): see
+/// [`fit_narrow`].
+pub const NARROW: f32 = 700.0;
+
+/// The layout for a narrow window, as PeroxIDE starts: the Explorer collapsed, the
+/// editor the whole width; opened, the Explorer takes 40% (a fifth would leave its
+/// names a few letters wide).
+pub fn fit_narrow(tree: &mut Tree<Pane>, ctx: &egui::Context) {
+    let Some(explorer) = find_pane(tree, |p| matches!(p, Pane::Explorer)) else {
+        return;
+    };
+    // The Explorer's tab group, and the row it's in.
+    let Some(left) = tree.tiles.parent_of(explorer) else {
+        return;
+    };
+    if let Some(row) = tree.tiles.parent_of(left)
+        && let Some(Tile::Container(Container::Linear(linear))) = tree.tiles.get_mut(row)
+    {
+        let others: Vec<TileId> = linear
+            .children
+            .iter()
+            .copied()
+            .filter(|c| *c != left)
+            .collect();
+        linear.shares.set_share(left, 2.0);
+        for c in others {
+            linear.shares.set_share(c, 3.0);
+        }
+    }
+    perox_designer::sidebar::set_collapsed(ctx, perox_designer::sidebar::EXPLORER, true);
+}
+
+/// Hides the Explorer while it's collapsed (it's still in the layout, where it opens
+/// again); true when it's collapsed.
+pub fn sync_explorer(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {
+    let collapsed = perox_designer::sidebar::collapsed(ctx, perox_designer::sidebar::EXPLORER);
+    if let Some(id) = find_pane(tree, |p| matches!(p, Pane::Explorer))
+        && tree.tiles.is_visible(id) == collapsed
+    {
+        tree.tiles.set_visible(id, !collapsed);
+    }
+    collapsed
+}
+
+/// The panes that live in the panel below the editors.
+fn in_panel(p: &Pane) -> bool {
+    matches!(
+        p,
+        Pane::Problems
+            | Pane::Output
+            | Pane::Activity
+            | Pane::References
+            | Pane::Terminal
+            | Pane::Tests
+            | Pane::DebugConsole
+    )
+}
+
+/// The panel's tab group: the one with Problems (or another panel pane), when it holds
+/// nothing else (moved next to the editors, it isn't a panel any more).
+fn panel_tabs(tiles: &Tiles<Pane>) -> Option<TileId> {
+    let pane = tiles
+        .iter()
+        .find(|(_, t)| matches!(t, Tile::Pane(Pane::Problems)))
+        .or_else(|| {
+            tiles
+                .iter()
+                .find(|(_, t)| matches!(t, Tile::Pane(p) if in_panel(p)))
+        })
+        .map(|(id, _)| *id)?;
+    let parent = tiles.parent_of(pane)?;
+    match tiles.get(parent) {
+        Some(Tile::Container(Container::Tabs(tabs)))
+            if tabs
+                .children
+                .iter()
+                .all(|c| matches!(tiles.get(*c), Some(Tile::Pane(p)) if in_panel(p))) =>
+        {
+            Some(parent)
+        }
+        _ => None,
+    }
+}
+
+/// Hides the panel below the editors while it's collapsed, so the editors (and the
+/// designer's canvas) get its room; true when it's collapsed.
+pub fn sync_panel(tree: &mut Tree<Pane>, ctx: &egui::Context) -> bool {
+    let collapsed = perox_designer::sidebar::collapsed(ctx, perox_designer::sidebar::PANEL);
+    match panel_tabs(&tree.tiles) {
+        Some(id) => {
+            if tree.tiles.is_visible(id) == collapsed {
+                tree.tiles.set_visible(id, !collapsed);
+            }
+            collapsed
+        }
+        None => false,
+    }
+}
+
+/// Shows a pane, opening the panel first if it's there and collapsed (a build's output,
+/// the references found).
+pub fn reveal(tree: &mut Tree<Pane>, ctx: &egui::Context, pane: Pane) {
+    if in_panel(&pane) {
+        perox_designer::sidebar::set_collapsed(ctx, perox_designer::sidebar::PANEL, false);
+    }
+    show_pane(tree, pane);
+}
+
 fn find_pane(tree: &Tree<Pane>, want: impl Fn(&Pane) -> bool) -> Option<TileId> {
     tree.tiles
         .iter()
@@ -71,20 +180,8 @@ pub fn show_pane(tree: &mut Tree<Pane>, pane: Pane) {
         Some(t) => t,
         None => {
             // Editors go next to editors (or Welcome); panels next to the other panels.
-            let bottom = |p: &Pane| {
-                matches!(
-                    p,
-                    Pane::Problems
-                        | Pane::Output
-                        | Pane::Activity
-                        | Pane::References
-                        | Pane::Terminal
-                        | Pane::Tests
-                        | Pane::DebugConsole
-                )
-            };
-            let sibling = if bottom(&pane) {
-                find_pane(tree, bottom)
+            let sibling = if in_panel(&pane) {
+                find_pane(tree, in_panel)
             } else if matches!(pane, Pane::Debug | Pane::SourceControl) {
                 find_pane(tree, |p| *p == Pane::Explorer)
             } else {
@@ -143,6 +240,10 @@ pub struct PaneUi<'a> {
     pub focused: Option<DocId>,
     /// Tabs closed with their ✕.
     pub closed: Vec<DocId>,
+    /// The App Properties page, when it's open.
+    pub properties: Option<&'a mut crate::app_properties::Page>,
+    /// Its tab was closed.
+    pub properties_closed: bool,
 }
 
 impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
@@ -153,7 +254,22 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
             Pane::Editor(id) => self
                 .docs
                 .get(*id)
-                .map_or("(closed)".into(), |d| d.title())
+                .map_or("(closed)".into(), |d| {
+                    // A file of another project (left open with unsaved changes when
+                    // that project was closed) says which.
+                    let other = self
+                        .project_root
+                        .is_some_and(|root| !d.path.starts_with(root));
+                    match d
+                        .path
+                        .parent()
+                        .and_then(other_project_name)
+                        .filter(|_| other)
+                    {
+                        Some(project) => format!("{} · {project}", d.title()),
+                        None => d.title(),
+                    }
+                })
                 .into(),
             Pane::Problems => {
                 let n: usize = self.lsp.diagnostics.values().map(Vec::len).sum::<usize>()
@@ -181,6 +297,10 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                 .into(),
             Pane::Debug => "Debug".into(),
             Pane::Diff => "Diff".into(),
+            Pane::AppProperties => match &self.properties {
+                Some(p) if p.is_dirty() => "App Properties •".into(),
+                _ => "App Properties".into(),
+            },
             Pane::DebugConsole => "Debug Console".into(),
             Pane::Tests => match self.build.tests.counts().1 {
                 0 => "Tests".into(),
@@ -194,10 +314,24 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
     }
 
     fn is_tab_closable(&self, tiles: &Tiles<Pane>, tile_id: TileId) -> bool {
-        matches!(tiles.get(tile_id), Some(Tile::Pane(Pane::Editor(_))))
+        matches!(
+            tiles.get(tile_id),
+            Some(Tile::Pane(Pane::Editor(_) | Pane::AppProperties))
+        )
     }
 
     fn on_tab_close(&mut self, tiles: &mut Tiles<Pane>, tile_id: TileId) -> bool {
+        if let Some(Tile::Pane(Pane::AppProperties)) = tiles.get(tile_id) {
+            // Unsaved changes stay open until they're saved or reverted.
+            if let Some(p) = self.properties.as_deref_mut()
+                && p.is_dirty()
+            {
+                p.message = "Save or Revert the changes before closing.".into();
+                return false;
+            }
+            self.properties_closed = true;
+            return true;
+        }
         if let Some(Tile::Pane(Pane::Editor(id))) = tiles.get(tile_id) {
             let id = *id;
             if self.docs.get(id).is_some_and(|d| d.is_dirty()) {
@@ -271,12 +405,46 @@ impl egui_tiles::Behavior<Pane> for PaneUi<'_> {
                         Pane::Debug => self.debug_ui(ui),
                         Pane::DebugConsole => crate::debug::console(ui, self.debug),
                         Pane::Diff => crate::git::diff_pane(ui, self.git),
+                        Pane::AppProperties => match self.properties.as_deref_mut() {
+                            Some(p) => crate::app_properties::ui(ui, p, &mut self.actions),
+                            None => {
+                                ui.weak("No app's properties are open: Build › App Properties….");
+                            }
+                        },
                         Pane::Editor(_) | Pane::Terminal => {}
                     }
                 });
             }
         }
         UiResponse::None
+    }
+
+    /// The Explorer's tab bar, and the panel's, have the button that collapses it
+    /// (perox_designer::sidebar).
+    fn top_bar_right_ui(
+        &mut self,
+        tiles: &Tiles<Pane>,
+        ui: &mut egui::Ui,
+        _tile_id: TileId,
+        tabs: &egui_tiles::Tabs,
+        _scroll_offset: &mut f32,
+    ) {
+        let explorer = tabs
+            .active
+            .and_then(|a| tiles.get(a))
+            .is_some_and(|t| matches!(t, Tile::Pane(Pane::Explorer)));
+        use perox_designer::sidebar;
+        if explorer {
+            ui.add_space(4.0);
+            sidebar::collapse_button(ui, sidebar::EXPLORER, true);
+        } else if tabs
+            .children
+            .first()
+            .is_some_and(|c| panel_tabs(tiles) == tiles.parent_of(*c))
+        {
+            ui.add_space(4.0);
+            sidebar::collapse_button(ui, sidebar::PANEL, false);
+        }
     }
 
     fn simplification_options(&self) -> SimplificationOptions {
@@ -332,6 +500,7 @@ impl PaneUi<'_> {
         // Where the designer drew things, for view.locate (the video narrator points at
         // them, an agent reads a screenshot with them): designer.palette.Button,
         // designer.element.#0.1 (a path, as designer.tree gives it), designer.prop.text,
+        // designer.field.text (its value editor; also expose.text, #id, #header, #action),
         // designer.window, designer.component.<Name>, designer.object.#0.1 (its row in
         // the Objects tree), designer.add.Menu (the inspector's Add menu, Add item…).
         {
@@ -349,6 +518,9 @@ impl PaneUi<'_> {
             }
             for (name, r) in &l.props {
                 crate::locate::note(ctx, format!("designer.prop.{name}"), *r);
+            }
+            for (name, r) in &l.fields {
+                crate::locate::note(ctx, format!("designer.field.{name}"), *r);
             }
             for (name, r) in &l.panels {
                 crate::locate::note(ctx, format!("designer.panel.{name}"), *r);
@@ -381,6 +553,16 @@ impl PaneUi<'_> {
                         json!({ "form": form, "method": method, "params": params }),
                     ));
                 }
+                perox_designer::Action::Renamed {
+                    form,
+                    callbacks,
+                    properties,
+                } => {
+                    self.actions.push((
+                        "designer.rename_in_code",
+                        json!({ "form": form, "callbacks": callbacks, "properties": properties }),
+                    ));
+                }
             }
         }
     }
@@ -398,6 +580,9 @@ impl PaneUi<'_> {
             .and_then(|id| self.docs.get(id))
             .map(|d| d.path.clone());
         egui::ScrollArea::both().auto_shrink(false).show(ui, |ui| {
+            // Names stay on one line, however narrow the panel (it scrolls sideways):
+            // wrapped, they split mid-word ("Cargo." over "toml").
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
             ui.strong(&tree.name);
             for child in tree.children.iter().flatten() {
                 self.node(ui, child, active.as_deref());
@@ -463,7 +648,7 @@ impl PaneUi<'_> {
         let ctx = ui.ctx().clone();
         let shortcut = |id| {
             keymap::shortcut_for(id)
-                .map(|s| ctx.format_shortcut(&s))
+                .map(|s| crate::keymap::label(&ctx, &s))
                 .unwrap_or_default()
         };
         ui.vertical_centered(|ui| {
@@ -493,25 +678,41 @@ impl PaneUi<'_> {
                 }
             }
             ui.add_space(16.0);
-            egui::Grid::new("welcome_keys")
-                .num_columns(2)
-                .spacing([24.0, 6.0])
-                .show(ui, |ui| {
-                    for (label, id) in [
-                        ("Command palette", "view.command_palette"),
-                        ("Save", "file.save"),
-                        ("Build", "build.build"),
-                        ("Run", "build.run"),
-                        ("Settings", "app.settings"),
-                    ] {
-                        ui.label(label);
-                        ui.monospace(shortcut(id));
-                        ui.end_row();
-                    }
-                    ui.label("Connect Claude Code");
-                    ui.label("Tools › MCP Server");
-                    ui.end_row();
+            // A grid doesn't centre itself: it's indented by half the room it leaves,
+            // from its width the frame before.
+            let width_id = ui.scope_id().with("welcome_keys_width");
+            let width: f32 = ctx.data(|d| d.get_temp(width_id)).unwrap_or(0.0);
+            ui.horizontal(|ui| {
+                ui.add_space(((ui.available_width() - width) / 2.0).max(0.0));
+                let shown = ui.vertical(|ui| {
+                    egui::Grid::new("welcome_keys")
+                        .num_columns(2)
+                        .spacing([24.0, 6.0])
+                        .show(ui, |ui| {
+                            for (label, id) in [
+                                ("Command palette", "view.command_palette"),
+                                ("Save", "file.save"),
+                                ("Build", "build.build"),
+                                ("Run", "build.run"),
+                                ("Settings", "app.settings"),
+                            ] {
+                                ui.label(label);
+                                ui.monospace(shortcut(id));
+                                ui.end_row();
+                            }
+                            ui.label("Connect Claude Code");
+                            ui.label("Tools › MCP Server");
+                            ui.end_row();
+                        })
+                        .response
+                        .rect
+                        .width()
                 });
+                if (shown.inner - width).abs() > 0.5 {
+                    ctx.data_mut(|d| d.insert_temp(width_id, shown.inner));
+                    ctx.request_repaint();
+                }
+            });
         });
     }
 
@@ -758,4 +959,13 @@ fn activity(ui: &mut egui::Ui, log: &Activity) {
                 });
             }
         });
+}
+
+/// The name of the project folder a file is in (the nearest folder with a Cargo.toml).
+fn other_project_name(dir: &std::path::Path) -> Option<String> {
+    dir.ancestors()
+        .find(|d| d.join("Cargo.toml").is_file())
+        .or(Some(dir))
+        .and_then(|d| d.file_name())
+        .map(|n| n.to_string_lossy().into_owned())
 }

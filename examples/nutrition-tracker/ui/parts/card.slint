@@ -1,0 +1,36 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Card inherits Rectangle {
+    in property <string> title: "";
+    in property <string> note: "";
+    background: #ffffff;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: #e6ebe7;
+    drop-shadow-blur: 16px;
+    drop-shadow-color: #14532d0d;
+    drop-shadow-offset-y: 2px;
+
+    col := VerticalLayout {
+        padding: 18px;
+        spacing: 12px;
+        if root.title != "" : head := HorizontalLayout {
+            spacing: 8px;
+            Text {
+                color: #14211a;
+                font-size: 15px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                text: root.title;
+            }
+            Text {
+                color: #6b7a71;
+                font-size: 12px;
+                text: root.note;
+                vertical-alignment: center;
+            }
+        }
+        @children
+    }
+}

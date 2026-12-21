@@ -96,9 +96,9 @@ fn sysroot_commands() -> Vec<String> {
     let Some(cargo) = perox_build::tools::cargo() else {
         return Vec::new();
     };
-    let rustc = cargo.with_file_name(if cfg!(windows) { "rustc.exe" } else { "rustc" });
+    let rustc = cargo.with_file_name(perox_platform::exe("rustc"));
     let run = |args: &[&str]| {
-        std::process::Command::new(&rustc)
+        perox_platform::command(&rustc)
             .args(args)
             .envs(perox_build::tools::env())
             .output()
@@ -164,13 +164,7 @@ fn start(s: &mut AppState, launch: Launch) -> Result<Value, CommandError> {
 /// the system's.
 pub fn find_adapter(s: &AppState) -> Option<std::path::PathBuf> {
     let bundled = perox_build::tools::toolchain_dir()
-        .map(|d| {
-            d.join("bin").join(if cfg!(windows) {
-                "lldb-dap.exe"
-            } else {
-                "lldb-dap"
-            })
-        })
+        .map(|d| d.join("bin").join(perox_platform::exe("lldb-dap")))
         .filter(|p| p.is_file());
     adapter::find(
         s.settings
@@ -602,13 +596,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                         d.flush();
                         Ok(json!({ "stopped": "debugging" }))
                     }
-                    _ => {
-                        if let Some(job) = &mut s.build.job {
-                            job.stop();
-                            return Ok(json!({ "stopped": "build" }));
-                        }
-                        Ok(json!({ "stopped": false, "note": "nothing was running" }))
-                    }
+                    _ => match crate::ide::stop_run(s) {
+                        Some(what) => Ok(json!({ "stopped": what })),
+                        None => Ok(json!({ "stopped": false, "note": "nothing was running" })),
+                    },
                 }
             },
         ),

@@ -1,0 +1,34 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ViewTabs inherits Rectangle {
+    in property <[string]> items: ["Profile", "3D", "Flow"];
+    in-out property <int> current: 0;
+    callback picked(index: int);
+    height: 34px;
+
+    row := HorizontalLayout {
+        alignment: start;
+        spacing: 4px;
+        for item[i] in root.items : tab := Rectangle {
+            border-radius: 8px;
+            min-width: 86px;
+            background: tab_ta.has-hover ? #ffffff0a : transparent;
+            Text {
+                color: i == root.current ? #e6edf7 : #64748b;
+                font-size: 12px;
+                font-weight: i == root.current ? 700 : 500;
+                horizontal-alignment: center;
+                text: item;
+                vertical-alignment: center;
+            }
+            if i == root.current : under := Rectangle {
+                background: #38bdf8;
+                border-radius: 1px;
+                height: 2px;
+                y: parent.height - 2px;
+            }
+            tab_ta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
+        }
+    }
+}

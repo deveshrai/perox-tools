@@ -47,10 +47,29 @@ pub struct BuildState {
     /// Run of a console program: the build is going, then this binary (and its
     /// arguments) starts in the terminal panel (see [`run_built`]).
     pub run_in_terminal: Option<(String, Vec<String>)>,
+    /// The console program Run started in the terminal (Stop sends it Ctrl+C).
+    pub in_terminal: Option<String>,
+    /// Android: Run's build of an app's library is going; then it's packaged as an
+    /// APK and handed to Android's installer (android.rs).
+    #[cfg_attr(not(target_os = "android"), allow(dead_code))]
+    pub install_after: Option<perox_package::AppInfo>,
+    /// Package App with an APK on a desktop: the app's library is being built for
+    /// Android; then the rest (see [`android_built`]).
+    pub android_package: Option<AndroidPackage>,
+    /// That library, stripped, for the packager.
+    pub android_lib: Option<PathBuf>,
     /// Packaging running on a thread: its log lines, then the result.
     pub packaging: Option<std::sync::mpsc::Receiver<PackMsg>>,
     /// What the last packaging made, or why it failed.
     pub packaged: Option<Result<Vec<PathBuf>, String>>,
+}
+
+/// Package App's Android build on a desktop: what to package once it's done.
+#[derive(Debug)]
+pub struct AndroidPackage {
+    pub app: PathBuf,
+    pub formats: Vec<perox_package::Format>,
+    pub ndk: perox_build::ndk::Ndk,
 }
 
 impl BuildState {
@@ -123,6 +142,8 @@ impl BuildState {
             self.tests.finish();
         }
         self.last = Some((kind, success));
+        // Old builds go (a profile still building is left alone).
+        crate::build_cache::tidy_in_background();
         self.output.push(String::new());
         self.output.push(format!(
             "── cargo {} {} ──",
@@ -178,8 +199,10 @@ pub fn resolve(s: &AppState, inv: &Invocation, name: &str) -> Result<PathBuf, Co
                 "No project is open. Agents can only use files inside the open project.",
             ));
         };
-        let normal = normalize(&path);
-        if !normal.starts_with(normalize(&root)) {
+        // Compared as real paths: the same folder reached through a symlink (macOS's
+        // /tmp, a linked home or projects folder) is inside, and a symlink in the
+        // project that leads out of it isn't.
+        if !real_path(&path).starts_with(real_path(&root)) {
             return Err(err(format!(
                 "{} is outside the project ({}).",
                 path.display(),
@@ -188,6 +211,26 @@ pub fn resolve(s: &AppState, inv: &Invocation, name: &str) -> Result<PathBuf, Co
         }
     }
     Ok(path)
+}
+
+/// `path` with `.`, `..` and symlinks resolved: its nearest existing ancestor's real
+/// path, and the rest (not made yet) as written.
+pub fn real_path(path: &Path) -> PathBuf {
+    let normal = normalize(path);
+    let mut existing = normal.as_path();
+    let mut rest = Vec::new();
+    loop {
+        if let Ok(real) = existing.canonicalize() {
+            return rest.iter().rev().fold(real, |p, c| p.join(c));
+        }
+        match (existing.parent(), existing.file_name()) {
+            (Some(parent), Some(name)) => {
+                rest.push(name.to_owned());
+                existing = parent;
+            }
+            _ => return normal,
+        }
+    }
 }
 
 /// Removes `.` and `..` without touching the disk (the file may not exist yet).
@@ -255,6 +298,25 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             Some("Rust isn't installed".to_owned()),
         ),
     };
+    // The project being left: its session is saved, then its files close (opening it
+    // again brings them back). Ones with unsaved changes stay open.
+    s.save_session();
+    if let Some(old) = s.project.as_ref().map(|p| p.root.clone())
+        && old != project.root
+    {
+        let leaving: Vec<DocId> = s
+            .docs
+            .list
+            .iter()
+            .filter(|d| d.path.starts_with(&old) && !d.is_dirty())
+            .map(|d| d.id)
+            .collect();
+        for id in leaving {
+            let _ = close_doc(s, id, false);
+        }
+    }
+    // Ready-made parts an older PeroxIDE copied in, unchanged since, are brought up to date.
+    let upgraded = perox_designer::ready::upgrade(&project.root);
     s.tree = Some(project.file_tree(20_000));
     s.files = project.files(50_000);
     s.lsp.start(&project.root);
@@ -279,7 +341,13 @@ pub fn open_project(s: &mut AppState, path: &Path) -> Result<Value, CommandError
             why.lines().next().unwrap_or("cargo couldn't read it")
         ),
     };
-    s.save_session(); // the project being left
+    if !upgraded.is_empty() {
+        s.status.push_str(&format!(
+            " · updated the navigation part ({} file{})",
+            upgraded.len(),
+            if upgraded.len() == 1 { "" } else { "s" }
+        ));
+    }
     s.settings.remember_project(&project.root);
     s.watcher = crate::watcher::Watcher::new(&project.root, s.ctx.clone());
     s.git = crate::git::Git::open(&project.root);
@@ -311,6 +379,15 @@ fn project_info(p: &Project) -> Value {
     })
 }
 
+/// On Android, refuses while the toolchain the APK carries is still being unpacked.
+fn toolchain_ready() -> Result<(), CommandError> {
+    #[cfg(target_os = "android")]
+    if let Some(why) = crate::android::bundle_not_ready() {
+        return Err(err(why));
+    }
+    Ok(())
+}
+
 fn start_build(s: &mut AppState, kind: Kind) -> Result<Value, CommandError> {
     start_build_with(s, kind, &[])
 }
@@ -331,6 +408,7 @@ pub fn start_build_env(
     args: &[String],
     env: &[(String, String)],
 ) -> Result<Value, CommandError> {
+    toolchain_ready()?;
     let root = s
         .project
         .as_ref()
@@ -356,6 +434,8 @@ pub fn start_build_env(
         job.stop();
     }
     s.build.tests.finish(); // a test run that was going on has ended
+    // Not while the shared build folder is being tidied (after the last build).
+    crate::build_cache::wait_idle();
     let ctx = s.ctx.clone();
     let job = Job::start_env(&cargo, &root, kind, args, env, move || {
         ctx.request_repaint_after(crate::perf::WAKE)
@@ -397,6 +477,92 @@ pub fn active_app(s: &AppState) -> Option<(PathBuf, perox_package::AppInfo)> {
     Some((dir, info))
 }
 
+/// The samples installed with PeroxIDE: (folder name, title, description).
+pub fn samples_list() -> Vec<(String, String, String)> {
+    let Some(dir) = perox_build::tools::bundled("samples") else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String, String)> = std::fs::read_dir(&dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let p = e.path();
+            let info = perox_package::AppInfo::load(&p, &p.join("target")).ok()?;
+            Some((
+                e.file_name().to_string_lossy().into_owned(),
+                info.display_name,
+                info.description,
+            ))
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// Where new copies of samples go: Projects in PeroxIDE's storage on Android,
+/// Documents/PeroxIDE on desktops. On Windows, when Documents is in OneDrive, the
+/// home folder's PeroxIDE instead: OneDrive would upload every build's `target`.
+fn projects_root() -> PathBuf {
+    if cfg!(target_os = "android") {
+        return crate::file_browser::default_dir();
+    }
+    let Some(u) = directories::UserDirs::new() else {
+        return PathBuf::from(".").join("PeroxIDE");
+    };
+    let synced = ["OneDrive", "OneDriveConsumer", "OneDriveCommercial"]
+        .iter()
+        .filter_map(std::env::var_os)
+        .map(PathBuf::from);
+    match u.document_dir() {
+        Some(d) if !in_any(d, synced) => d.join("PeroxIDE"),
+        _ => u.home_dir().join("PeroxIDE"),
+    }
+}
+
+/// Whether `dir` is in one of `roots`.
+fn in_any(dir: &Path, mut roots: impl Iterator<Item = PathBuf>) -> bool {
+    roots.any(|r| !r.as_os_str().is_empty() && dir.starts_with(&r))
+}
+
+/// A sample copied out of the bundle, its SDK paths (`../../sdk/…`) made absolute.
+fn copy_sample(src: &Path, dir: &Path, sdk: &Path) -> Result<(), String> {
+    fn copy(from: &Path, to: &Path) -> std::io::Result<()> {
+        std::fs::create_dir_all(to)?;
+        for e in std::fs::read_dir(from)?.flatten() {
+            let (f, t) = (e.path(), to.join(e.file_name()));
+            if f.is_dir() {
+                if e.file_name() != "target" {
+                    copy(&f, &t)?;
+                }
+            } else {
+                std::fs::copy(&f, &t)?;
+            }
+        }
+        Ok(())
+    }
+    copy(src, dir).map_err(|e| format!("Couldn't copy the sample to {}: {e}", dir.display()))?;
+    let m = dir.join("Cargo.toml");
+    let text = std::fs::read_to_string(&m).map_err(|e| e.to_string())?;
+    let sdk = sdk.to_string_lossy().replace('\\', "/");
+    std::fs::write(&m, text.replace("\"../../sdk/", &format!("\"{sdk}/")))
+        .map_err(|e| e.to_string())
+}
+
+/// The app whose details are meant: `path`, else the one being edited, else the project.
+fn details_dir(s: &AppState, inv: &Invocation) -> Result<PathBuf, CommandError> {
+    if inv.args.get("path").is_some() {
+        return resolve(s, inv, "path");
+    }
+    if let Some((dir, _)) = active_app(s) {
+        return Ok(dir);
+    }
+    s.project
+        .as_ref()
+        .map(|p| p.root.clone())
+        .ok_or_else(|| err("Open an app first."))
+}
+
 /// `-p <package>` for the app being edited, in a workspace (else nothing: cargo's
 /// default).
 fn package_args(s: &AppState) -> Vec<String> {
@@ -411,6 +577,21 @@ fn start_run(s: &mut AppState, program_args: &[String]) -> Result<Value, Command
         let msg = "This is a workspace of several apps: open a file of the one to run.";
         s.status = msg.into();
         return Err(err(msg));
+    }
+    // Android: an app runs once it's installed. Build its library (Android starts apps
+    // as libraries), then package and install it (android::install_built).
+    #[cfg(target_os = "android")]
+    if let Some(info) = run_target(s).filter(|i| !i.console) {
+        let mut build_args = args.clone();
+        build_args.push("--lib".into());
+        let r = start_build_with(s, Kind::Build, &build_args)?;
+        s.build.install_after = Some(info);
+        let hint = if s.settings.android.install_with == crate::settings::InstallWith::Adb {
+            "On Android: builds the app's library, packages it as an APK on this device, then installs and starts it with Wireless debugging (Android's installer if that can't). build.status shows `packaging`, then `packaged`."
+        } else {
+            "On Android: builds the app's library, packages it as an APK on this device and opens Android's installer for it (Open starts it). build.status shows `packaging`, then `packaged`."
+        };
+        return Ok(json!({ "started": r["started"], "hint": hint }));
     }
     // A console program reads what's typed and may draw with colours: it runs in the
     // terminal panel, after a build that reports its errors as usual.
@@ -503,11 +684,25 @@ pub fn run_built(s: &mut AppState, ok: bool) {
                 t.write(b"\x03".to_vec());
             }
             t.write(format!("{line}\r").into_bytes());
+            s.build.in_terminal = Some(bin.clone());
             s.layout_requests.push(LayoutRequest::ShowTerminal);
             s.status = format!("Running {bin} in the terminal");
         }
         Err(e) => s.status = e.to_string(),
     }
+}
+
+/// Stops what Run or a build started: the cargo command (and its program), else the
+/// console program running in the terminal (Ctrl+C). What was stopped, if anything.
+pub fn stop_run(s: &mut AppState) -> Option<&'static str> {
+    if let Some(job) = &mut s.build.job {
+        job.stop();
+        return Some("build");
+    }
+    s.build.in_terminal.take()?;
+    let t = s.terminal.as_mut().filter(|t| !t.exited)?;
+    t.write(b"\x03".to_vec());
+    Some("program")
 }
 
 /// Build › Package App: a release build, then the packages (see [`package_built`]).
@@ -540,6 +735,13 @@ fn start_package(
     } else {
         formats
     };
+    // An APK on a desktop: the app's library is built for Android first, with the
+    // Android NDK's compilers (then the release build for the other formats).
+    if formats.contains(&perox_package::Format::Apk)
+        && perox_platform::OS != perox_platform::Os::Android
+    {
+        return start_android_package(s, &root, app, info, formats);
+    }
     let mut args: Vec<String> = vec!["--release".into()];
     if app != root {
         args.extend(["-p".into(), info.name.clone()]);
@@ -556,12 +758,125 @@ fn start_package(
     }))
 }
 
+/// Where an APK can be made from a desktop: macOS, where it's been tried. Windows and
+/// Linux hosts wait until it's tested there (their NDK file names differ).
+pub const APK_FROM_DESKTOP: bool = matches!(perox_platform::OS, perox_platform::Os::MacOs);
+
+/// Package App with an APK, on a desktop: builds the app's library for Android.
+fn start_android_package(
+    s: &mut AppState,
+    root: &Path,
+    app: PathBuf,
+    info: perox_package::AppInfo,
+    formats: Vec<perox_package::Format>,
+) -> Result<Value, CommandError> {
+    use perox_build::ndk;
+    if !APK_FROM_DESKTOP {
+        return Err(err(
+            "Making an Android APK on Windows or Linux isn't available yet (it works on a Mac, and in PeroxIDE on Android).",
+        ));
+    }
+    if info.console {
+        return Err(err(format!(
+            "{} is a console program: an APK is for windowed apps.",
+            info.display_name
+        )));
+    }
+    let manifest = std::fs::read_to_string(app.join("Cargo.toml")).unwrap_or_default();
+    if !manifest.contains("cdylib") {
+        return Err(err(
+            "Cargo.toml has no library section for Android ([lib] with crate-type = [\"cdylib\"]), so there's nothing to put in an APK. New apps have one; copy it from an app made with File › New App.",
+        ));
+    }
+    let ndk = ndk::find().map_err(err)?;
+    ndk::target_installed().map_err(err)?;
+    let env = ndk.env().map_err(err)?;
+    let mut args: Vec<String> = ["--release", "--lib", "--target", ndk::TARGET]
+        .map(String::from)
+        .to_vec();
+    if app != root {
+        args.extend(["-p".into(), info.name.clone()]);
+    }
+    let started = start_build_env(s, Kind::Build, &args, &env)?;
+    s.build.output.push(format!(
+        "Building {} for Android ({}) with NDK {}",
+        info.display_name,
+        ndk::TARGET,
+        ndk.version
+    ));
+    let names: Vec<&str> = formats.iter().map(|f| f.name()).collect();
+    let names = json!(names);
+    s.build.android_package = Some(AndroidPackage { app, formats, ndk });
+    s.build.android_lib = None;
+    s.build.packaged = None;
+    Ok(json!({
+        "started": started["started"],
+        "app": info.display_name,
+        "formats": names,
+        "hint": "A release build of the app's library for Android (with the Android NDK), then the other formats' release build, then packaging. build.status shows `packaging` while it runs and `packaged` (the files, in target/peroxide/package) when done."
+    }))
+}
+
+/// Called when a build finishes, after [`package_built`]: if it was Package App's
+/// Android build, strips the library and goes on to the other formats' release build,
+/// or (an APK alone) to packaging.
+pub fn android_built(s: &mut AppState, ok: bool) {
+    let Some(p) = s.build.android_package.take() else {
+        return;
+    };
+    if !ok {
+        s.build.packaged = Some(Err(
+            "The Android build failed, so nothing was packaged.".into()
+        ));
+        return;
+    }
+    let root = s.project.as_ref().map_or(p.app.clone(), |r| r.root.clone());
+    let name = match perox_package::AppInfo::load(&p.app, &root.join("target")) {
+        Ok(i) => i.name,
+        Err(e) => {
+            s.build.packaged = Some(Err(e));
+            return;
+        }
+    };
+    let Some(lib) = perox_build::ndk::built_library(&p.app, &root, &name) else {
+        s.build.packaged = Some(Err(format!(
+            "The Android build finished, but lib{}.so isn't in target/{}/release.",
+            name.replace('-', "_"),
+            perox_build::ndk::TARGET
+        )));
+        return;
+    };
+    if let Err(e) = p.ndk.strip(&lib) {
+        s.build.packaged = Some(Err(e));
+        return;
+    }
+    s.build.android_lib = Some(lib);
+    let others = p.formats.iter().any(|f| *f != perox_package::Format::Apk);
+    if !others {
+        s.build.package_after = Some((p.app, p.formats));
+        package_built(s, true);
+        return;
+    }
+    let mut args: Vec<String> = vec!["--release".into()];
+    if p.app != root {
+        args.extend(["-p".into(), name]);
+    }
+    match start_build_with(s, Kind::Build, &args) {
+        Ok(_) => s.build.package_after = Some((p.app, p.formats)),
+        Err(e) => {
+            s.build.android_lib = None;
+            s.build.packaged = Some(Err(e.to_string()));
+        }
+    }
+}
+
 /// Called when a build finishes: if it was Package App's release build, packages it.
 pub fn package_built(s: &mut AppState, ok: bool) {
     let Some((app, formats)) = s.build.package_after.take() else {
         return;
     };
     if !ok {
+        s.build.android_lib = None;
         s.build.packaged = Some(Err(
             "The release build failed, so nothing was packaged.".into()
         ));
@@ -575,6 +890,8 @@ pub fn package_built(s: &mut AppState, ok: bool) {
             return;
         }
     };
+    // Built for Android beforehand (a desktop's APK).
+    info.android_lib = s.build.android_lib.take();
     // The build says where it put the executable (a workspace's target folder, say).
     if let Some(a) = s
         .build
@@ -653,6 +970,54 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.rename_in_code", "Rename in Code", Access::Edit)
+                .description("After a form's declarations were renamed (callbacks, properties), renames their uses in the project's Rust files: handler methods, on_/invoke_, get_/set_, a 3D View's _view(). Whole names only, outside strings and comments; files are left open with the change unsaved (Undo in each takes it back). The inspector's Name field does this itself.")
+                .params(json!({
+                    "type": "object",
+                    "properties": {
+                        "form": { "type": "string", "description": "Component, e.g. MainWindow" },
+                        "callbacks": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "[[old, new], …] Slint callback names" },
+                        "properties": { "type": "array", "items": { "type": "array", "items": { "type": "string" } }, "description": "[[old, new], …] Slint property names" }
+                    },
+                    "required": ["form"]
+                })),
+            |s, inv| {
+                let pairs = |k: &str| -> Vec<(String, String)> {
+                    inv.args[k]
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter_map(|p| Some((p[0].as_str()?.to_owned(), p[1].as_str()?.to_owned())))
+                        .collect()
+                };
+                rename_in_code(s, &pairs("callbacks"), &pairs("properties"))
+            },
+        ),
+        (
+            CommandSpec::new("designer.rename", "Rename Element", Access::Edit)
+                .description("Renames an element (its id), as the inspector's Name field does: the callbacks its events call and the properties bound to it that carry its old name (`button1_clicked`, `line_edit1_text`, a 3D View's wiring) are renamed with it, in the form and in the project's Rust code (handler methods, get_/set_…). Names you chose, and ones already taken, stay. `name`: the new id (null removes it).")
+                .params(path_schema(json!({
+                    "component": { "description": "The component in the file (default: its main window)", "type": "string" },
+                    "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
+                    "name": { "description": "The new id", "type": ["string", "null"] }
+                }))),
+            |s, inv| {
+                let (id, text) = form_text(s, inv)?;
+                let doc = perox_slint::parse(&text);
+                let comp = component_name(&doc, inv)?;
+                let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
+                let r = perox_designer::canvas::rename(&text, &comp, &path, inv.args["name"].as_str())
+                    .map_err(|e| err(e.to_string()))?;
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &r.text))?;
+                let code = if r.callbacks.is_empty() && r.properties.is_empty() {
+                    Value::Null
+                } else {
+                    rename_in_code(s, &r.callbacks, &r.properties)?
+                };
+                Ok(json!({ "callbacks": r.callbacks, "properties": r.properties, "code": code }))
+            },
+        ),
+        (
             CommandSpec::new("designer.screenshot", "Form Screenshot", Access::Execute)
                 .description("Renders a .slint component (the file's main window by default) to a PNG, exactly as Slint draws it, at its natural size or `width`×`height` points. `style` (fluent, cupertino, material, cosmic; default: the app's, else this OS's), `dark` (default: the app's scheme, else light), `scale` (pixels per point, default 2). Saved under target/peroxide/screenshots/ unless `out` (inside the project) is given; returns the path. Uses unsaved edits if the file is open. Tables bound to queries show the design database's rows.")
                 .params(path_schema(json!({
@@ -667,6 +1032,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 if !crate::docs::is_form(&path) {
                     return Err(err("Not a .slint file."));
                 }
+                // Changed on disk but with unsaved edits here: those are what's drawn.
+                let kept_edits = s.take_disk_change(&path);
                 let text = match s.docs.list.iter().find(|d| d.path == path) {
                     Some(d) => d.editor.core.text(),
                     None => std::fs::read_to_string(&path).map_err(|e| err(e.to_string()))?,
@@ -718,12 +1085,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 }
                 image::save_buffer(&out, &rgba, w as u32, h as u32, image::ExtendedColorType::Rgba8)
                     .map_err(|e| err(format!("couldn't write the PNG: {e}")))?;
-                Ok(json!({ "path": out, "component": component, "style": style, "width": w, "height": h }))
+                let mut result = json!({ "path": out, "component": component, "style": style, "width": w, "height": h });
+                if kept_edits {
+                    result["note"] = json!("The file changed on disk, but it has unsaved edits in PeroxIDE: this is the IDE's version. Save it (file.save) or close it with `discard` (file.close) to use the disk's.");
+                }
+                Ok(result)
             },
         ),
         (
             CommandSpec::new("designer.tree", "Form Tree", Access::Read)
-                .description("A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks. Also lists syntax errors and the preview's compile errors.")
+                .description("A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks; which element is selected in the designer. Also lists syntax errors and the preview's compile errors.")
                 .params(path_schema(json!({ "component": { "type": "string", "description": "Default: the file's main window" } }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -743,9 +1114,17 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     );
                 }
                 let callbacks: Vec<String> = c.callbacks.iter().map(|cb| s_slice(&text, &cb.span)).collect();
+                // What's selected in the designer, as a path (`#0.1`; `#` the root).
+                let selected = s
+                    .docs
+                    .get(id)
+                    .and_then(|d| d.designer.as_ref())
+                    .and_then(|d| d.selected.clone())
+                    .map(|p| path_key(&p));
                 Ok(json!({
                     "components": doc.components.iter().map(|c| &c.name).collect::<Vec<_>>(),
                     "component": comp,
+                    "selected": selected,
                     "callbacks": callbacks,
                     "root": form_json(&c.root, &mut Vec::new()),
                     "errors": errors,
@@ -754,14 +1133,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("designer.add_widget", "Add Element", Access::Edit)
-                .description("Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".")
+                .description("Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root); responsive (the form's sizes, see designer.size): AdaptiveNav (a sidebar on a wide window, a tab bar or menu on a narrow one; copies parts/adaptive_nav.slint into the project and adds a page per name, shown by `if nav.current == i`), ListAndDetails (a list beside its details, one at a time with Back on a narrow window; declares show-details and makes the form responsive if it isn't). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".")
                 .params(path_schema(json!({
                     "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "parent": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "index": { "type": "integer", "minimum": 0, "description": "Child position; default: last" },
                     "kind": { "description": "The element: `Button`, `VerticalBox`, a project component…", "type": "string" },
                     "id": { "description": "An id for the new element", "type": "string" },
-                    "props": { "description": "Properties to set, as .slint expressions by name", "type": "object", "additionalProperties": { "type": "string" } }
+                    "props": { "description": "Properties to set, as .slint expressions by name", "type": "object", "additionalProperties": { "type": "string" } },
+                    "header": { "description": "Repeat it or show it only sometimes, from the start (as designer.set_header): `for t in root.items`, `if root.show`. Its properties can then use the loop's names (`t.name`), and it can go where only a `for` may (a ListView).", "type": "string" }
                 }))),
             |s, inv| {
                 let (id, text) = form_text(s, inv)?;
@@ -786,6 +1166,24 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     (widget_path(&doc, &comp, inv.str_arg("parent")?)?, usize::MAX)
                 };
                 let index = opt_usize(inv, "index").unwrap_or(default_index);
+                // Ready-made responsive pieces, as the designer's palette adds them.
+                // (A project's own component of the navigation's name is added as itself.)
+                let own_nav = kind == perox_designer::ready::NAV && {
+                    let file = resolve(s, inv, "path")?;
+                    let ui_dir = perox_designer::translations::location(file.parent().unwrap_or(std::path::Path::new("."))).0;
+                    perox_designer::components::offers(&file, &text, &comp, &ui_dir)
+                        .iter()
+                        .any(perox_designer::ready::is_own_nav)
+                };
+                if perox_designer::ready::is_ready(kind) && !own_nav {
+                    let file = resolve(s, inv, "path")?;
+                    let dir = file.parent().unwrap_or(std::path::Path::new("."));
+                    let bp = doc.component(&comp).and_then(|c| perox_designer::responsive::breakpoint(&text, c));
+                    let (work, path) = perox_designer::ready::add(&text, &comp, &parent, index, kind, dir, bp.as_ref())
+                        .map_err(err)?;
+                    apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
+                    return Ok(json!({ "added": path_key(&path) }));
+                }
                 let mut props = Vec::new();
                 for (k, v) in inv.args["props"].as_object().into_iter().flatten() {
                     let src = v.as_str().ok_or_else(|| err(format!("`{k}` must be a string with a .slint expression")))?;
@@ -801,6 +1199,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     }
                 }
                 let canvas = kind == "Canvas";
+                let view3d = kind == "View3D";
                 let kind = template.map_or(kind, |(real, _)| real);
                 // Like the designer: widgets code talks to get an id.
                 let auto = match template {
@@ -832,13 +1231,23 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let e = perox_slint::edit::ensure_import(&work, "Palette", perox_designer::catalog::STD_WIDGETS);
                     work = perox_slint::edit::apply(&work, &e);
                 }
-                if canvas && let Some(w) = wid {
-                    work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
-                }
-                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 let count = doc.component(&comp).and_then(|c| c.at(&parent)).map_or(0, |p| p.children.len());
                 let mut path = parent;
                 path.push(index.min(count));
+                // `for`/`if` in the same change: the form is checked once, as a whole.
+                if let Some(h) = inv.args["header"].as_str().filter(|h| !h.trim().is_empty()) {
+                    let e = perox_slint::edit::set_header(&work, &comp, &path, Some(h)).map_err(|e| err(e.to_string()))?;
+                    work = perox_slint::edit::apply(&work, &e);
+                }
+                // Wired after any `for`/`if`, which changes how (the window can't reach in).
+                if let Some(w) = wid {
+                    if canvas {
+                        work = perox_designer::canvas::wire(&work, &comp, w).map_err(|e| err(e.to_string()))?;
+                    } else if view3d {
+                        work = perox_designer::canvas::wire_view3d(&work, &comp, w).map_err(|e| err(e.to_string()))?;
+                    }
+                }
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "added": path_key(&path), "id": wid }))
             },
         ),
@@ -1170,6 +1579,53 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.declare_struct", "Declare Struct", Access::Edit)
+                .description("Declares a struct type in the .slint file: `export struct Row { id: int, name: string }`, the shape of one item of a list or table that the Rust code fills in (as `[Row]` properties), and that the generated Rust gets as a struct. Declaring one that exists replaces its fields. Other forms that use it in a property get it imported (designer.declare_property).")
+                .params(path_schema(json!({
+                    "name": { "description": "The type's name, capitalised: `Transaction`", "type": "string" },
+                    "fields": { "description": "Its fields as [name, type] pairs: [[\"id\", \"int\"], [\"payee\", \"string\"], [\"color\", \"color\"]]", "type": "array", "items": { "type": "array", "items": { "type": "string" } } }
+                }))),
+            |s, inv| {
+                let (id, text) = form_text(s, inv)?;
+                let name = inv.str_arg("name")?;
+                if !name.starts_with(|c: char| c.is_ascii_uppercase())
+                    || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                {
+                    return Err(err("A struct's name is letters, digits and _, starting with a capital: `Transaction`."));
+                }
+                let fields: Vec<(String, String)> = inv.args["fields"]
+                    .as_array()
+                    .ok_or_else(|| err("Give `fields`: [[name, type], …]."))?
+                    .iter()
+                    .map(|f| {
+                        let pair = f.as_array().filter(|a| a.len() == 2);
+                        let get = |i: usize| pair.and_then(|a| a[i].as_str()).map(str::to_owned);
+                        match (get(0), get(1)) {
+                            (Some(n), Some(t)) if !n.is_empty() && !t.is_empty() => Ok((n, t)),
+                            _ => Err(err("Each field is [name, type]: [\"amount\", \"string\"].")),
+                        }
+                    })
+                    .collect::<Result<_, _>>()?;
+                if fields.is_empty() {
+                    return Err(err("A struct needs at least one field."));
+                }
+                let mut work = perox_slint::edit::apply(&text, &perox_slint::edit::declare_struct(&text, name, &fields));
+                // Field types other files export (`items: [Entry]`): imported, as for properties.
+                let file = resolve(s, inv, "path")?;
+                let ui_dir = perox_designer::translations::location(file.parent().unwrap_or(std::path::Path::new("."))).0;
+                let mut imported = Vec::new();
+                for (_, ty) in &fields {
+                    for (n, from) in perox_designer::components::struct_imports(&file, &work, ty, &ui_dir) {
+                        let e = perox_slint::edit::ensure_import(&work, &n, &from);
+                        work = perox_slint::edit::apply(&work, &e);
+                        imported.push(n);
+                    }
+                }
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
+                Ok(json!({ "declared": name, "fields": fields.len(), "imported": imported }))
+            },
+        ),
+        (
             CommandSpec::new("designer.declare_callback", "Declare Callback", Access::Edit)
                 .description("Declares a callback on a component's root: an event the component raises (`callback picked(index: int);`), which forms using it handle like a button's clicked, and which a window's Rust handlers trait gets as a method. `params` is a list of [name, type].")
                 .params(path_schema(json!({
@@ -1284,6 +1740,44 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("designer.icons", "Find Icons", Access::Read)
+                .description("Searches the icon library that comes with PeroxIDE: all of Lucide (1,539 line icons, ISC licence), by name and by the words each is tagged with (`money` finds `wallet`). designer.add_icon puts one in the app.")
+                .params(json!({ "type": "object", "properties": {
+                    "query": { "type": "string", "description": "Words to look for (`chevron left`, `money`); empty lists them all" },
+                    "limit": { "type": "integer", "minimum": 1, "maximum": 2000, "default": 40 }
+                } })),
+            |_, inv| {
+                let q = inv.args.get("query").and_then(Value::as_str).unwrap_or("");
+                let limit = inv.args.get("limit").and_then(Value::as_u64).unwrap_or(40) as usize;
+                let found: Vec<Value> = perox_designer::icons::search(q, limit)
+                    .into_iter()
+                    .map(|i| json!({ "name": i.name, "tags": i.tags }))
+                    .collect();
+                Ok(json!(found))
+            },
+        ),
+        (
+            CommandSpec::new("designer.add_icon", "Add Icon", Access::Edit)
+                .description("Puts an icon from PeroxIDE's library (designer.icons) beside the .slint file, as images/<name>.svg in black lines, and returns the `@image-url(...)` expression for `source` or `icon`. Recolour it in the form with `colorize` on an Image.")
+                .params(path_schema(json!({ "name": { "type": "string", "description": "The icon's name, from designer.icons (`wallet`)" } }))),
+            |s, inv| {
+                let path = resolve(s, inv, "path")?;
+                let name = inv.str_arg("name")?;
+                let icon = perox_designer::icons::get(name).ok_or_else(|| {
+                    let like: Vec<&str> = perox_designer::icons::search(name, 5).iter().map(|i| i.name).collect();
+                    err(if like.is_empty() {
+                        format!("No icon `{name}`: designer.icons finds them.")
+                    } else {
+                        format!("No icon `{name}`. Close: {}.", like.join(", "))
+                    })
+                })?;
+                let dir = path.parent().map(std::path::Path::to_path_buf).unwrap_or_default();
+                let rel = perox_designer::icons::add_to(&icon, &dir).map_err(|e| err(e.to_string()))?;
+                s.status = format!("Added the {name} icon");
+                Ok(json!({ "file": rel, "expression": perox_designer::resources::image_url(&rel) }))
+            },
+        ),
+        (
             CommandSpec::new("designer.actions", "Form Actions", Access::Read)
                 .description("A component's actions: callbacks without parameters, which menu items and buttons share. For each: name, its `<name>_enabled` property if it can be disabled, and the elements that run it (paths).")
                 .params(path_schema(json!({ "component": { "description": "The component in the file (default: its main window)", "type": "string" } }))),
@@ -1356,20 +1850,51 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("designer.set_property", "Set Element Property", Access::Edit)
-                .description("Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.")
+                .description("Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes. On a responsive form (see designer.size), `size` sets it for one window size: `compact` writes `root.compact ? value : wide value`, `wide` changes the wide side and keeps a compact one; null at `compact` drops the compact value.")
                 .params(path_schema(json!({
                     "component": { "description": "The component in the file (default: its main window)", "type": "string" },
                     "widget": json!({ "type": "string", "description": "Element id, or a path like #0.1 (# is the component root)" }),
                     "name": { "description": "The property: `text`, `width`…", "type": "string" },
-                    "value": { "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting", "type": ["string", "null"] }
+                    "value": { "description": "A .slint expression (`\"\\\"Save\\\"\"`, `12px`, `true`), or null to remove the setting", "type": ["string", "null"] },
+                    "size": { "description": "On a responsive form: the window size the value is for (default: every size, as written)", "type": "string", "enum": ["wide", "compact"] }
                 }))),
             |s, inv| {
+                use perox_designer::responsive::{self, Size};
                 let (id, text) = form_text(s, inv)?;
                 let doc = perox_slint::parse(&text);
                 let comp = component_name(&doc, inv)?;
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
                 let name = inv.str_arg("name")?;
-                let edits = match inv.args["value"].as_str() {
+                let mut value = inv.args["value"].as_str().map(str::to_owned);
+                if let Some(size) = inv.args["size"].as_str() {
+                    let size = if size == "compact" { Size::Compact } else { Size::Wide };
+                    let c = doc.component(&comp).ok_or_else(|| err("No such component."))?;
+                    let bp = responsive::breakpoint(&text, c).ok_or_else(|| {
+                        err("This form isn't responsive: give its root `out property <bool> compact: self.width < 720px;` first (designer.declare_property).")
+                    })?;
+                    let el = c.at(&path).ok_or_else(|| err("No such element."))?;
+                    let written = el
+                        .props
+                        .iter()
+                        .find(|p| p.name == name)
+                        .and_then(|p| text.get(p.value_span.clone()));
+                    let at_root = path.is_empty();
+                    value = match (value, size) {
+                        (Some(v), _) => Some(
+                            responsive::write(written, &v, size, name, &bp, at_root)
+                                .map_err(|e| err(e.to_string()))?,
+                        ),
+                        // Null at compact: back to the wide value.
+                        (None, Size::Compact) => written
+                            .and_then(|w| {
+                                let wide = responsive::split(w, &bp, at_root)?.1;
+                                responsive::write(Some(w), wide, size, name, &bp, at_root).ok()
+                            })
+                            .or_else(|| written.map(str::to_owned)),
+                        (None, Size::Wide) => None,
+                    };
+                }
+                let edits = match value.as_deref() {
                     Some(v) => perox_slint::edit::set_property(&text, &comp, &path, name, v),
                     None => perox_slint::edit::remove_property(&text, &comp, &path, name),
                 }
@@ -1393,8 +1918,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 let doc = perox_slint::parse(&text);
                 let comp = component_name(&doc, inv)?;
                 let path = widget_path(&doc, &comp, inv.str_arg("widget")?)?;
-                let edits = perox_slint::edit::remove_element(&text, &comp, &path).map_err(|e| err(e.to_string()))?;
-                apply_form_edits(s, id, edits)?;
+                // A Canvas or 3D View takes its wiring with it.
+                let work = perox_designer::canvas::remove(&text, &comp, &path).map_err(|e| err(e.to_string()))?;
+                apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                 Ok(json!({ "removed": path_key(&path) }))
             },
         ),
@@ -1448,8 +1974,25 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     apply_form_edits(s, id, perox_slint::edit::diff(&text, &work))?;
                     return Ok(json!({ "ok": true }));
                 }
+                // A project component's event: its parameters from its declaration, as the
+                // designer's inspector has them.
+                let kind = doc.component(&comp).and_then(|c| c.at(&path)).map(|e| e.kind.clone()).unwrap_or_default();
+                let file = resolve(s, inv, "path")?;
+                let own: Option<Vec<(String, String)>> = perox_designer::catalog::events(&kind).is_empty().then(|| {
+                    perox_designer::components::definition(&file, &text, &kind)
+                        .and_then(|d| d.callback(event).map(|cb| cb.params.iter().enumerate()
+                            .map(|(i, (n, t))| (n.clone().unwrap_or_else(|| format!("arg{i}")), t.clone()))
+                            .collect()))
+                }).flatten();
                 let edits = match inv.args["method"].as_str() {
-                    Some(m) => perox_designer::wire_event(&text, &comp, &path, event, m).map(|new| perox_slint::edit::diff(&text, &new)),
+                    Some(m) => match &own {
+                        Some(params) => {
+                            let p: Vec<(&str, &str)> = params.iter().map(|(n, t)| (n.as_str(), t.as_str())).collect();
+                            perox_designer::wire_event_with(&text, &comp, &path, event, &p, m)
+                        }
+                        None => perox_designer::wire_event(&text, &comp, &path, event, m),
+                    }
+                    .map(|new| perox_slint::edit::diff(&text, &new)),
                     None => perox_slint::edit::remove_handler(&text, &comp, &path, event),
                 }
                 .map_err(|e| err(e.to_string()))?;
@@ -1631,6 +2174,34 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "view": if design { "design" } else { "source" } }))
             },
         ),
+        (
+            CommandSpec::new("designer.size", "Design for Size", Access::Read)
+                .description("The window size a responsive form is previewed and edited at, as the Wide / Compact buttons in the designer's toolbar. At `compact` the form shows at a phone's width, and property changes made in the designer apply at that size only (written as `root.compact ? compact : wide`); at `wide` they apply to every size unless changed for compact. Without `size`, says which it is. A form is responsive when its root has `out property <bool> compact: self.width < 720px;` (add it with designer.declare_property, or the toolbar's Make responsive).")
+                .params(path_schema(json!({ "size": { "type": "string", "enum": ["wide", "compact"], "description": "The size to switch to" } }))),
+            |s, inv| {
+                use perox_designer::responsive::Size;
+                let (id, _) = form_text(s, inv)?;
+                let d = s
+                    .docs
+                    .get_mut(id)
+                    .and_then(|doc| doc.designer.as_mut())
+                    .ok_or_else(|| err("The form isn't open in the designer."))?;
+                let Some(bp) = d.breakpoint().cloned() else {
+                    return Err(err("This form isn't responsive: it has no `out property <bool> compact: self.width < 720px;` (or another bool property bound to the window's width)."));
+                };
+                match inv.args["size"].as_str() {
+                    Some("compact") => d.set_size(Size::Compact),
+                    Some("wide") => d.set_size(Size::Wide),
+                    _ => {}
+                }
+                s.ctx.request_repaint();
+                Ok(json!({
+                    "size": if d.size() == Size::Compact { "compact" } else { "wide" },
+                    "property": bp.prop,
+                    "below": bp.below,
+                }))
+            },
+        ),
         // ── projects ──
         (
             CommandSpec::new("project.open", "Open Project", Access::Edit)
@@ -1643,7 +2214,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 .description("Creates an app from a template in a new folder and opens it: a GUI app shows its main window in the designer, a console program its main.rs. `path` is the new folder (absolute); its name becomes the package name. `template` is one of project.templates (default: starter).")
                 .params(json!({ "type": "object", "required": ["path"], "properties": {
                     "path": { "type": "string", "description": "Absolute path of a folder that doesn't exist yet (or is empty)" },
-                    "template": { "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`", "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
+                    "template": { "description": "The template: `empty` (an empty window), `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`", "type": "string", "enum": crate::templates::TEMPLATES.iter().map(|t| t.id).collect::<Vec<_>>(), "default": "starter" }
                 } })),
             |s, inv| {
                 let dir = PathBuf::from(inv.str_arg("path")?);
@@ -1655,12 +2226,74 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     let ids: Vec<&str> = crate::templates::TEMPLATES.iter().map(|t| t.id).collect();
                     err(format!("No template `{id}`. There are: {}.", ids.join(", ")))
                 })?;
+                toolchain_ready()?;
                 let sdk = perox_build::tools::sdk_dir()
                     .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui). Reinstall, or set PEROXIDE_SDK."))?;
                 let first = crate::templates::create_app(&dir, &sdk, t).map_err(err)?;
+                // Its own icon from the start (App Properties replaces it), also as the
+                // main window's icon.
+                if let Ok(d) = crate::app_details::Details::read(&dir)
+                    && let Ok(icon) = crate::app_properties::generate_icon(&dir, &d.display_name)
+                {
+                    let _ = crate::app_properties::sync_window_icon(&dir, &icon);
+                }
                 open_project(s, &dir)?;
                 open_file(s, &first, None, None)?;
                 Ok(json!({ "created": dir, "template": t.id, "opened": first }))
+            },
+        ),
+        (
+            CommandSpec::new("project.samples", "Open Sample…", Access::Read)
+                .description("The sample apps installed with PeroxIDE (name, title, what it is), which project.open_sample opens. From the menu, shows them to pick from.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |s, inv| {
+                let list = samples_list();
+                if !matches!(inv.origin, Origin::Agent { .. }) {
+                    s.samples_window = true;
+                }
+                Ok(json!(list
+                    .iter()
+                    .map(|(n, t, d)| json!({ "name": n, "title": t, "description": d }))
+                    .collect::<Vec<_>>()))
+            },
+        ),
+        (
+            CommandSpec::new("project.open_sample", "Open Sample App", Access::Edit)
+                .description("Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere, or PeroxIDE in your home folder when Documents is in OneDrive; or `path`) and opens it. A copy already there is opened as it is.")
+                .params(json!({ "type": "object", "required": ["name"], "properties": {
+                    "name": { "type": "string", "description": "The sample, e.g. barista" },
+                    "path": { "type": "string", "description": "Where to put the copy (absolute; default: the projects folder/<name>)" }
+                } })),
+            |s, inv| {
+                let name = inv.str_arg("name")?.to_owned();
+                toolchain_ready()?;
+                let src = perox_build::tools::bundled("samples")
+                    .map(|d| d.join(&name))
+                    .filter(|d| d.join("Cargo.toml").is_file())
+                    .ok_or_else(|| {
+                        let names: Vec<String> = samples_list().into_iter().map(|(n, _, _)| n).collect();
+                        err(format!("No sample `{name}`. There are: {}.", names.join(", ")))
+                    })?;
+                let dir = match inv.args.get("path").and_then(Value::as_str) {
+                    Some(p) => PathBuf::from(p),
+                    None => projects_root().join(&name),
+                };
+                let fresh = !dir.join("Cargo.toml").is_file();
+                if fresh {
+                    let sdk = perox_build::tools::sdk_dir()
+                        .ok_or_else(|| err("Can't find the PeroxIDE runtime crates (perox-ui)."))?;
+                    copy_sample(&src, &dir, &sdk).map_err(err)?;
+                    let _ = perox_build::setup::seed_crates();
+                }
+                open_project(s, &dir)?;
+                let first = ["ui/main_window.slint", "src/main.rs"]
+                    .iter()
+                    .map(|f| dir.join(f))
+                    .find(|p| p.is_file());
+                if let Some(f) = &first {
+                    open_file(s, f, None, None)?;
+                }
+                Ok(json!({ "opened": dir, "copied": fresh, "file": first }))
             },
         ),
         (
@@ -1709,6 +2342,28 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "created": rel(s, &path), "component": name }))
             },
         ),
+        (
+            CommandSpec::new("file.new", "New File", Access::Edit)
+                .description("Makes a new, empty file in the project (its folder too, if needed) and opens it in the editor. Fails if the file is there already. For a window, dialog or component, use form.new: it writes the form and exports it.")
+                .params(path_schema(json!({}))),
+            |s, inv| {
+                let path = resolve(s, inv, "path")?;
+                if path.exists() {
+                    return Err(err(format!("{} is there already.", rel(s, &path))));
+                }
+                if let Some(parent) = path.parent() {
+                    std::fs::create_dir_all(parent).map_err(|e| err(e.to_string()))?;
+                }
+                crate::atomic::write(&path, b"").map_err(|e| err(e.to_string()))?;
+                s.refresh_tree();
+                open_file(s, &path, None, None)?;
+                Ok(json!({ "created": rel(s, &path) }))
+            },
+        ),
+        (CommandSpec::new("file.new_dialog", "New File…", Access::Edit).ui_only(), |s, _| {
+            s.new_file_requested = true;
+            Ok(Value::Null)
+        }),
         (CommandSpec::new("form.new_window_dialog", "New Window…", Access::Edit).ui_only(), |s, _| {
             s.new_form_requested = Some(crate::templates::FormKind::Window);
             Ok(Value::Null)
@@ -1851,15 +2506,15 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("editor.completions", "Completion List", Access::Read)
-                .description("What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.")
+                .description("What the active editor's completion popup offers right now, best first (empty if closed), and which one is selected (Enter or Tab takes it). Completions arrive a moment after typing.")
                 .params(json!({ "type": "object", "properties": { "limit": { "description": "At most this many", "type": "integer", "default": 20 } } })),
             |s, inv| {
                 let doc = s.active_doc.and_then(|id| s.docs.get(id)).ok_or_else(|| err("No editor is active."))?;
                 let Some(p) = &doc.editor.popup else { return Ok(json!([])) };
                 let n = opt_usize(inv, "limit").unwrap_or(20);
-                Ok(json!(p.shown.iter().take(n).map(|i| {
+                Ok(json!(p.shown.iter().take(n).enumerate().map(|(row, i)| {
                     let it = &p.items[*i];
-                    json!({ "label": it.label, "detail": it.detail, "kind": it.kind.tag(), "extra": it.label_detail })
+                    json!({ "label": it.label, "detail": it.detail, "kind": it.kind.tag(), "extra": it.label_detail, "selected": row == p.selected })
                 }).collect::<Vec<_>>()))
             },
         ),
@@ -2028,6 +2683,40 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
+            CommandSpec::new("view.theme", "Theme", Access::Edit)
+                .description("Sets the IDE's colours: `light`, `dark`, or `system` (as the system is). Kept in the settings. The designer's preview has its own light or dark (designer.app_style).")
+                .params(json!({ "type": "object", "required": ["theme"], "properties": { "theme": { "description": "`system`, `light` or `dark`", "type": "string", "enum": ["system", "light", "dark"] } } })),
+            |s, inv| {
+                let id = inv.str_arg("theme")?;
+                let theme = crate::settings::Theme::from_id(id).ok_or_else(|| err(format!("No theme `{id}`: system, light or dark.")))?;
+                s.settings.theme = theme;
+                s.settings.save();
+                s.ctx.set_theme(theme.preference());
+                s.ctx.request_repaint();
+                s.status = format!("Theme: {}", theme.label());
+                Ok(json!({ "theme": theme.id() }))
+            },
+        ),
+        (
+            CommandSpec::new("view.collapse", "Collapse Sidebar", Access::Edit)
+                .description("Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) `objects` (the designer's Objects and properties) or `panel` (Problems, Output and the rest, below the editors). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.")
+                .params(json!({ "type": "object", "required": ["sidebar"], "properties": {
+                    "sidebar": { "description": "`explorer`, `widgets`, `objects` or `panel`", "type": "string", "enum": ["explorer", "widgets", "objects", "panel"] },
+                    "collapsed": { "description": "true collapses, false opens; left out toggles", "type": "boolean" }
+                } })),
+            |s, inv| {
+                use perox_designer::sidebar;
+                let name = inv.str_arg("sidebar")?;
+                let name = *sidebar::ALL.iter().find(|n| **n == name).ok_or_else(|| err(format!("No sidebar `{name}`: explorer, widgets, objects or panel.")))?;
+                let now = sidebar::collapsed(&s.ctx, name);
+                let want = inv.bool_arg("collapsed")?.unwrap_or(!now);
+                sidebar::set_collapsed(&s.ctx, name, want);
+                let collapsed: Vec<&str> = sidebar::ALL.iter().copied().filter(|n| sidebar::collapsed(&s.ctx, n)).collect();
+                s.status = format!("{} {}", sidebar::label(name), if want { "collapsed" } else { "shown" });
+                Ok(json!({ "collapsed": collapsed }))
+            },
+        ),
+        (
             CommandSpec::new("view.toggle_intro", "Opening Animation", Access::Edit)
                 .description("Turns the opening animation (shown when PeroxIDE starts) off or on."),
             |s, _| {
@@ -2145,13 +2834,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         (build("build.clippy", "Clippy", "Runs `cargo clippy` for lints."), |s, _| start_build(s, Kind::Clippy)),
         (
             CommandSpec::new("build.snapshot", "Run and Screenshot", Access::Execute)
-                .description("Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.")
+                .description("Desktop only. Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.")
                 .params(json!({ "type": "object", "properties": {
                     "out": { "description": "Where to save the PNG (default: a temporary file, returned)", "type": "string" },
                     "delay_ms": { "description": "Milliseconds to let the window settle first (default 1500)", "type": "integer", "minimum": 0 },
                     "args": { "description": "Arguments for the app", "type": "array", "items": { "type": "string" } }
                 } })),
             |s, inv| {
+                if cfg!(target_os = "android") {
+                    return Err(err("Run and Screenshot opens the app's window on this computer; on Android an app runs as an APK. Use build.run to install and start it, or designer.screenshot for a picture of a form."));
+                }
                 let out = match inv.args.get("out") {
                     Some(_) => resolve(s, inv, "out")?,
                     None => s
@@ -2176,10 +2868,160 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
-            CommandSpec::new("build.package", "Package App…", Access::Execute)
-                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
+            CommandSpec::new("project.details", "App Properties…", Access::Read)
+                .description("The app's properties, used by every platform's package: name, version, description, publisher, copyright, category, identifier and icon; macOS { bundle_id, minimum_system_version }; Android { package, version_code, permissions }. From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Properties page to edit them.")
                 .params(json!({ "type": "object", "properties": {
-                    "formats": { "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`); default: every one this system can make", "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip"] } },
+                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" },
+                    "open": { "type": "boolean", "description": "Also show the App Properties page (what the menu does)" }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let d = crate::app_details::Details::read(&dir).map_err(err)?;
+                let open = inv.args.get("open").and_then(Value::as_bool);
+                if open.unwrap_or(!matches!(inv.origin, Origin::Agent { .. })) {
+                    if s.properties.as_ref().is_none_or(|p| p.dir != dir) {
+                        s.properties = Some(crate::app_properties::Page::open(&dir).map_err(err)?);
+                    }
+                    s.layout_requests
+                        .push(LayoutRequest::ShowPane(crate::layout::Pane::AppProperties));
+                }
+                Ok(d.to_json())
+            },
+        ),
+        (
+            CommandSpec::new("project.set_details", "Set App Properties", Access::Edit)
+                .description("Changes the app's properties in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, copyright, category, icon (a path in the project), macos { bundle_id, minimum_system_version }, android { package, version_code, permissions }. Checked first; nothing is written if any is wrong. The icon also becomes the main form's window icon.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder (default: as project.details)" },
+                    "display_name": { "type": "string" },
+                    "version": { "type": "string" },
+                    "description": { "type": "string" },
+                    "identifier": { "type": "string" },
+                    "publisher": { "type": "string" },
+                    "icon": { "type": "string" },
+                    "copyright": { "type": "string" },
+                    "category": { "type": "string", "enum": ["", "business", "developer-tools", "education", "entertainment", "finance", "games", "graphics-design", "health-fitness", "lifestyle", "music", "news", "photography", "productivity", "reference", "social-networking", "utilities", "video", "weather"] },
+                    "macos": { "type": "object", "properties": {
+                        "bundle_id": { "type": "string" },
+                        "minimum_system_version": { "type": "string" }
+                    } },
+                    "android": { "type": "object", "properties": {
+                        "package": { "type": "string" },
+                        "version_code": { "type": "integer", "minimum": 1 },
+                        "permissions": { "type": "array", "items": { "type": "string" } }
+                    } }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let mut d = crate::app_details::Details::read(&dir).map_err(err)?;
+                d.apply_json(&inv.args).map_err(err)?;
+                d.write(&dir).map_err(err)?;
+                let form = crate::app_properties::sync_window_icon(&dir, &d.icon).map_err(err)?;
+                s.status = format!("Saved {}'s properties", d.display_name);
+                let message = match &form {
+                    Some(f) => format!("Saved. The window icon is set in {}.", rel(s, f)),
+                    None => "Saved.".into(),
+                };
+                if let Some(p) = s.properties.as_mut().filter(|p| p.dir == dir) {
+                    p.reload();
+                    p.message = message;
+                }
+                let mut out = crate::app_details::Details::read(&dir).map_err(err)?.to_json();
+                if let Some(f) = form {
+                    out["window_icon_set_in"] = json!(f.display().to_string());
+                }
+                Ok(out)
+            },
+        ),
+        (
+            CommandSpec::new("project.choose_icon", "Choose the App's Icon…", Access::Edit)
+                .ui_only()
+                .description("Opens a picker for the app's icon (App Properties' Choose…)."),
+            |s, _| {
+                if s.properties.is_none() {
+                    return Err(err("Open App Properties first (project.details)."));
+                }
+                s.icon_pick_requested = true;
+                Ok(Value::Null)
+            },
+        ),
+        (
+            CommandSpec::new("project.generate_icon", "Make the App's Icon from Its Name", Access::Edit)
+                .description("Writes ui/images/app-icon.svg: the app name's first letter on a colour from the name. Refuses to replace an icon that wasn't made this way. Then set it with project.set_details { icon }.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder (default: as project.details)" }
+                } })),
+            |s, inv| {
+                let dir = details_dir(s, inv)?;
+                let d = crate::app_details::Details::read(&dir).map_err(err)?;
+                let icon = crate::app_properties::generate_icon(&dir, &d.display_name).map_err(err)?;
+                Ok(json!({ "icon": icon }))
+            },
+        ),
+        (
+            CommandSpec::new("build.export", "Export Package…", Access::Execute)
+                .description("Saves a copy of a package Package App made (by default the last one; an APK on Android) where you choose: on Android, Android's own picker (Downloads, a cloud drive, a USB stick); elsewhere, the Save dialog. With `to`, copies it there directly.")
+                .params(json!({ "type": "object", "properties": {
+                    "file": { "type": "string", "description": "The package (default: the first file the last Package App made)" },
+                    "to": { "type": "string", "description": "Where to copy it (a file path; an agent's must be in the project). Without it, asks the person where; agents must give it" }
+                } })),
+            |s, inv| {
+                let file = match inv.args.get("file") {
+                    Some(_) => resolve(s, inv, "file")?,
+                    None => match &s.build.packaged {
+                        Some(Ok(files)) if !files.is_empty() => files[0].clone(),
+                        _ => return Err(err("Nothing packaged yet: run Package App first.")),
+                    },
+                };
+                if !file.is_file() {
+                    return Err(err(format!("{} isn't there.", file.display())));
+                }
+                if inv.args.get("to").is_some() {
+                    // Checked like any path: an agent's stays inside the project.
+                    let to = resolve(s, inv, "to")?;
+                    std::fs::copy(&file, &to)
+                        .map_err(|e| err(format!("Couldn't copy to {}: {e}", to.display())))?;
+                    s.status = format!("Exported to {}", to.display());
+                    return Ok(json!({ "exported": to }));
+                }
+                if matches!(inv.origin, Origin::Agent { .. }) {
+                    // The picker is for people; on a desktop it would hold up the IDE
+                    // until someone answered it.
+                    return Err(err(
+                        "Give `to`: a path in the project to copy the package to. Where else to save it is the person's choice, from Build › Export Package….",
+                    ));
+                }
+                #[cfg(target_os = "android")]
+                {
+                    crate::android::export_file(&file).map_err(err)?;
+                    Ok(json!({ "asking": file, "hint": "Android's picker is open: choose where to save it." }))
+                }
+                #[cfg(not(target_os = "android"))]
+                {
+                    s.export_requested = Some(file.clone());
+                    Ok(json!({ "asking": file }))
+                }
+            },
+        ),
+        (
+            CommandSpec::new("build.package_android", "Package for Android (APK)", Access::Execute)
+                .description("Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on a Mac (not yet on Windows or Linux): builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.")
+                .params(json!({ "type": "object", "properties": {
+                    "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
+                } })),
+            |s, inv| {
+                let app = match inv.args.get("path") {
+                    Some(_) => Some(resolve(s, inv, "path")?),
+                    None => None,
+                };
+                start_package(s, app, vec![perox_package::Format::Apk])
+            },
+        ),
+        (
+            CommandSpec::new("build.package", "Package App…", Access::Execute)
+                .description("Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a Mac, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.")
+                .params(json!({ "type": "object", "properties": {
+                    "formats": { "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`, `apk`); default: every one this system can make", "type": "array", "items": { "type": "string", "enum": ["app", "dmg", "deb", "appimage", "msi", "zip", "apk"] } },
                     "path": { "type": "string", "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)" }
                 } })),
             |s, inv| {
@@ -2202,9 +3044,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
         (
-            build("build.clippy_fix", "Apply Clippy Fixes", "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files. Review the result with git.diff."),
+            build("build.clippy_fix", "Apply Clippy Fixes", "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files, in a git repository or not. Review the result with git.diff (or Undo in each file)."),
             |s, _| {
-                let args: Vec<String> = ["--fix", "--allow-dirty", "--allow-staged"].map(String::from).to_vec();
+                let args: Vec<String> = ["--fix", "--allow-dirty", "--allow-staged", "--allow-no-vcs"].map(String::from).to_vec();
                 start_build_with(s, Kind::Clippy, &args)
             },
         ),
@@ -2245,12 +3087,9 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({ "analysis": mode }))
             },
         ),
-        (build("build.stop", "Stop", "Stops the running cargo command and the program it started."), |s, _| {
-            match &mut s.build.job {
-                Some(job) => {
-                    job.stop();
-                    Ok(json!({ "stopped": true }))
-                }
+        (build("build.stop", "Stop", "Stops the running cargo command and the program it started, or the console program Run started in the terminal (with Ctrl+C)."), |s, _| {
+            match stop_run(s) {
+                Some(what) => Ok(json!({ "stopped": true, "what": what })),
                 None => Ok(json!({ "stopped": false, "note": "nothing was running" })),
             }
         }),
@@ -2261,7 +3100,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                 Ok(json!({
                     "running": s.build.running().map(Kind::verb),
                     "last": s.build.last.map(|(k, ok)| json!({ "command": k.verb(), "success": ok, "stopped": s.build.stopped })),
-                    "packaging": s.build.packaging.is_some() || s.build.package_after.is_some(),
+                    "packaging": s.build.packaging.is_some() || s.build.package_after.is_some() || s.build.android_package.is_some(),
                     "packaged": s.build.packaged.as_ref().map(|r| match r {
                         Ok(files) => json!({ "files": files.iter().map(|f| rel(s, f)).collect::<Vec<_>>() }),
                         Err(e) => json!({ "error": e }),
@@ -2269,6 +3108,16 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "errors": s.build.diagnostics.iter().filter(|d| d.level == perox_build::Level::Error).count(),
                     "warnings": s.build.diagnostics.iter().filter(|d| d.level == perox_build::Level::Warning).count()
                 }))
+            },
+        ),
+        (
+            CommandSpec::new("build.tidy_cache", "Tidy Build Cache", Access::Edit)
+                .description("Removes old builds from the apps' shared build folder (each package's few newest stay), and on Android keeps PeroxIDE with its caches within 8 GB. Runs by itself after every build; returns what it removed and what's taken now.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |_, _| {
+                let t = crate::build_cache::tidy();
+                let (used, limit) = crate::build_cache::usage();
+                Ok(json!({ "removed": t.folders, "freed_mb": t.bytes >> 20, "used_mb": used >> 20, "limit_mb": limit.map(|l| l >> 20) }))
             },
         ),
         (
@@ -2358,7 +3207,7 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.locate", "Locate on Screen", Access::Read)
-                .description("Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor` or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.")
+                .description("Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor`, `sidebar.panel` (a sidebar's collapse or open button) or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.")
                 .params(json!({ "type": "object", "properties": {
                     "what": { "type": "string", "description": "What to find: a key from the list this command gives with no arguments" },
                     "line": { "type": "integer", "minimum": 1, "description": "A line in the active editor, from 1" },
@@ -2366,7 +3215,8 @@ pub fn register(bus: &mut CommandBus<AppState>) {
                     "end_column": { "type": "integer", "minimum": 1, "description": "The column after the last (default: the end of the line)" }
                 } })),
             |s, inv| {
-                let screen = s.ctx.content_rect();
+                // Fractions of the whole window (safe areas included, as screenshots are).
+                let screen = s.ctx.viewport_rect();
                 let rect = if let Some(what) = inv.args["what"].as_str() {
                     crate::locate::get(&s.ctx, what)
                         .ok_or_else(|| err(format!("`{what}` isn't on screen. On screen now: {}", crate::locate::keys(&s.ctx).join(", "))))?
@@ -2396,11 +3246,17 @@ pub fn register(bus: &mut CommandBus<AppState>) {
         ),
         (
             CommandSpec::new("view.zoom", "Zoom", Access::Read)
-                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.")
-                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger", "type": "number" } } })),
+                .description("Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to 100 %.")
+                .params(json!({ "type": "object", "required": ["factor"], "properties": { "factor": { "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for 100 %", "type": ["number", "null"] } } })),
             |s, inv| {
-                let f = inv.args["factor"].as_f64().ok_or_else(|| err("`factor` (number) is required"))?.clamp(0.5, 3.0);
-                s.ctx.set_zoom_factor(f as f32);
+                let f = match &inv.args["factor"] {
+                    Value::Null => None,
+                    v => Some(v.as_f64().ok_or_else(|| err("`factor` is a number, or null for 100 %"))?.clamp(0.5, 3.0) as f32),
+                };
+                s.settings.zoom = f;
+                s.settings.save();
+                // The next frame applies it.
+                s.ctx.request_repaint();
                 Ok(json!({ "zoom": f }))
             },
         ),
@@ -2540,6 +3396,10 @@ pub fn register(bus: &mut CommandBus<AppState>) {
             },
         ),
     ];
+    // Not offered where it hasn't been tried (APK_FROM_DESKTOP).
+    let commands = commands
+        .into_iter()
+        .filter(|(spec, _)| spec.id != "build.package_android" || APK_FROM_DESKTOP);
     for (spec, h) in commands {
         bus.register(spec, h)
             .expect("ide command ids are valid and unique");
@@ -2640,6 +3500,13 @@ fn relayout_command(
     };
     if drawn.rects.len() < 2 {
         return Err(err("The designer hasn't drawn this form yet; try again."));
+    }
+    if drawn.rect(&path).is_none() {
+        // Break Layout and Lay Out keep things where they are on screen, so they need it
+        // drawn: a part behind an `if` (a page that isn't showing) has no place yet.
+        return Err(err(
+            "That element isn't on the canvas (it may be behind an `if` that's false, like a page that isn't showing). Show it, select it (designer.select), then try again.",
+        ));
     }
     let result = match dir {
         None => perox_designer::free::break_layout(&text, &comp, drawn, &path),
@@ -2810,6 +3677,50 @@ fn form_json(el: &perox_slint::Element, path: &mut Vec<usize>) -> Value {
     })
 }
 
+/// Renames the Rust uses of renamed form declarations in every .rs file of the project,
+/// through their editors (opened if they weren't, without taking the focus), unsaved.
+fn rename_in_code(
+    s: &mut AppState,
+    callbacks: &[(String, String)],
+    properties: &[(String, String)],
+) -> Result<Value, CommandError> {
+    let names = crate::code_behind::renamed_rust_names(callbacks, properties);
+    let root = s
+        .project
+        .as_ref()
+        .map(|p| p.root.clone())
+        .ok_or_else(|| err("No project is open."))?;
+    let files: Vec<PathBuf> = s
+        .files
+        .iter()
+        .filter(|p| p.extension().is_some_and(|e| e == "rs"))
+        .map(|p| root.join(p))
+        .collect();
+    let mut changed = Vec::new();
+    for path in files {
+        let text = match s.docs.by_path(&path).and_then(|id| s.docs.get(id)) {
+            Some(d) => d.editor.core.text(),
+            None => match std::fs::read_to_string(&path) {
+                Ok(t) => t,
+                Err(_) => continue,
+            },
+        };
+        let edits = crate::code_behind::rename_idents(&text, &names);
+        if edits.is_empty() {
+            continue;
+        }
+        let (id, new) = s.docs.open(&path).map_err(err)?;
+        if new {
+            s.lsp.did_open(id, &s.docs);
+        }
+        if let Some(doc) = s.docs.get_mut(id) {
+            doc.editor.apply_byte_edits(&edits);
+        }
+        changed.push(json!({ "path": rel(s, &path), "renamed": edits.len() }));
+    }
+    Ok(json!({ "files": changed }))
+}
+
 /// Finds `impl <form>Handlers for …` in the project, opens it at `method`, adding the
 /// method if needed.
 fn open_handler(
@@ -2954,6 +3865,36 @@ pub fn close_doc(s: &mut AppState, id: DocId, discard: bool) -> Result<Value, Co
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn real_paths_see_through_symlinks() {
+        let base = std::env::temp_dir().join(format!("perox-real-{}", std::process::id()));
+        let project = base.join("project");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(project.join("ui")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let linked = base.join("linked");
+        std::os::unix::fs::symlink(&project, &linked).unwrap();
+        std::os::unix::fs::symlink(&outside, project.join("escape")).unwrap();
+        let root = real_path(&project);
+        // The project through a link to it, a file not made yet: inside.
+        assert!(real_path(&linked.join("ui/new.slint")).starts_with(&root));
+        assert!(real_path(&project.join("ui/../ui/x.slint")).starts_with(&root));
+        // Out through a link in the project, or by `..`: outside.
+        assert!(!real_path(&project.join("escape/secret.txt")).starts_with(&root));
+        assert!(!real_path(&project.join("../outside/x")).starts_with(&root));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_documents_folder_in_onedrive_is_seen() {
+        let d = Path::new("/u/OneDrive/Documents");
+        assert!(in_any(d, [PathBuf::from("/u/OneDrive")].into_iter()));
+        assert!(!in_any(d, [PathBuf::from("/u/Other")].into_iter()));
+        // An empty variable isn't a root of everything.
+        assert!(!in_any(d, [PathBuf::new()].into_iter()));
+    }
 
     #[test]
     fn normalizes_dot_dot() {

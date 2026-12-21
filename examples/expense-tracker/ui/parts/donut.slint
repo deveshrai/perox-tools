@@ -1,0 +1,30 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct Slice { name: string, color: color, amount: string, pct: string, path: string }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Donut inherits Rectangle {
+    in property <[Slice]> slices: [{ name: "Housing", color: #6366f1, amount: "$1,450", pct: "48%", path: "M 50 4 A 46 46 0 0 1 96 50 L 74 50 A 24 24 0 0 0 50 26 Z" }, { name: "Groceries", color: #10b981, amount: "$412", pct: "14%", path: "M 96 50 A 46 46 0 0 1 50 96 L 50 74 A 24 24 0 0 0 74 50 Z" }];
+    in property <string> total: "$3,020";
+    in property <string> caption: "spent";
+    min-width: 160px;
+    min-height: 160px;
+
+    for s in root.slices : slice := Path { commands: s.path; fill: s.color; viewbox-width: 100; viewbox-height: 100; width: min(parent.width, parent.height); height: min(parent.width, parent.height); x: (parent.width - self.width) / 2; y: (parent.height - self.height) / 2; }
+    mid := VerticalLayout {
+        alignment: center;
+        Text {
+            color: #111827;
+            font-size: 20px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            text: root.total;
+        }
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            horizontal-alignment: center;
+            text: root.caption;
+        }
+    }
+}

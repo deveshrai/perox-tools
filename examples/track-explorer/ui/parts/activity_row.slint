@@ -1,0 +1,78 @@
+export struct ActivityItem { id: int, name: string, sport: string, kind: int, color: color, when: string, distance: string, time: string, climb: string, selected: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ActivityRow inherits Rectangle {
+    in property <ActivityItem> item: { id: 1, name: "Lauterbrunnen ridge", sport: "Hike", color: #0d9488, when: "Sunday, December 6 · 08:00", distance: "12.4 km", time: "4:12:30", climb: "↑ 964 m" };
+    in property <bool> compact: false;
+    in property <image> icon;
+    callback clicked(id: int);
+    height: 64px;
+    border-radius: 10px;
+    background: root.item.selected ? #ccfbf1 : row_area.has-hover ? #f9fafb : transparent;
+
+    row_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.item.id); } }
+    HorizontalLayout {
+        padding: 12px;
+        spacing: 14px;
+        Rectangle {
+            background: root.item.color.with-alpha(0.14);
+            border-radius: 20px;
+            height: 40px;
+            width: 40px;
+            y: (parent.height - self.height) / 2;
+            image1 := Image {
+                colorize: root.item.color;
+                height: 20px;
+                source: root.icon;
+                width: 20px;
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 3px;
+            Text {
+                color: #111827;
+                font-size: 14px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.item.name;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                overflow: elide;
+                text: root.compact ? root.item.distance + " · " + root.item.time : root.item.sport + " · " + root.item.when;
+            }
+        }
+        if !root.compact : VerticalLayout {
+            alignment: center;
+            spacing: 3px;
+            width: 110px;
+            Text {
+                color: #111827;
+                font-size: 14px;
+                font-weight: 700;
+                horizontal-alignment: right;
+                text: root.item.distance;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                horizontal-alignment: right;
+                text: root.item.time;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            width: 80px;
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                horizontal-alignment: right;
+                text: root.item.climb;
+            }
+        }
+    }
+}

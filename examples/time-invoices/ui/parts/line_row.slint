@@ -1,0 +1,67 @@
+export struct Line { id: int, description: string, qty: string, rate: string, amount: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component LineRow inherits Rectangle {
+    in property <Line> line: { id: 1, description: "Website redesign: design and build", qty: "24.5", rate: "$95.00", amount: "$2,327.50" };
+    in property <bool> editable: false;
+    in property <bool> compact: false;
+    callback remove(id: int);
+
+    HorizontalLayout {
+        padding-bottom: 10px;
+        padding-top: 10px;
+        spacing: 12px;
+        Text {
+            color: #0f172a;
+            font-size: 13px;
+            horizontal-stretch: 1;
+            text: root.line.description;
+            vertical-alignment: center;
+            wrap: word-wrap;
+        }
+        if !root.compact : Text {
+            color: #64748b;
+            font-size: 13px;
+            horizontal-alignment: right;
+            text: root.line.qty;
+            vertical-alignment: center;
+            width: 56px;
+        }
+        if !root.compact : Text {
+            color: #64748b;
+            font-size: 13px;
+            horizontal-alignment: right;
+            text: root.line.rate;
+            vertical-alignment: center;
+            width: 84px;
+        }
+        Text {
+            color: #0f172a;
+            font-size: 13px;
+            font-weight: 600;
+            horizontal-alignment: right;
+            text: root.line.amount;
+            vertical-alignment: center;
+            width: 96px;
+        }
+        if root.editable : remove_btn := Rectangle {
+            border-radius: 8px;
+            height: 28px;
+            width: 28px;
+            y: (parent.height - self.height) / 2;
+            background: remove_area.has-hover ? #fee2e2 : transparent;
+            Text {
+                color: #dc2626;
+                font-size: 18px;
+                text: "×";
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+            remove_area := TouchArea { mouse-cursor: pointer; clicked => { root.remove(root.line.id); } }
+        }
+    }
+    Rectangle {
+        background: #e6e8f0;
+        height: 1px;
+        y: parent.height - 1px;
+    }
+}

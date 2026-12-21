@@ -1,0 +1,43 @@
+export struct AlbumItem { id: int, name: string, count: string, cover: image, has_cover: bool, special: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component AlbumTile inherits Rectangle {
+    in property <AlbumItem> album: { id: 1, name: "Favourites", count: "24 photos", special: true };
+    callback clicked(id: int);
+    opacity: album_area.pressed ? 0.8 : 1;
+
+    VerticalLayout {
+        spacing: 6px;
+        Rectangle {
+            background: root.album.special ? @linear-gradient(135deg, #fb7185 0%, #f43f5e 100%) : #e5e7eb;
+            border-radius: 12px;
+            clip: true;
+            height: self.width;
+            if root.album.has_cover : image1 := Image {
+                height: 100%;
+                image-fit: cover;
+                source: root.album.cover;
+                width: 100%;
+            }
+            if !root.album.has_cover : Text {
+                color: root.album.special ? #ffffff : #9ca3af;
+                font-size: 40px;
+                text: root.album.special ? "♥" : "▦";
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            color: #111827;
+            font-size: 14px;
+            font-weight: 600;
+            overflow: elide;
+            text: root.album.name;
+        }
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            text: root.album.count;
+        }
+    }
+    album_area := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(root.album.id); } }
+}

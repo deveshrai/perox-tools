@@ -83,6 +83,8 @@ export { AboutDialog } from "about_dialog.slint";
 
 **File › New Window…** and **File › New Dialog…** make the file and add its export. Open another window from Rust with `OtherWindow::new()?`, `connect` its handlers, and `show()` it.
 
+**File › New File…** makes any other file (a Rust module next to `main.rs`, a `.slint` file of structs) in the folder of the file you're editing, and opens it. A new Rust module also needs `mod name;` in `main.rs`.
+
 ## Building without PeroxIDE
 
 Nothing here depends on PeroxIDE being there. `cargo build`, `cargo run` and `cargo test` work as for any Rust package, so the app builds on a server, in CI, or on a computer without PeroxIDE.

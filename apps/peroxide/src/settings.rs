@@ -15,6 +15,8 @@ pub struct Settings {
     pub mcp: McpSettings,
     /// Most recent first.
     pub recent_projects: Vec<PathBuf>,
+    /// Where the last new app was made: New App's folder dialog starts there.
+    pub new_app_folder: Option<PathBuf>,
     /// Run rustfmt (through rust-analyzer) when saving Rust files.
     pub format_on_save: bool,
     /// rust-analyzer runs plain `cargo check` on save instead of clippy (off: clippy).
@@ -29,9 +31,95 @@ pub struct Settings {
     pub skip_intro: bool,
     /// The debug adapter to use instead of the lldb-dap PeroxIDE finds (ADR 0012).
     pub debugger_adapter: Option<PathBuf>,
+    /// How Run puts an app on an Android device (PeroxIDE on Android).
+    pub android: AndroidSettings,
+    /// Light or dark, or as the system is.
+    pub theme: Theme,
+    /// The interface's size (1.0 is normal); `None` is 100 %.
+    pub zoom: Option<f32>,
+    /// The sidebars that are collapsed (`explorer`, `widgets`, `objects`:
+    /// perox_designer::sidebar).
+    pub collapsed: Vec<String>,
     /// Where these settings are saved. `None` (defaults, tests) never touches disk.
     #[serde(skip)]
     pub file: Option<PathBuf>,
+}
+
+/// How Run installs an app on Android.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AndroidSettings {
+    pub install_with: InstallWith,
+    /// The device to run on, by its Wireless debugging name (`adb-<serial>-<id>`);
+    /// `None`: the device PeroxIDE runs on.
+    pub device: Option<String>,
+    /// When the on-screen keyboard comes up for a text field.
+    pub on_screen_keyboard: OnScreenKeyboard,
+}
+
+/// When the on-screen keyboard comes up (PeroxIDE on Android).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OnScreenKeyboard {
+    /// When a text field is tapped, unless a keyboard is attached.
+    #[default]
+    Automatic,
+    /// Never: keys come from a keyboard Android doesn't report (or another program).
+    Off,
+}
+
+/// The IDE's colours (Settings › Appearance).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Theme {
+    /// Light when the system is light, dark when it's dark.
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Theme::System => "system",
+            Theme::Light => "light",
+            Theme::Dark => "dark",
+        }
+    }
+
+    pub fn from_id(id: &str) -> Option<Theme> {
+        Theme::ALL.into_iter().find(|t| t.id() == id)
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Theme::System => "As the system",
+            Theme::Light => "Light",
+            Theme::Dark => "Dark",
+        }
+    }
+
+    pub fn preference(self) -> eframe::egui::ThemePreference {
+        match self {
+            Theme::System => eframe::egui::ThemePreference::System,
+            Theme::Light => eframe::egui::ThemePreference::Light,
+            Theme::Dark => eframe::egui::ThemePreference::Dark,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum InstallWith {
+    /// Android's installer: Install, then Open (Play Protect may ask about a new app).
+    #[default]
+    Installer,
+    /// Wireless debugging (adb): installed and started with no screens in between; the
+    /// device has to be paired once.
+    Adb,
 }
 
 /// A project's open files.
@@ -128,3 +216,11 @@ impl Settings {
         let _ = crate::atomic::write_private(path, &json);
     }
 }
+
+/// The sizes Settings offers, with their labels (`None` is 100 %).
+pub const ZOOMS: [(Option<f32>, &str); 4] = [
+    (Some(0.75), "75 %"),
+    (Some(0.9), "90 %"),
+    (None, "100 %"),
+    (Some(1.25), "125 %"),
+];

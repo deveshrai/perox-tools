@@ -1,0 +1,941 @@
+import { TileItem, Tile } from "parts/tile.slint";
+import { TopicItem, TopicRow } from "parts/topic_row.slint";
+import { AlertItem, AlertRow } from "parts/alert_row.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ScrollView, LineEdit, ListView, TextEdit, CheckBox, ComboBox } from "std-widgets.slint";
+import { ActionButton } from "parts/action_button.slint";
+// IoT Dashboard: the navigation (a sidebar, a tab bar on a phone), the dashboard of tiles,
+// the explorer, alerts and settings, and the tile sheet. Made in PeroxIDE's designer:
+// see BUILDING.md.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 860px;
+    in-out property <int> page: 0;
+    in-out property <string> toast: "";
+    in property <string> status: "Connected to the demo home";
+    in property <int> status_kind: 1;
+    in property <[TileItem]> tiles: [{ id: 1, kind: 0, title: "Living room", value: "21.4", unit: "°C", detail: "home/living/temperature · 3 s ago", spark: "M 0 20 L 20 18 L 40 14 L 60 12 L 80 9 L 100 7", color: #0284c7 }, { id: 2, kind: 1, title: "Humidity", value: "48", unit: "%", detail: "home/living/humidity", arc: "M 10 50 A 40 40 0 0 1 50 10", level: 0.48, color: #14b8a6, low: "0", high: "100" }, { id: 3, kind: 2, title: "Porch light", value: "On", detail: "home/porch/light", on: true, color: #f59e0b }, { id: 4, kind: 3, title: "Kitchen dimmer", value: "60", unit: "%", detail: "home/kitchen/dimmer", level: 0.6, color: #8b5cf6 }];
+    in-out property <bool> editing: false;
+    in property <string> dash_note: "4 tiles · updated 3 s ago";
+    in property <[TopicItem]> topics: [{ id: 1, topic: "home/living/temperature", payload: "21.4", meta: "38 · 2 s", fresh: true }, { id: 2, topic: "home/porch/light", payload: "ON", meta: "4 · 3 min" }];
+    in-out property <string> topic_filter: "";
+    in property <string> topics_note: "2 topics · 42 messages";
+    in-out property <string> sel_topic: "";
+    in property <string> sel_payload: "21.4";
+    in property <string> sel_meta: "Retained · QoS 0 · 2 s ago";
+    in-out property <string> pub_topic: "";
+    in-out property <string> pub_payload: "";
+    in-out property <bool> pub_retain: false;
+    in property <[AlertItem]> alerts: [{ text: "Freezer is -2 °C", meta: "Today 14:02", active: true }];
+    in property <string> alerts_note: "1 reading past its limit";
+    in-out property <bool> demo: true;
+    in-out property <string> host: "test.mosquitto.org";
+    in-out property <string> port: "1883";
+    in-out property <bool> tls: false;
+    in-out property <string> user: "";
+    in-out property <string> password: "";
+    in-out property <string> client_id: "";
+    in-out property <string> subscribe: "home/#";
+    in property <string> ca_name: "";
+    in-out property <string> settings_error: "";
+    in-out property <bool> sheet: false;
+    in-out property <bool> t_existing: false;
+    in-out property <int> t_kind: 0;
+    in-out property <string> t_title: "";
+    in-out property <string> t_topic: "";
+    in-out property <string> t_field: "";
+    in-out property <string> t_unit: "";
+    in-out property <string> t_low: "";
+    in-out property <string> t_high: "";
+    in-out property <string> t_command: "";
+    in-out property <string> t_on: "ON";
+    in-out property <string> t_off: "OFF";
+    in-out property <string> t_alert_above: "";
+    in-out property <string> t_alert_below: "";
+    in-out property <int> t_color: 0;
+    in property <[color]> colors: [#0284c7, #14b8a6, #22c55e, #f59e0b, #ef4444, #8b5cf6, #ec4899, #64748b];
+    in-out property <string> t_error: "";
+    in-out property <bool> delete_armed: false;
+    callback page_changed(index: int);
+    callback tile_toggled(id: int);
+    callback tile_set(id: int, value: float);
+    callback tile_edit(id: int);
+    callback add_tile();
+    callback save_tile();
+    callback delete_tile();
+    callback close_sheet();
+    callback filter_changed();
+    callback topic_clicked(id: int);
+    callback tile_from_topic();
+    callback publish();
+    callback clear_alerts();
+    callback choose_ca();
+    callback clear_ca();
+    callback connect();
+    callback disconnect();
+    callback use_demo();
+    callback export_dashboard();
+    callback import_dashboard();
+    callback reset_dashboard();
+    callback tick();
+    title: "IoT Dashboard";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #f3f5f8;
+
+    ticker := Timer {
+        interval: 500ms;
+        running: true;
+        triggered => { root.tick(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    nav := AdaptiveNav {
+        pages: ["Dashboard", "Explorer", "Alerts", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "IoT Dashboard";
+        subtitle: root.status;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/layout-dashboard.svg"), @image-url("images/radio-tower.svg"), @image-url("images/bell.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #0f172a;
+        sidebar-foreground: #cbd5e1;
+        selected-background: #1e293b;
+        selected-foreground: #ffffff;
+        accent: #38bdf8;
+        sidebar-width: 220px;
+        content-background: #f3f5f8;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : dash_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 14px : 28px;
+                spacing: 18px;
+                width: dash_scroll.visible-width;
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Dashboard";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.dash_note;
+                        }
+                    }
+                    if !root.compact : HorizontalLayout {
+                        spacing: 10px;
+                        status_pill := Rectangle {
+                            background: root.status_kind == 1 ? #dcfce7 : root.status_kind == 2 ? #fef3c7 : #fee2e2;
+                            border-radius: 14px;
+                            height: 28px;
+                            y: (parent.height - self.height) / 2;
+                            width: pill_row.preferred-width + 20px;
+                            pill_row := HorizontalLayout {
+                                spacing: 6px;
+                                x: 10px;
+                                Rectangle {
+                                    background: root.status_kind == 1 ? #16a34a : root.status_kind == 2 ? #d97706 : #dc2626;
+                                    border-radius: 4px;
+                                    height: 8px;
+                                    width: 8px;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                Text {
+                                    color: root.status_kind == 1 ? #166534 : root.status_kind == 2 ? #92400e : #991b1b;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: root.status;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                    add_btn := ActionButton {
+                        icon: @image-url("images/plus.svg");
+                        primary: true;
+                        text: root.compact ? "" : "Add tile";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.add_tile(); }
+                    }
+                    edit_btn := ActionButton {
+                        icon: root.editing ? @image-url("images/check.svg") : @image-url("images/pencil.svg");
+                        text: root.editing ? (root.compact ? "" : "Done") : (root.compact ? "" : "Edit");
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.editing = !root.editing; }
+                    }
+                }
+                tile_grid := FlexboxLayout {
+                    spacing: 16px;
+                    for t in root.tiles : tile1 := Tile {
+                        editing: root.editing;
+                        tile: t;
+                        width: root.compact ? tile_grid.width : max(240px, (tile_grid.width - 32px) / 3);
+                        toggled(id) => { root.tile_toggled(id); }
+                        set(id, value) => { root.tile_set(id, value); }
+                        edit(id) => { root.tile_edit(id); }
+                    }
+                }
+                if root.tiles.length == 0 : VerticalLayout {
+                    padding-top: 40px;
+                    spacing: 10px;
+                    Text {
+                        color: #64748b;
+                        font-size: 14px;
+                        horizontal-alignment: center;
+                        text: "No tiles yet. Add one, or pick a topic in the Explorer and make a tile from it.";
+                        wrap: word-wrap;
+                    }
+                }
+                if root.editing : Text {
+                    color: #64748b;
+                    font-size: 12px;
+                    text: "Editing: press ••• on a tile to change it.";
+                }
+            }
+        }
+        if nav.current == 1 : explorer := VerticalLayout {
+            padding: root.compact ? 14px : 28px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 10px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #0f172a;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        text: "Explorer";
+                    }
+                    Text {
+                        color: #64748b;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.topics_note;
+                    }
+                }
+            }
+            HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+                if !root.compact || root.sel_topic == "" : VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+                    topic_search := LineEdit {
+                        placeholder-text: "Filter topics";
+                        text <=> root.topic_filter;
+                        edited(text) => { root.filter_changed(); }
+                    }
+                    Rectangle {
+                        background: #ffffff;
+                        border-color: #e2e8f0;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        vertical-stretch: 1;
+                        topic_list := ListView {
+                            for t in root.topics : topic_row1 := TopicRow { item: t; clicked(id) => { root.topic_clicked(id); } }
+                        }
+                    }
+                }
+                if !root.compact || root.sel_topic != "" : VerticalLayout {
+                    horizontal-stretch: root.compact ? 1 : 0;
+                    max-width: root.compact ? 100000px : 360px;
+                    min-width: root.compact ? 0px : 360px;
+                    spacing: 12px;
+                    if root.compact : HorizontalLayout {
+                        topics_back := ActionButton {
+                            icon: @image-url("images/arrow-left.svg");
+                            text: "Topics";
+                            clicked => { root.sel-topic = ""; }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                    }
+                    topic_card := Rectangle {
+                        background: #ffffff;
+                        border-color: #e2e8f0;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        VerticalLayout {
+                            alignment: start;
+                            padding: 18px;
+                            spacing: 12px;
+                            Text {
+                                color: #94a3b8;
+                                font-size: 11px;
+                                font-weight: 700;
+                                text: "TOPIC";
+                            }
+                            Text {
+                                color: #0f172a;
+                                font-family: "monospace";
+                                font-size: 14px;
+                                font-weight: 600;
+                                text: root.sel_topic == "" ? "Pick a topic" : root.sel_topic;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                text: root.sel_meta;
+                            }
+                            Rectangle {
+                                background: #f8fafc;
+                                border-color: #e2e8f0;
+                                border-radius: 8px;
+                                border-width: 1px;
+                                VerticalLayout {
+                                    padding: 10px;
+                                    Text {
+                                        color: #0f172a;
+                                        font-family: "monospace";
+                                        font-size: 12px;
+                                        max-lines: 16;
+                                        text: root.sel_payload;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                            tile_topic_btn := ActionButton {
+                                enabled: root.sel_topic != "";
+                                icon: @image-url("images/plus.svg");
+                                text: "Make a tile from it";
+                                clicked => { root.tile_from_topic(); }
+                            }
+                        }
+                    }
+                    publish_card := Rectangle {
+                        background: #ffffff;
+                        border-color: #e2e8f0;
+                        border-radius: 14px;
+                        border-width: 1px;
+                        VerticalLayout {
+                            alignment: start;
+                            padding: 18px;
+                            spacing: 12px;
+                            Text {
+                                color: #94a3b8;
+                                font-size: 11px;
+                                font-weight: 700;
+                                text: "PUBLISH";
+                            }
+                            line_edit1 := LineEdit {
+                                placeholder-text: "Topic";
+                                text <=> root.pub_topic;
+                            }
+                            text_edit1 := TextEdit {
+                                height: 80px;
+                                text <=> root.pub_payload;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                spacing: 10px;
+                                check_box1 := CheckBox {
+                                    checked <=> root.pub_retain;
+                                    horizontal-stretch: 1;
+                                    text: "Retain";
+                                }
+                                pub_btn := ActionButton {
+                                    icon: @image-url("images/send.svg");
+                                    primary: true;
+                                    text: "Send";
+                                    clicked => { root.publish(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 2 : alert_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 14px : 28px;
+                spacing: 16px;
+                width: alert_scroll.visible-width;
+                HorizontalLayout {
+                    spacing: 10px;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Alerts";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.alerts_note;
+                        }
+                    }
+                    clear_btn := ActionButton {
+                        text: "Clear";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.clear_alerts(); }
+                    }
+                }
+                Text {
+                    color: #64748b;
+                    font-size: 13px;
+                    text: "Set limits on a tile (Edit › •••): when a reading goes past one, it shows here and as a notification.";
+                    wrap: word-wrap;
+                }
+                Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        for a in root.alerts : alert_row1 := AlertRow { item: a; }
+                        if root.alerts.length == 0 : Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            horizontal-alignment: center;
+                            text: "All quiet.";
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 3 : set_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 14px : 28px;
+                spacing: 16px;
+                width: set_scroll.visible-width;
+                HorizontalLayout {
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Settings";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.status;
+                        }
+                    }
+                }
+                demo_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Demo home";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "A simulated house sends readings (temperatures, humidity, power, doors) and obeys its switches, with no broker. Good for trying the app.";
+                            wrap: word-wrap;
+                        }
+                        demo_btn := ActionButton {
+                            enabled: !root.demo;
+                            icon: @image-url("images/sparkles.svg");
+                            text: root.demo ? "Using the demo home" : "Use the demo home";
+                            clicked => { root.use_demo(); }
+                        }
+                    }
+                }
+                broker_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Your broker";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "Any MQTT 3.1.1 broker: Mosquitto, EMQX, HiveMQ, Home Assistant's. TLS for brokers on the internet.";
+                            wrap: word-wrap;
+                        }
+                        FlexboxLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                width: root.compact ? parent.width : 320px;
+                                VerticalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text: "Host";
+                                    }
+                                    line_edit2 := LineEdit {
+                                        placeholder-text: "broker.example.com";
+                                        text <=> root.host;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                width: 110px;
+                                VerticalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text: "Port";
+                                    }
+                                    line_edit3 := LineEdit {
+                                        input-type: InputType.number;
+                                        text <=> root.port;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: end;
+                                width: 120px;
+                                check_box2 := CheckBox {
+                                    checked <=> root.tls;
+                                    height: 32px;
+                                    text: "TLS";
+                                }
+                            }
+                        }
+                        FlexboxLayout {
+                            spacing: 12px;
+                            VerticalLayout {
+                                width: root.compact ? parent.width : 220px;
+                                VerticalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text: "User name";
+                                    }
+                                    line_edit4 := LineEdit { text <=> root.user; }
+                                }
+                            }
+                            VerticalLayout {
+                                width: root.compact ? parent.width : 220px;
+                                VerticalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text: "Password";
+                                    }
+                                    line_edit5 := LineEdit {
+                                        input-type: InputType.password;
+                                        text <=> root.password;
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                width: root.compact ? parent.width : 220px;
+                                VerticalLayout {
+                                    spacing: 5px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        text: "Client id (empty: made up)";
+                                    }
+                                    line_edit6 := LineEdit { text <=> root.client_id; }
+                                }
+                            }
+                        }
+                        if root.tls : HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                color: #64748b;
+                                font-size: 13px;
+                                horizontal-stretch: 1;
+                                overflow: elide;
+                                text: root.ca_name == "" ? "Certificate: trusted by this system" : "Certificate authority: " + root.ca_name;
+                                vertical-alignment: center;
+                            }
+                            ca_btn := ActionButton { text: "Choose a CA file"; clicked => { root.choose_ca(); } }
+                            if root.ca_name != "" : ca_clear := ActionButton {
+                                icon: @image-url("images/x.svg");
+                                text: "";
+                                clicked => { root.clear_ca(); }
+                            }
+                        }
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Topics to follow (comma between)";
+                            }
+                            line_edit7 := LineEdit {
+                                placeholder-text: "home/#, sensors/+/state";
+                                text <=> root.subscribe;
+                            }
+                        }
+                        if root.settings_error != "" : Text {
+                            color: #dc2626;
+                            font-size: 13px;
+                            text: root.settings_error;
+                            wrap: word-wrap;
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            connect_btn := ActionButton {
+                                icon: @image-url("images/plug.svg");
+                                primary: true;
+                                text: "Connect";
+                                clicked => { root.connect(); }
+                            }
+                            disconnect_btn := ActionButton {
+                                enabled: !root.demo && root.status_kind != 0;
+                                icon: @image-url("images/unplug.svg");
+                                text: "Disconnect";
+                                clicked => { root.disconnect(); }
+                            }
+                        }
+                    }
+                }
+                dash_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e2e8f0;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #0f172a;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "The dashboard";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "Save the tiles to a file to share them or keep a copy; open one to use it here.";
+                            wrap: word-wrap;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            export_btn := ActionButton {
+                                icon: @image-url("images/download.svg");
+                                text: "Save to a file";
+                                clicked => { root.export_dashboard(); }
+                            }
+                            import_btn := ActionButton {
+                                icon: @image-url("images/upload.svg");
+                                text: "Open a file";
+                                clicked => { root.import_dashboard(); }
+                            }
+                            reset_btn := ActionButton {
+                                danger: true;
+                                icon: @image-url("images/trash-2.svg");
+                                text: root.delete_armed ? "Press again to reset" : "Start again";
+                                clicked => { root.reset_dashboard(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.sheet : sheet_scrim := Rectangle {
+        background: #0f172a66;
+        touch_area1 := TouchArea { clicked => { root.close_sheet(); } }
+        sheet_box := Rectangle {
+            background: #ffffff;
+            height: parent.height;
+            width: root.compact ? parent.width : 420px;
+            x: root.compact ? 0px : parent.width - self.width;
+            y: 0;
+            touch_area2 := TouchArea { }
+            sheet_scroll := ScrollView {
+                height: parent.height;
+                width: parent.width;
+                VerticalLayout {
+                    alignment: start;
+                    padding: 20px;
+                    padding-top: 20px + root.safe-area-insets.top;
+                    spacing: 14px;
+                    width: sheet_scroll.visible-width;
+                    HorizontalLayout {
+                        Text {
+                            color: #0f172a;
+                            font-size: 20px;
+                            font-weight: 700;
+                            horizontal-stretch: 1;
+                            text: root.t_existing ? "Tile" : "New tile";
+                            vertical-alignment: center;
+                        }
+                        sheet_close := ActionButton {
+                            icon: @image-url("images/x.svg");
+                            text: "";
+                            clicked => { root.close_sheet(); }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            color: #64748b;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "Shows";
+                        }
+                        combo_box1 := ComboBox {
+                            current-index <=> root.t_kind;
+                            model: ["A value and its history", "A gauge", "A switch", "A slider", "Text"];
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            color: #64748b;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "Name";
+                        }
+                        line_edit8 := LineEdit {
+                            placeholder-text: "Living room";
+                            text <=> root.t_title;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            color: #64748b;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "Topic";
+                        }
+                        line_edit9 := LineEdit {
+                            placeholder-text: "home/living/temperature";
+                            text <=> root.t_topic;
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            color: #64748b;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "Field, for JSON messages (empty: the whole message)";
+                        }
+                        line_edit10 := LineEdit {
+                            placeholder-text: "temperature or sensor.temp";
+                            text <=> root.t_field;
+                        }
+                    }
+                    if root.t_kind != 4 : VerticalLayout {
+                        spacing: 14px;
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Unit";
+                            }
+                            line_edit11 := LineEdit {
+                                placeholder-text: "°C";
+                                text <=> root.t_unit;
+                            }
+                        }
+                        HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "Low";
+                                }
+                                line_edit12 := LineEdit {
+                                    placeholder-text: "0";
+                                    text <=> root.t_low;
+                                }
+                            }
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "High";
+                                }
+                                line_edit13 := LineEdit {
+                                    placeholder-text: "100";
+                                    text <=> root.t_high;
+                                }
+                            }
+                        }
+                    }
+                    if root.t_kind == 2 || root.t_kind == 3 : VerticalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Send to (empty: the same topic)";
+                            }
+                            line_edit14 := LineEdit {
+                                placeholder-text: "home/porch/light/set";
+                                text <=> root.t_command;
+                            }
+                        }
+                        if root.t_kind == 2 : HorizontalLayout {
+                            spacing: 10px;
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "On is";
+                                }
+                                line_edit15 := LineEdit { text <=> root.t_on; }
+                            }
+                            VerticalLayout {
+                                spacing: 5px;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    font-weight: 600;
+                                    text: "Off is";
+                                }
+                                line_edit16 := LineEdit { text <=> root.t_off; }
+                            }
+                        }
+                    }
+                    if root.t_kind <= 1 : HorizontalLayout {
+                        spacing: 10px;
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Alert above";
+                            }
+                            line_edit17 := LineEdit { text <=> root.t_alert_above; }
+                        }
+                        VerticalLayout {
+                            spacing: 5px;
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                font-weight: 600;
+                                text: "Alert below";
+                            }
+                            line_edit18 := LineEdit { text <=> root.t_alert_below; }
+                        }
+                    }
+                    VerticalLayout {
+                        spacing: 5px;
+                        Text {
+                            color: #64748b;
+                            font-size: 12px;
+                            font-weight: 600;
+                            text: "Colour";
+                        }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for c[i] in root.colors : Rectangle {
+                                background: c;
+                                border-color: #0f172a;
+                                border-radius: 14px;
+                                border-width: root.t_color == i ? 3px : 0px;
+                                height: 28px;
+                                width: 28px;
+                                touch_area3 := TouchArea { mouse-cursor: pointer; clicked => { root.t-color = i; } }
+                            }
+                        }
+                    }
+                    if root.t_error != "" : Text {
+                        color: #dc2626;
+                        font-size: 13px;
+                        text: root.t_error;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        tile_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_tile(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; }
+                        if root.t_existing : tile_delete := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: root.delete_armed ? "Press again" : "Delete";
+                            clicked => { root.delete_tile(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #0f172a;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

@@ -27,6 +27,13 @@ impl std::fmt::Debug for Progress {
 }
 
 impl Progress {
+    /// Progress that goes nowhere: for running the work directly (in a test, say).
+    pub fn silent() -> Progress {
+        Progress {
+            send: Box::new(|_, _| {}),
+        }
+    }
+
     pub fn report(&self, fraction: f32, note: &str) {
         (self.send)(fraction.clamp(0.0, 1.0), note.to_owned());
     }

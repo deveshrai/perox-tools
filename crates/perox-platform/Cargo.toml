@@ -1,0 +1,12 @@
+[package]
+name = "perox-platform"
+description = "What differs between the systems PeroxIDE runs on (macOS, Windows, Linux, Android): asked by name in one place, not checked here and there."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

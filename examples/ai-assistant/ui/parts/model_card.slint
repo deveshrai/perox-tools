@@ -1,0 +1,75 @@
+import { VerticalBox } from "std-widgets.slint";
+
+export struct ModelInfo { id: int, name: string, detail: string, size: string, state: int, progress: float, active: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ModelCard inherits Rectangle {
+    in property <ModelInfo> model: { id: 0, name: "Qwen2.5 1.5B Instruct", detail: "Good all-rounder; calls tools", size: "1.1 GB", state: 2, progress: 1.0, active: true };
+    callback action();
+    border-radius: 12px;
+    background: root.model.active ? #221f3d : #1a1e2c;
+    border-width: 1px;
+    border-color: root.model.active ? #7c6cff : #262b3a;
+
+    col := VerticalLayout {
+        padding: 12px;
+        spacing: 6px;
+        head := HorizontalLayout {
+            spacing: 8px;
+            Text {
+                color: #e7e9f0;
+                font-size: 13px;
+                font-weight: 700;
+                horizontal-stretch: 1;
+                overflow: elide;
+                text: root.model.name;
+            }
+            Text {
+                color: #6f7790;
+                font-size: 11px;
+                text: root.model.size;
+                vertical-alignment: center;
+            }
+        }
+        Text {
+            color: #a9afc2;
+            font-size: 11px;
+            text: root.model.detail;
+            wrap: word-wrap;
+        }
+        if root.model.state == 1 : bar := Rectangle {
+            background: #2a3044;
+            border-radius: 2px;
+            height: 4px;
+            Rectangle {
+                background: #7c6cff;
+                border-radius: 2px;
+                height: parent.height;
+                width: parent.width * root.model.progress;
+                x: 0px;
+            }
+        }
+        foot := HorizontalLayout {
+            alignment: end;
+            btn := Rectangle {
+                border-radius: 8px;
+                height: 28px;
+                min-width: 96px;
+                background: root.model.active ? transparent : btn_ta.has-hover ? #8f81ff : #7c6cff;
+                Text {
+                    color: root.model.active ? #a9afc2 : #ffffff;
+                    font-size: 12px;
+                    font-weight: 700;
+                    horizontal-alignment: center;
+                    text: root.model.active ? "In use" : root.model.state == 0 ? "Download" : root.model.state == 1 ? "Cancel" : "Use";
+                    vertical-alignment: center;
+                }
+                btn_ta := TouchArea {
+                    enabled: !root.model.active;
+                    mouse-cursor: pointer;
+                    clicked => { root.action(); }
+                }
+            }
+        }
+    }
+}

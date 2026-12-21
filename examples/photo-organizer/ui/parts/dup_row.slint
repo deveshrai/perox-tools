@@ -1,0 +1,49 @@
+import { CheckBox } from "std-widgets.slint";
+export struct Dup { id: int, image: image, path: string, note: string, keep: bool, first: bool }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component DupRow inherits Rectangle {
+    in property <Dup> dup: { id: 1, path: "2024/06/IMG_2041.jpg", note: "3.2 MB · Jun 4, 2024", keep: true, first: true };
+    callback toggled(id: int);
+    background: root.dup.first ? #f9fafb : transparent;
+    border-radius: 8px;
+
+    HorizontalLayout {
+        padding: 8px;
+        spacing: 12px;
+        Rectangle {
+            background: #e5e7eb;
+            border-radius: 6px;
+            clip: true;
+            height: 56px;
+            width: 56px;
+            image1 := Image {
+                height: 100%;
+                image-fit: cover;
+                source: root.dup.image;
+                width: 100%;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            Text {
+                color: #111827;
+                font-size: 13px;
+                font-weight: 600;
+                overflow: elide;
+                text: root.dup.path;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                text: root.dup.note;
+            }
+        }
+        check_box1 := CheckBox {
+            checked: root.dup.keep;
+            text: root.dup.keep ? "Keep" : "Delete";
+            toggled => { root.toggled(root.dup.id); }
+        }
+    }
+}

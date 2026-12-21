@@ -6,8 +6,8 @@
 //! linker, which Apple's and Microsoft's licences keep us from shipping, and on Linux
 //! the system libraries Slint draws with) is installed by the OS's own installer.
 
+use perox_platform::Os;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::tools;
 
@@ -49,7 +49,7 @@ impl Fix {
 }
 
 fn runs(program: &str, args: &[&str]) -> Option<String> {
-    let o = Command::new(program).args(args).output().ok()?;
+    let o = perox_platform::command(program).args(args).output().ok()?;
     o.status
         .success()
         .then(|| String::from_utf8_lossy(&o.stdout).trim().to_owned())
@@ -126,8 +126,7 @@ pub fn cargo_home() -> Option<PathBuf> {
     std::env::var_os("CARGO_HOME")
         .map(PathBuf::from)
         .or_else(|| {
-            std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
-                .map(|h| PathBuf::from(h).join(".cargo"))
+            std::env::var_os(perox_platform::HOME_VAR).map(|h| PathBuf::from(h).join(".cargo"))
         })
 }
 
@@ -187,7 +186,7 @@ pub fn checks() -> Vec<Check> {
     // Rust.
     let cargo = tools::cargo();
     let version = cargo.as_ref().and_then(|c| {
-        let mut cmd = Command::new(c);
+        let mut cmd = perox_platform::command(c);
         cmd.arg("--version").envs(tools::env());
         let o = cmd.output().ok()?;
         o.status
@@ -213,7 +212,8 @@ pub fn checks() -> Vec<Check> {
             Some(v) => format!("{v}, {source}"),
             None => format!("Rust {} isn't installed", tools::RUST_VERSION),
         },
-        fix: version.is_none().then(|| {
+        // On Android the toolchain comes inside the app: nothing to install by hand.
+        fix: (version.is_none() && !cfg!(target_os = "android")).then(|| {
             Fix::Terminal(if cfg!(windows) {
                 format!(
                     "winget install --id Rustlang.Rustup -e; rustup toolchain install {v} --component rust-src rust-analyzer clippy rustfmt",
@@ -238,7 +238,41 @@ pub fn checks() -> Vec<Check> {
     });
 
     // The C compiler and linker.
-    let (ok, detail, fix) = if cfg!(target_os = "macos") {
+    let (ok, detail, fix) = match perox_platform::OS {
+        Os::Android => {
+        // Android: clang (cc) and perox-ld with rust-lld, installed with PeroxIDE.
+        let dir = tools::toolchain_dir();
+        let has = |b: &str| {
+            dir.as_ref()
+                .is_some_and(|d| d.join("bin").join(b).is_file())
+        };
+        match (has("cc"), has("perox-ld")) {
+            (true, true) => (
+                true,
+                runs("cc", &["--version"]).map_or_else(
+                    || "clang and perox-ld, installed with PeroxIDE".into(),
+                    |v| format!("{}, and perox-ld, installed with PeroxIDE", first_line(&v)),
+                ),
+                None,
+            ),
+            (cc, ld) => (
+                false,
+                format!(
+                    "PeroxIDE's toolchain is incomplete: {} missing",
+                    [
+                        (!cc).then_some("the C compiler (cc)"),
+                        (!ld).then_some("the linker (perox-ld)"),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    .collect::<Vec<_>>()
+                    .join(" and ")
+                ),
+                None,
+            ),
+        }
+    }
+        Os::MacOs => {
         match runs("xcode-select", &["-p"]) {
             Some(p) => (true, format!("Xcode command line tools in {p}"), None),
             None => (
@@ -250,7 +284,8 @@ pub fn checks() -> Vec<Check> {
                 }),
             ),
         }
-    } else if cfg!(windows) {
+    }
+        Os::Windows => {
         match msvc() {
             Some(p) => (true, format!("MSVC build tools in {p}"), None),
             None => (
@@ -261,7 +296,8 @@ pub fn checks() -> Vec<Check> {
                 )),
             ),
         }
-    } else {
+    }
+        Os::Linux | Os::Ios | Os::Other => {
         match runs("cc", &["--version"]) {
             Some(v) => (true, first_line(&v), None),
             None => (
@@ -270,6 +306,7 @@ pub fn checks() -> Vec<Check> {
                 linux.map(|(install, c, _, _)| Fix::Terminal(format!("{install} {c}"))),
             ),
         }
+    }
     };
     out.push(Check {
         id: "c-toolchain",
@@ -302,13 +339,7 @@ pub fn checks() -> Vec<Check> {
 
     // The debugger.
     let dap = tools::toolchain_dir()
-        .map(|d| {
-            d.join("bin").join(if cfg!(windows) {
-                "lldb-dap.exe"
-            } else {
-                "lldb-dap"
-            })
-        })
+        .map(|d| d.join("bin").join(perox_platform::exe("lldb-dap")))
         .filter(|p| p.is_file())
         .or_else(perox_dap_path);
     out.push(Check {
@@ -319,15 +350,17 @@ pub fn checks() -> Vec<Check> {
         detail: dap
             .as_ref()
             .map_or_else(|| "not found".into(), |p| p.display().to_string()),
-        fix: if cfg!(target_os = "macos") {
-            Some(Fix::Open {
+        fix: match perox_platform::OS {
+            Os::MacOs => Some(Fix::Open {
                 program: "xcode-select".into(),
                 args: vec!["--install".into()],
-            })
-        } else if cfg!(windows) {
-            Some(Fix::Terminal("winget install --id LLVM.LLVM -e".into()))
-        } else {
-            linux.map(|(install, _, _, lldb)| Fix::Terminal(format!("{install} {lldb}")))
+            }),
+            Os::Windows => Some(Fix::Terminal("winget install --id LLVM.LLVM -e".into())),
+            Os::Linux => {
+                linux.map(|(install, _, _, lldb)| Fix::Terminal(format!("{install} {lldb}")))
+            }
+            // It comes with PeroxIDE there: nothing to install.
+            Os::Android | Os::Ios | Os::Other => None,
         }
         .filter(|_| dap.is_none()),
     });
@@ -358,11 +391,7 @@ fn perox_dap_path() -> Option<PathBuf> {
             .map(PathBuf::from)
             .filter(|p| p.is_file());
     }
-    let name = if cfg!(windows) {
-        "lldb-dap.exe"
-    } else {
-        "lldb-dap"
-    };
+    let name = &perox_platform::exe("lldb-dap");
     let mut dirs: Vec<PathBuf> = std::env::var_os("PATH")
         .map(|p| std::env::split_paths(&p).collect())
         .unwrap_or_default();
@@ -411,5 +440,36 @@ mod tests {
             ]
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+/// Target features to build with on this CPU, from `/proc/cpuinfo` (Android): rustc's
+/// baseline for aarch64 Android is plain ARMv8-A, so crates whose inline assembly uses
+/// half-precision NEON (gemm, under candle and other ML crates) don't assemble without
+/// `+fp16`. Only what the CPU reports is turned on, so the programs run here.
+pub fn cpu_rustflags(cpuinfo: &str) -> Option<String> {
+    let features: Vec<&str> = cpuinfo
+        .lines()
+        .find(|l| l.starts_with("Features"))?
+        .split_once(':')?
+        .1
+        .split_whitespace()
+        .collect();
+    let has = |f: &str| features.contains(&f);
+    (has("fphp") && has("asimdhp")).then(|| "-C target-feature=+fp16".to_owned())
+}
+
+#[cfg(test)]
+mod cpu_tests {
+    #[test]
+    fn fp16_only_where_the_cpu_has_it() {
+        let modern = "processor\t: 0\nFeatures\t: fp asimd evtstrm aes fphp asimdhp cpuid\n";
+        assert_eq!(
+            super::cpu_rustflags(modern).as_deref(),
+            Some("-C target-feature=+fp16")
+        );
+        let a53 = "processor\t: 0\nFeatures\t: fp asimd evtstrm aes pmull sha1 sha2 crc32 cpuid\n";
+        assert_eq!(super::cpu_rustflags(a53), None);
+        assert_eq!(super::cpu_rustflags(""), None);
     }
 }

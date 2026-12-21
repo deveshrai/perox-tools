@@ -1,7 +1,9 @@
 //! Running cargo for the IDE. `tools` finds the toolchain's programs; `job` runs a cargo
 //! command and turns its JSON output into diagnostics and Output-panel lines.
 
+pub mod cache;
 pub mod job;
+pub mod ndk;
 pub mod setup;
 pub mod testing;
 pub mod tools;

@@ -17,6 +17,8 @@ PeroxIDE is one window, made of panels you can rearrange. This page names the pa
 
 Drag a panel's tab to move it, beside or below another. **View › Reset Layout** puts everything back.
 
+The Explorer and the bottom panels each have a collapse button at the end of their tab bar, which gives their room to the editors (and the designer's canvas, where the form then grows and stays centred). A collapsed one leaves a strip with the button that opens it again. The bottom panels also open by themselves when a build or a search has something to show there.
+
 ## The panels
 
 | Panel | Opens with | Shows |

@@ -6,7 +6,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::AppInfo;
 
@@ -39,8 +38,9 @@ pub fn package_name(name: &str) -> String {
 /// The `.desktop` file. `exec` is the command line that starts the app.
 pub fn desktop_entry(info: &AppInfo, exec: &str, icon: Option<&str>) -> String {
     let mut s = format!(
-        "[Desktop Entry]\nType=Application\nName={}\nExec={exec}\nTerminal=false\nCategories=Utility;\n",
-        info.display_name
+        "[Desktop Entry]\nType=Application\nName={}\nExec={exec}\nTerminal=false\nCategories={}\n",
+        info.display_name,
+        info.linux_categories()
     );
     if !info.description.is_empty() {
         s.push_str(&format!("Comment={}\n", info.description));
@@ -77,17 +77,6 @@ pub fn control(info: &AppInfo, installed_kb: u64) -> String {
     )
 }
 
-/// The icon at a size, as PNG bytes.
-fn icon_png(src: &Path, px: u32) -> Result<Vec<u8>, String> {
-    let img =
-        image::open(src).map_err(|e| format!("Couldn't read the icon {}: {e}", src.display()))?;
-    let img = img.resize_exact(px, px, image::imageops::FilterType::Lanczos3);
-    let mut out = std::io::Cursor::new(Vec::new());
-    img.write_to(&mut out, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    Ok(out.into_inner())
-}
-
 /// A file going into a package: where, what, and whether it's executable.
 struct Entry {
     path: String,
@@ -105,19 +94,42 @@ fn installed_files(info: &AppInfo, log: &mut dyn FnMut(&str)) -> Result<Vec<Entr
     }];
     let mut icon = None;
     if let Some(src) = &info.icon {
-        match icon_png(src, 256) {
-            Ok(png) => {
-                files.push(Entry {
+        // The sizes desktops look for, and the SVG itself when it is one.
+        let mut sized = Vec::new();
+        for px in [48u32, 128, 256, 512] {
+            match crate::icon::render(src, px).and_then(|i| crate::icon::png(&i)) {
+                Ok(png) => sized.push(Entry {
                     path: format!(
-                        "usr/share/icons/hicolor/256x256/apps/{}.png",
+                        "usr/share/icons/hicolor/{px}x{px}/apps/{}.png",
                         info.identifier
                     ),
                     data: png,
                     exec: false,
-                });
-                icon = Some(info.identifier.as_str());
+                }),
+                Err(e) => {
+                    log(&format!("No icon: {e}"));
+                    sized.clear();
+                    break;
+                }
             }
-            Err(e) => log(&format!("No icon: {e}")),
+        }
+        if !sized.is_empty() {
+            if src
+                .extension()
+                .is_some_and(|e| e.eq_ignore_ascii_case("svg"))
+                && let Ok(svg) = std::fs::read(src)
+            {
+                sized.push(Entry {
+                    path: format!(
+                        "usr/share/icons/hicolor/scalable/apps/{}.svg",
+                        info.identifier
+                    ),
+                    data: svg,
+                    exec: false,
+                });
+            }
+            files.extend(sized);
+            icon = Some(info.identifier.as_str());
         }
     }
     // Resources: /usr/lib/<package>/<name>/…
@@ -217,6 +229,7 @@ fn ar(members: &[(&str, &[u8])]) -> Vec<u8> {
 
 /// Makes `out/<name>_<version>_<arch>.deb`.
 pub fn deb(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out, log);
     let files = installed_files(info, log)?;
     let size: u64 = files.iter().map(|f| f.data.len() as u64).sum();
     let control_tar = tar_gz(&[Entry {
@@ -263,6 +276,7 @@ pub fn appimagetool() -> Option<PathBuf> {
 
 /// Makes `out/<Name>-<version>-<arch>.AppImage` with `appimagetool`.
 pub fn appimage(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out, log);
     let tool = appimagetool().ok_or(
         "appimagetool isn't installed: get it from github.com/AppImage/appimagetool, or set PEROX_APPIMAGETOOL",
     )?;
@@ -310,7 +324,7 @@ pub fn appimage(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result
         info.display_name.replace(' ', "_"),
         info.version
     ));
-    let o = Command::new(&tool)
+    let o = perox_platform::command(&tool)
         .arg(&dir)
         .arg(&file)
         .env("ARCH", arch)

@@ -1,0 +1,262 @@
+import { CardData, KanbanCard } from "kanban_card.slint";
+import { ScrollView } from "std-widgets.slint";
+import { Chip } from "chip.slint";
+export struct Column { id: int, name: string, count: string, over: bool, cards: [CardData] }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component BoardView inherits Rectangle {
+    in property <[Column]> columns: [{ id: 1, name: "To do", count: "2", cards: [{ id: 1, title: "Write the release notes", tags: [{ name: "Docs", color: #10b981 }], due: "Dec 10", due_tint: #dc2626, initials: "LP", person: #f59e0b }, { id: 2, title: "Design the onboarding screens", tags: [{ name: "Design", color: #ec4899 }], checklist: "2/5", has_notes: true, initials: "DR", person: #0ea5e9 }] }, { id: 2, name: "Doing", count: "1 / 3", cards: [{ id: 3, title: "Checkout API", tags: [{ name: "Backend", color: #6366f1 }], due: "Dec 14", due_tint: #64748b, checklist: "4/6" }] }, { id: 3, name: "Done", count: "1", cards: [{ id: 4, title: "Set up CI", done: true, tags: [{ name: "Ops", color: #64748b }] }] }];
+    in property <bool> compact: false;
+    in-out property <int> current: 0;
+    in property <image> add_icon;
+    property <int> drag_id: -1;
+    property <string> drag_title: "";
+    property <length> drag_x: 0px;
+    property <length> drag_y: 0px;
+    property <length> grab_dx: 0px;
+    property <length> grab_dy: 0px;
+    property <length> scroll_x: 0px;
+    property <length> scroll_y: 0px;
+    out property <int> target_col: max(0, min(root.columns.length - 1, floor((root.drag-x - root.absolute-position.x - root.scroll-x) / 316px)));
+    out property <int> target_index: max(0, min(root.columns[root.target-col].cards.length, floor((root.drag-y - root.absolute-position.y - root.scroll-y - 62px + 66px) / 120px)));
+    callback card-clicked(id: int);
+    callback card-moved(id: int, column: int, index: int);
+    callback add-card(column: int);
+    callback column-clicked(column: int);
+
+    if !root.compact : board := ScrollView {
+        content-x <=> root.scroll-x;
+        content-y <=> root.scroll-y;
+        cols := HorizontalLayout {
+            alignment: start;
+            spacing: 16px;
+            for col[ci] in root.columns : VerticalLayout {
+                alignment: start;
+                Rectangle {
+                    background: #eef0f6;
+                    border-radius: 14px;
+                    width: 300px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 10px;
+                        spacing: 8px;
+                        HorizontalLayout {
+                            height: 44px;
+                            padding-left: 6px;
+                            spacing: 8px;
+                            Text {
+                                color: #0f172a;
+                                font-size: 14px;
+                                font-weight: 700;
+                                overflow: elide;
+                                text: col.name;
+                                vertical-alignment: center;
+                            }
+                            Rectangle {
+                                background: col.over ? #fee2e2 : #e2e8f0;
+                                border-radius: 9px;
+                                height: 20px;
+                                y: (parent.height - self.height) / 2;
+                                HorizontalLayout {
+                                    padding-left: 7px;
+                                    padding-right: 7px;
+                                    Text {
+                                        color: col.over ? #dc2626 : #64748b;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        text: col.count;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+                            Rectangle { horizontal-stretch: 1; }
+                            Rectangle {
+                                background: transparent;
+                                border-radius: 8px;
+                                height: 32px;
+                                width: 32px;
+                                y: (parent.height - self.height) / 2;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 18px;
+                                    text: "⋯";
+                                    x: (parent.width - self.width) / 2;
+                                    y: (parent.height - self.height) / 2;
+                                }
+                                touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.column-clicked(col.id); } }
+                            }
+                        }
+                        for card in col.cards : kanban_card1 := KanbanCard {
+                            card: card;
+                            dim: card.id == root.drag-id;
+                            draggable: true;
+                            clicked(id) => { root.card-clicked(id); }
+                            drag-start(id, x, y) => { root.drag-id = id; root.drag-title = card.title; root.drag-x = x; root.drag-y = y; root.grab-dx = x - self.absolute-position.x; root.grab-dy = y - self.absolute-position.y; }
+                            drag-move(x, y) => { root.drag-x = x; root.drag-y = y; }
+                            drag-end => { root.card-moved(root.drag-id, root.columns[root.target-col].id, root.target-index); root.drag-id = -1; }
+                        }
+                        Rectangle {
+                            background: transparent;
+                            border-radius: 10px;
+                            height: 38px;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                spacing: 8px;
+                                Text {
+                                    color: #64748b;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    text: "+  Add a card";
+                                    vertical-alignment: center;
+                                }
+                            }
+                            touch_area2 := TouchArea { mouse-cursor: pointer; clicked => { root.add-card(col.id); } }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if !root.compact && root.drag-id >= 0 : drop_line := Rectangle {
+        background: #7c3aed;
+        border-radius: 2px;
+        height: 4px;
+        width: 280px;
+        x: root.scroll-x + root.target-col * 316px + 10px;
+        y: root.scroll-y + 62px + root.target-index * 120px - 6px;
+    }
+    if root.drag-id >= 0 : ghost := Rectangle {
+        background: #ffffff;
+        border-color: #7c3aed;
+        border-radius: 10px;
+        border-width: 2px;
+        drop-shadow-blur: 18px;
+        drop-shadow-color: #0f172a33;
+        drop-shadow-offset-y: 6px;
+        height: 112px;
+        width: 280px;
+        x: root.drag-x - root.grab-dx - root.absolute-position.x;
+        y: root.drag-y - root.grab-dy - root.absolute-position.y;
+        Text {
+            color: #0f172a;
+            font-size: 14px;
+            font-weight: 600;
+            text: root.drag-title;
+            width: parent.width - 24px;
+            wrap: word-wrap;
+            x: 12px;
+            y: 12px;
+        }
+    }
+    if root.compact : one := VerticalLayout {
+        spacing: 10px;
+        chips_scroll := ScrollView {
+            height: 40px;
+            HorizontalLayout {
+                alignment: start;
+                padding-bottom: 4px;
+                padding-top: 4px;
+                spacing: 8px;
+                for col[ci] in root.columns : chip1 := Chip {
+                    selected: ci == root.current;
+                    text: col.name + "  " + col.count;
+                    tint: #7c3aed;
+                    clicked => { root.current = ci; }
+                }
+            }
+        }
+        one_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                width: one_scroll.visible-width;
+                for col[ci] in root.columns : VerticalLayout {
+                    alignment: start;
+                    if ci == root.current : VerticalLayout {
+                        alignment: start;
+                        Rectangle {
+                            background: #eef0f6;
+                            border-radius: 14px;
+                            width: one_scroll.visible-width;
+                            VerticalLayout {
+                                alignment: start;
+                                padding: 10px;
+                                spacing: 8px;
+                                HorizontalLayout {
+                                    height: 44px;
+                                    padding-left: 6px;
+                                    spacing: 8px;
+                                    Text {
+                                        color: #0f172a;
+                                        font-size: 14px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                        text: col.name;
+                                        vertical-alignment: center;
+                                    }
+                                    Rectangle {
+                                        background: col.over ? #fee2e2 : #e2e8f0;
+                                        border-radius: 9px;
+                                        height: 20px;
+                                        y: (parent.height - self.height) / 2;
+                                        HorizontalLayout {
+                                            padding-left: 7px;
+                                            padding-right: 7px;
+                                            Text {
+                                                color: col.over ? #dc2626 : #64748b;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                text: col.count;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                    Rectangle { horizontal-stretch: 1; }
+                                    Rectangle {
+                                        background: transparent;
+                                        border-radius: 8px;
+                                        height: 32px;
+                                        width: 32px;
+                                        y: (parent.height - self.height) / 2;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 18px;
+                                            text: "⋯";
+                                            x: (parent.width - self.width) / 2;
+                                            y: (parent.height - self.height) / 2;
+                                        }
+                                        touch_area3 := TouchArea { mouse-cursor: pointer; clicked => { root.column-clicked(col.id); } }
+                                    }
+                                }
+                                for card in col.cards : kanban_card2 := KanbanCard {
+                                    card: card;
+                                    dim: card.id == root.drag-id;
+                                    draggable: false;
+                                    clicked(id) => { root.card-clicked(id); }
+                                    drag-start(id, x, y) => { root.drag-id = id; root.drag-title = card.title; root.drag-x = x; root.drag-y = y; root.grab-dx = x - self.absolute-position.x; root.grab-dy = y - self.absolute-position.y; }
+                                    drag-move(x, y) => { root.drag-x = x; root.drag-y = y; }
+                                    drag-end => { root.card-moved(root.drag-id, root.columns[root.target-col].id, root.target-index); root.drag-id = -1; }
+                                }
+                                Rectangle {
+                                    background: transparent;
+                                    border-radius: 10px;
+                                    height: 38px;
+                                    HorizontalLayout {
+                                        padding-left: 10px;
+                                        spacing: 8px;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 13px;
+                                            font-weight: 600;
+                                            text: "+  Add a card";
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                    touch_area4 := TouchArea { mouse-cursor: pointer; clicked => { root.add-card(col.id); } }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

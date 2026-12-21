@@ -1,0 +1,15 @@
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Field inherits Rectangle {
+    in property <string> label: "Name";
+
+    VerticalLayout {
+        spacing: 6px;
+        Text {
+            color: #475569;
+            font-size: 12px;
+            font-weight: 600;
+            text: root.label;
+        }
+        @children
+    }
+}

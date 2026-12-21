@@ -137,6 +137,10 @@ pub struct Lsp {
     /// Work in progress ($/progress tokens) and its titles.
     progress: BTreeMap<String, String>,
     quiescent: bool,
+    /// rust-analyzer's own health when it isn't fine: `error` when it couldn't load the
+    /// project (a broken Cargo.toml, a missing path dependency), `warning` when part of
+    /// it failed (a build script). Its message is also shown under Problems.
+    health: Option<(Severity, String)>,
     /// Recent completion round-trip times (ms), for the quality bar.
     pub completion_ms: Vec<f32>,
     /// The project rust-analyzer is for. It runs only while a Rust file is open: it
@@ -146,6 +150,12 @@ pub struct Lsp {
     no_rust_since: Option<Instant>,
     /// When the IDE was last in use: its window focused, or an agent calling.
     last_use: Instant,
+    /// The app (package) rust-analyzer's checks cover, when they cover one ([`Lsp::scoped`]).
+    scope: Option<String>,
+    /// Whether they cover one: worked out when the project is set.
+    scoped: bool,
+    /// The document the scope was last worked out for (the app updates it).
+    pub scope_doc: Option<DocId>,
     ctx: egui::Context,
 }
 
@@ -250,7 +260,12 @@ fn kind(n: Option<u64>, label: &str) -> Kind {
 }
 
 /// Full analysis: the project's generated code to watch (as light analysis does).
-fn full_generated(root: &Path, check: &str, env: &[(String, String)]) -> Vec<PathBuf> {
+fn full_generated(
+    root: &Path,
+    check: &str,
+    env: &[(String, String)],
+    scope: &[String],
+) -> Vec<PathBuf> {
     use perox_lsp::rust_analyzer::{analyzer_env, analyzer_target_dir};
     let Some(cargo) = perox_build::tools::cargo() else {
         return Vec::new();
@@ -259,7 +274,7 @@ fn full_generated(root: &Path, check: &str, env: &[(String, String)]) -> Vec<Pat
     if let Some((k, v)) = analyzer_env(root) {
         env.push((k.into(), v.into()));
     }
-    perox_lsp::light::generated(root, &cargo, &env, &analyzer_target_dir(root), check)
+    perox_lsp::light::generated(root, &cargo, &env, &analyzer_target_dir(root), check, scope)
 }
 
 /// Light analysis for the project at `root` (perox_lsp::light): writes its crate graph
@@ -269,6 +284,7 @@ fn light_setup(
     root: &Path,
     check: &str,
     env: &[(String, String)],
+    scope: &[String],
 ) -> Option<perox_lsp::rust_analyzer::LightSetup> {
     use perox_lsp::rust_analyzer::{LightSetup, analyzer_env, analyzer_target_dir};
     let cargo = perox_build::tools::cargo()?;
@@ -277,7 +293,7 @@ fn light_setup(
         env.push((k.into(), v.into()));
     }
     let target = analyzer_target_dir(root);
-    let light = match perox_lsp::light::write(root, &cargo, &env, &target, check) {
+    let light = match perox_lsp::light::write(root, &cargo, &env, &target, check, scope) {
         Ok(l) => l,
         Err(e) => {
             eprintln!("light analysis unavailable, analysing everything: {e}");
@@ -288,27 +304,61 @@ fn light_setup(
         "light analysis: {} crates of {}",
         light.crates, light.packages
     );
-    let me = std::env::current_exe().ok()?;
     let s = |p: &Path| p.to_string_lossy().into_owned();
+    // The helper that makes cargo's file names absolute: the IDE itself, or (where
+    // it can't be run as a program, on Android) the one the toolchain carries.
+    let wrapper: Vec<String> = if perox_platform::IDE_IS_A_PROGRAM {
+        vec![
+            s(&std::env::current_exe().ok()?),
+            "--absolute-cargo-messages".into(),
+        ]
+    } else {
+        let helper = perox_build::tools::toolchain_dir()?
+            .join("bin")
+            .join(perox_platform::exe("perox-cargo-paths"));
+        if !helper.is_file() {
+            eprintln!(
+                "light analysis unavailable: {} is missing",
+                helper.display()
+            );
+            return None;
+        }
+        vec![s(&helper)]
+    };
     Some(LightSetup {
         project: light.path,
         generated: light.generated,
-        check: vec![
-            s(&me),
-            "--absolute-cargo-messages".into(),
-            s(root),
-            "--".into(),
-            s(&cargo),
-            check.into(),
-            "--message-format=json".into(),
-            "--all-targets".into(),
-            "--manifest-path".into(),
-            s(&root.join("Cargo.toml")),
-            "--target-dir".into(),
-            s(&target),
-        ],
+        check: [wrapper, vec![s(root)]]
+            .concat()
+            .into_iter()
+            .chain([
+                "--".into(),
+                s(&cargo),
+                check.into(),
+                "--message-format=json".into(),
+                "--all-targets".into(),
+            ])
+            .chain(scope.iter().cloned())
+            .chain([
+                "--manifest-path".into(),
+                s(&root.join("Cargo.toml")),
+                "--target-dir".into(),
+                s(&target),
+            ])
+            .collect(),
     })
 }
+
+/// Whether the project at `root` is a workspace with no package of its own.
+fn is_workspace(root: &Path) -> bool {
+    std::fs::read_to_string(root.join("Cargo.toml")).is_ok_and(|t| {
+        let has = |h: &str| t.lines().any(|l| l.trim() == h);
+        has("[workspace]") && !has("[package]")
+    })
+}
+
+/// The `source` of the problem that shows rust-analyzer's own health.
+const HEALTH_SOURCE: &str = "rust-analyzer (project)";
 
 impl Lsp {
     pub fn new(ctx: egui::Context) -> Self {
@@ -327,12 +377,40 @@ impl Lsp {
             log: Vec::new(),
             progress: BTreeMap::new(),
             quiescent: false,
+            health: None,
             completion_ms: Vec::new(),
             root: None,
             no_rust_since: None,
             last_use: Instant::now(),
+            scope: None,
+            scoped: false,
+            scope_doc: None,
             ctx,
         }
+    }
+
+    /// Whether rust-analyzer's checks cover only the app being edited: on Android, in a
+    /// workspace (a project with no package of its own), where checking every app would
+    /// build all of them a second time, beside the builds, and PeroxIDE stays within
+    /// 8 GB there. It starts once a file of one of the apps is open.
+    pub fn scoped(&self) -> bool {
+        self.scoped
+    }
+
+    /// The app being edited ([`Lsp::scoped`]): rust-analyzer restarts for another one.
+    /// `None` (a file in no app, like the README) keeps the last.
+    pub fn set_scope(&mut self, app: Option<String>) {
+        let Some(app) = app else {
+            return;
+        };
+        if self.scope.as_deref() == Some(app.as_str()) {
+            return;
+        }
+        self.scope = Some(app);
+        if matches!(self.state, State::Running { .. } | State::Starting(_)) {
+            self.stop();
+        }
+        self.ctx.request_repaint();
     }
 
     /// Sets the project and (re)starts rust-analyzer for it as soon as a Rust file is
@@ -341,6 +419,9 @@ impl Lsp {
     pub fn start(&mut self, root: &Path) {
         self.stop();
         self.root = Some(root.to_owned());
+        self.scope = None;
+        self.scope_doc = None;
+        self.scoped = cfg!(target_os = "android") && is_workspace(root);
         self.status = "rust-analyzer: starts when a Rust file is opened".into();
         self.ctx.request_repaint();
     }
@@ -357,17 +438,22 @@ impl Lsp {
         let ctx = self.ctx.clone();
         let check = self.check_command;
         let full = self.full_analysis;
+        let scope: Vec<String> = self
+            .scope
+            .iter()
+            .flat_map(|p| ["-p".to_owned(), p.clone()])
+            .collect();
         std::thread::spawn(move || {
             let wake_ctx = ctx.clone();
             let env = perox_build::tools::env();
             let light = if full {
                 None
             } else {
-                light_setup(&root, check, &env)
+                light_setup(&root, check, &env, &scope)
             };
             let generated = match &light {
                 Some(l) => l.generated.clone(),
-                None => full_generated(&root, check, &env),
+                None => full_generated(&root, check, &env, &scope),
             };
             let result = perox_lsp::rust_analyzer::start(
                 &program,
@@ -375,6 +461,7 @@ impl Lsp {
                 &env,
                 check,
                 light.as_ref(),
+                &scope,
                 move || wake_ctx.request_repaint_after(crate::perf::WAKE),
             )
             .map(|(ra, events)| (ra, events, generated));
@@ -397,6 +484,7 @@ impl Lsp {
         self.busy = false;
         self.progress.clear();
         self.quiescent = false;
+        self.health = None;
     }
 
     fn ra(&self) -> Option<&RustAnalyzer> {
@@ -815,6 +903,12 @@ impl Lsp {
         }
         if rust_open && !unused.is_zero() {
             self.no_rust_since = None;
+            if self.scoped() && self.scope.is_none() {
+                self.status =
+                    "rust-analyzer: starts when a file of one of the workspace's apps is open"
+                        .into();
+                return;
+            }
             if matches!(self.state, State::Off)
                 && let Some(root) = self.root.clone()
             {
@@ -906,11 +1000,16 @@ impl Lsp {
                         self.semantic_due.insert(*id, now);
                     }
                 }
-                if params["health"].as_str() == Some("error")
-                    && let Some(m) = params["message"].as_str()
-                {
-                    self.log.push(m.to_owned());
+                let health = match params["health"].as_str() {
+                    Some("error") => Some(Severity::Error),
+                    Some("warning") => Some(Severity::Warning),
+                    _ => None,
+                };
+                let message = params["message"].as_str().unwrap_or_default().trim();
+                if health.is_some() && !message.is_empty() {
+                    self.log.push(message.to_owned());
                 }
+                self.set_health(health.map(|h| (h, message.to_owned())));
                 self.update_status();
             }
             "$/progress" => {
@@ -941,11 +1040,90 @@ impl Lsp {
 
     fn update_status(&mut self) {
         self.busy = !self.progress.is_empty() || !self.quiescent;
-        self.status = match self.progress.values().next_back() {
-            Some(t) => format!("rust-analyzer: {t}"),
-            None if self.quiescent => "rust-analyzer: ready".into(),
-            None => "rust-analyzer: loading".into(),
+        self.status = match (self.progress.values().next_back(), &self.health) {
+            (Some(t), _) => format!("rust-analyzer: {t}"),
+            (None, Some((Severity::Error, _))) if self.quiescent => {
+                "rust-analyzer: couldn't load the project (see Problems)".into()
+            }
+            (None, Some(_)) if self.quiescent => {
+                "rust-analyzer: ready, with problems (see Problems)".into()
+            }
+            (None, _) if self.quiescent => "rust-analyzer: ready".into(),
+            (None, _) => "rust-analyzer: loading".into(),
         };
+    }
+
+    /// Shows (or clears) rust-analyzer's health under Problems, on the project's
+    /// Cargo.toml: without it a project rust-analyzer couldn't load looks fine, only
+    /// with no completions or errors for anything outside the standard library.
+    fn set_health(&mut self, health: Option<(Severity, String)>) {
+        if self.health == health {
+            return;
+        }
+        let Some(root) = &self.root else {
+            return;
+        };
+        let manifest = root.join("Cargo.toml");
+        // The last health's problems, wherever they were (a form's errors are in its file).
+        for problems in self.diagnostics.values_mut() {
+            problems.retain(|p| p.source != HEALTH_SOURCE);
+        }
+        self.diagnostics.retain(|_, v| !v.is_empty());
+        if let Some((severity, message)) = &health {
+            // A form that doesn't compile stops the build script, so rust-analyzer can't
+            // load the project: each of the form's errors, at its line, as the build
+            // shows them (`error: app@0.1.0: /p/ui/main_window.slint:269: …`).
+            // (One per `error: `, with or without line breaks between them.)
+            let errors = message.split("error: ").skip(1).filter_map(|e| {
+                slint_error(&format!("error: {}", e.lines().next().unwrap_or("").trim()))
+            });
+            for (file, line, text) in errors {
+                let path = if Path::new(&file).is_absolute() {
+                    PathBuf::from(&file)
+                } else {
+                    root.join(&file)
+                };
+                self.diagnostics
+                    .entry(path.clone())
+                    .or_default()
+                    .push(Problem {
+                        path,
+                        line: line.saturating_sub(1),
+                        col: 0,
+                        end_line: line.saturating_sub(1),
+                        end_col: 0,
+                        severity: Severity::Error,
+                        message: text,
+                        source: HEALTH_SOURCE.into(),
+                        raw: Value::Null,
+                    });
+            }
+            let message = message
+                .lines()
+                .map(str::trim)
+                .filter(|l| !l.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ");
+            let message: String = message.chars().take(1200).collect();
+            self.diagnostics
+                .entry(manifest.clone())
+                .or_default()
+                .push(Problem {
+                    path: manifest.clone(),
+                    line: 0,
+                    col: 0,
+                    end_line: 0,
+                    end_col: 0,
+                    severity: *severity,
+                    message: format!("rust-analyzer couldn't fully load the project: {message}"),
+                    source: HEALTH_SOURCE.into(),
+                    raw: Value::Null,
+                });
+        }
+        if self.diagnostics.get(&manifest).is_some_and(Vec::is_empty) {
+            self.diagnostics.remove(&manifest);
+        }
+        self.health = health;
     }
 
     fn answer(
@@ -1411,6 +1589,36 @@ mod tests {
     use perox_editor::syntax::Lang;
 
     #[test]
+    fn a_project_rust_analyzer_couldnt_load_shows_under_problems() {
+        let mut lsp = Lsp::new(egui::Context::default());
+        let mut docs = Docs::default();
+        lsp.start(Path::new("/p"));
+        let manifest = PathBuf::from("/p/Cargo.toml");
+        let status = |health: &str, message: &str| json!({ "health": health, "quiescent": true, "message": message });
+        lsp.notification(
+            "experimental/serverStatus",
+            &status(
+                "error",
+                "Failed to load workspaces.\n\ncargo metadata exited with an error",
+            ),
+            &mut docs,
+        );
+        let shown = &lsp.diagnostics[&manifest];
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].severity, Severity::Error);
+        assert!(
+            shown[0]
+                .message
+                .contains("Failed to load workspaces. cargo metadata")
+        );
+        assert!(lsp.status.contains("couldn't load the project"));
+        // Fixed (the Cargo.toml reloaded): gone again.
+        lsp.notification("experimental/serverStatus", &status("ok", ""), &mut docs);
+        assert!(!lsp.diagnostics.contains_key(&manifest));
+        assert_eq!(lsp.status, "rust-analyzer: ready");
+    }
+
+    #[test]
     fn insertion_suggestions_say_add() {
         assert_eq!(
             readable_suggestion("you might have meant to compare for equality: `=`", true),
@@ -1554,6 +1762,7 @@ mod tests {
             &perox_build::tools::env(),
             "check",
             None,
+            &[],
             || {},
         )
         .unwrap();
@@ -1647,5 +1856,49 @@ mod tests {
     fn utf16_columns() {
         assert_eq!(utf16_to_col("a😀b", 3), 2);
         assert_eq!(utf16_to_col("abc", 9), 3);
+    }
+}
+
+/// A form's error in cargo's build output: `error: app@0.1.0: /p/ui/x.slint:2: message`
+/// (the package part is optional) as (file, line from 1, message).
+fn slint_error(line: &str) -> Option<(String, usize, String)> {
+    let rest = line.trim().strip_prefix("error: ")?;
+    let rest = match rest.split_once(": ") {
+        Some((pkg, after)) if pkg.contains('@') && !pkg.contains('/') && !pkg.contains('\\') => {
+            after
+        }
+        _ => rest,
+    };
+    let i = rest.find(".slint:")?;
+    let file = rest[..i + 6].to_owned();
+    let (num, message) = rest[i + 7..].split_once(": ")?;
+    Some((file, num.trim().parse().ok()?, message.trim().to_owned()))
+}
+
+#[cfg(test)]
+mod slint_error_tests {
+    use super::slint_error;
+
+    #[test]
+    fn a_forms_error_in_the_build_output_is_found() {
+        assert_eq!(
+            slint_error(
+                "error: barista@0.1.0: /w/barista/ui/main_window.slint:269: 'clicked' is not a callback in HorizontalLayout"
+            ),
+            Some((
+                "/w/barista/ui/main_window.slint".into(),
+                269,
+                "'clicked' is not a callback in HorizontalLayout".into()
+            ))
+        );
+        assert_eq!(
+            slint_error(r"error: app@0.1.0: C:\w\app\ui\x.slint:2: Parse error"),
+            Some((r"C:\w\app\ui\x.slint".into(), 2, "Parse error".into()))
+        );
+        assert_eq!(slint_error("error: build script logged errors"), None);
+        assert_eq!(
+            slint_error("warning: Cargo.toml: file found in multiple targets"),
+            None
+        );
     }
 }

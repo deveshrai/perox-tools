@@ -6,7 +6,6 @@
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use crate::AppInfo;
 
@@ -19,7 +18,7 @@ fn esc(s: &str) -> String {
 
 /// Whether `wix` runs.
 pub fn wix_available() -> bool {
-    Command::new("wix")
+    perox_platform::command("wix")
         .arg("--version")
         .output()
         .is_ok_and(|o| o.status.success())
@@ -79,7 +78,7 @@ pub fn wxs(info: &AppInfo, exe: &Path, ico: Option<&Path>) -> String {
     format!(
         r#"<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <Package Name="{name}" Manufacturer="{publisher}" Version="{version}" UpgradeCode="{upgrade}" Scope="perMachine">
-    <MajorUpgrade DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
+    <MajorUpgrade AllowSameVersionUpgrades="yes" DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 {icon}{arp}    <StandardDirectory Id="ProgramFiles6432Folder">
       <Directory Id="INSTALLFOLDER" Name="{name}">
@@ -151,33 +150,122 @@ fn resource_xml(info: &AppInfo) -> String {
     out
 }
 
-/// The icon as a Windows `.ico` (16 to 256 px).
-pub fn ico(png: &Path, out: &Path) -> Result<(), String> {
-    let img =
-        image::open(png).map_err(|e| format!("Couldn't read the icon {}: {e}", png.display()))?;
-    let frames: Vec<image::codecs::ico::IcoFrame> = [16u32, 24, 32, 48, 64, 128, 256]
-        .iter()
-        .map(|&px| {
-            let r = img
-                .resize_exact(px, px, image::imageops::FilterType::Lanczos3)
-                .to_rgba8();
+/// The icon (SVG or PNG) as a Windows `.ico` (16 to 256 px).
+pub fn ico(icon: &Path, out: &Path) -> Result<(), String> {
+    let mut frames = Vec::new();
+    for px in [16u32, 24, 32, 48, 64, 128, 256] {
+        let r = crate::icon::render(icon, px)?;
+        frames.push(
             image::codecs::ico::IcoFrame::as_png(
                 r.as_raw(),
                 px,
                 px,
                 image::ExtendedColorType::Rgba8,
             )
-        })
-        .collect::<Result<_, _>>()
-        .map_err(|e| e.to_string())?;
+            .map_err(|e| e.to_string())?,
+        );
+    }
     let f = std::fs::File::create(out).map_err(|e| e.to_string())?;
     image::codecs::ico::IcoEncoder::new(f)
         .encode_images(&frames)
         .map_err(|e| e.to_string())
 }
 
+/// A Windows executable with the app's icon and version info written into its
+/// resources, as Explorer, the taskbar and the file's Details tab show them. Anything
+/// that isn't a Windows executable is returned as it is.
+pub fn stamp_exe(info: &AppInfo, exe: Vec<u8>) -> Result<Vec<u8>, String> {
+    if !exe.starts_with(b"MZ") {
+        return Ok(exe);
+    }
+    let mut image = editpe::Image::parse(exe)
+        .map_err(|e| format!("couldn't read the .exe's resources: {e}"))?;
+    let mut res = image.resource_directory().cloned().unwrap_or_default();
+    if let Some(icon) = &info.icon {
+        let img = image::DynamicImage::ImageRgba8(crate::icon::render(icon, 256)?);
+        res.set_main_icon(img)
+            .map_err(|e| format!("couldn't add the icon to the .exe: {e}"))?;
+    }
+    let mut v = res.get_version_info().ok().flatten().unwrap_or_default();
+    let n = msi_version(&info.version);
+    let parts: Vec<u32> = n.split('.').filter_map(|p| p.parse().ok()).collect();
+    let part = |i: usize| parts.get(i).copied().unwrap_or(0);
+    let version = editpe::types::VersionU32 {
+        major: (part(0) << 16) | part(1),
+        minor: part(2) << 16,
+    };
+    v.info.file_version = version;
+    v.info.product_version = version;
+    let exe_name = format!("{}.exe", info.bin);
+    let mut strings = editpe::VersionStringTable {
+        key: "040904B0".into(),
+        ..Default::default()
+    };
+    for (k, val) in [
+        ("CompanyName", info.publisher.clone()),
+        ("FileDescription", info.display_name.clone()),
+        ("FileVersion", info.version.clone()),
+        ("InternalName", info.bin.clone()),
+        ("LegalCopyright", info.copyright_line()),
+        ("OriginalFilename", exe_name),
+        ("ProductName", info.display_name.clone()),
+        ("ProductVersion", info.version.clone()),
+        ("Comments", info.description.clone()),
+    ] {
+        if !val.is_empty() {
+            strings.strings.insert(k.into(), val);
+        }
+    }
+    v.strings = vec![strings];
+    // English (US), Unicode.
+    v.vars = vec![editpe::types::VersionU16 {
+        major: 0x0409,
+        minor: 0x04B0,
+    }];
+    res.set_version_info(&v)
+        .map_err(|e| format!("couldn't add the version info to the .exe: {e}"))?;
+    image
+        .set_resource_directory(res)
+        .map_err(|e| format!("couldn't write the .exe's resources: {e}"))?;
+    let mut out = Vec::new();
+    image
+        .write_writer(&mut out)
+        .map_err(|e| format!("couldn't write the .exe: {e}"))?;
+    if !info.console {
+        set_gui_subsystem(&mut out);
+    }
+    Ok(out)
+}
+
+/// Marks a console-subsystem .exe as a windowed (GUI) one, so starting it from the Start
+/// menu or Explorer opens no console window beside the app. Done on the packaged copy
+/// only: `cargo run` keeps its console, where the app's prints show while developing.
+fn set_gui_subsystem(exe: &mut [u8]) {
+    const CONSOLE: u16 = 3;
+    const GUI: u16 = 2;
+    let u32_at = |b: &[u8], i: usize| {
+        b.get(i..i + 4)
+            .map(|v| u32::from_le_bytes([v[0], v[1], v[2], v[3]]))
+    };
+    let Some(pe) = u32_at(exe, 0x3C).map(|p| p as usize) else {
+        return;
+    };
+    if exe.get(pe..pe + 4) != Some(b"PE\0\0") {
+        return;
+    }
+    // The optional header follows the 4-byte signature and the 20-byte file header;
+    // Subsystem is at offset 68 in it, for 32- and 64-bit images alike.
+    let at = pe + 24 + 68;
+    if let Some(v) = exe.get_mut(at..at + 2)
+        && u16::from_le_bytes([v[0], v[1]]) == CONSOLE
+    {
+        v.copy_from_slice(&GUI.to_le_bytes());
+    }
+}
+
 /// Makes `out/<name>-<version>.msi` with `wix build`.
 pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
+    let info = &info.with_icon(out, log);
     if !wix_available() {
         return Err(
             "The WiX Toolset isn't installed: `dotnet tool install --global wix` (or make a .zip instead)"
@@ -188,7 +276,12 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     let _ = std::fs::remove_dir_all(&stage);
     std::fs::create_dir_all(&stage).map_err(|e| e.to_string())?;
     let exe = stage.join(format!("{}.exe", info.bin));
-    std::fs::copy(&info.binary, &exe).map_err(|e| e.to_string())?;
+    let bytes = std::fs::read(&info.binary).map_err(|e| e.to_string())?;
+    let bytes = stamp_exe(info, bytes.clone()).unwrap_or_else(|e| {
+        log(&format!("The .exe keeps no icon: {e}"));
+        bytes
+    });
+    std::fs::write(&exe, bytes).map_err(|e| e.to_string())?;
     let icon = match &info.icon {
         Some(png) => {
             let i = stage.join("AppIcon.ico");
@@ -210,7 +303,7 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
         "x86" => "x86",
         _ => "x64",
     };
-    let o = Command::new("wix")
+    let o = perox_platform::command("wix")
         .args(["build", "-arch", arch, "-o"])
         .arg(&file)
         .arg(&source)
@@ -232,13 +325,9 @@ pub fn msi(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
 
 /// Makes `out/<name>-<version>-windows.zip`: a folder with the app (and its icon).
 pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<PathBuf, String> {
-    let os = if cfg!(windows) {
-        "windows"
-    } else if cfg!(target_os = "macos") {
-        "macos"
-    } else {
-        "linux"
-    };
+    let info = &info.with_icon(out, log);
+    // Named for the system it's made on (and runs on): -android.zip on a tablet.
+    let os = perox_platform::OS.name();
     let file = out.join(format!("{}-{os}.zip", info.file_stem()));
     let f = std::fs::File::create(&file)
         .map_err(|e| format!("Couldn't write {}: {e}", file.display()))?;
@@ -249,6 +338,10 @@ pub fn zip(info: &AppInfo, out: &Path, log: &mut dyn FnMut(&str)) -> Result<Path
     let folder = &info.display_name;
     let err = |e: zip::result::ZipError| e.to_string();
     let exe = std::fs::read(&info.binary).map_err(|e| e.to_string())?;
+    let exe = stamp_exe(info, exe.clone()).unwrap_or_else(|e| {
+        log(&format!("The .exe keeps no icon: {e}"));
+        exe
+    });
     let exe_name = info
         .binary
         .file_name()
@@ -286,6 +379,54 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_console_exe_becomes_a_windowed_one() {
+        // A minimal header: e_lfanew at 0x3C, "PE\0\0", then Subsystem at +24+68.
+        let mut exe = vec![0u8; 0x200];
+        exe[..2].copy_from_slice(b"MZ");
+        exe[0x3C..0x40].copy_from_slice(&0x80u32.to_le_bytes());
+        exe[0x80..0x84].copy_from_slice(b"PE\0\0");
+        let at = 0x80 + 24 + 68;
+        exe[at..at + 2].copy_from_slice(&3u16.to_le_bytes());
+        set_gui_subsystem(&mut exe);
+        assert_eq!(u16::from_le_bytes([exe[at], exe[at + 1]]), 2);
+        // Anything else is left alone, and a short or odd file doesn't panic.
+        exe[at..at + 2].copy_from_slice(&10u16.to_le_bytes());
+        set_gui_subsystem(&mut exe);
+        assert_eq!(u16::from_le_bytes([exe[at], exe[at + 1]]), 10);
+        set_gui_subsystem(&mut exe[..0x90]);
+        set_gui_subsystem(&mut [0u8; 8]);
+    }
+
+    /// Needs a Windows executable: `PEROX_TEST_EXE=path/to/any.exe cargo test`.
+    #[test]
+    fn an_exe_gets_the_icon_and_version_info() {
+        let Some(path) = std::env::var_os("PEROX_TEST_EXE") else {
+            return;
+        };
+        let dir = std::env::temp_dir().join(format!("perox-stamp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut info = crate::info::sample(&dir);
+        info.copyright = "© 2026 Example Ltd".into();
+        let info = info.with_icon(&dir, &mut |_| {});
+        let out = stamp_exe(&info, std::fs::read(path).unwrap()).unwrap();
+        std::fs::write(dir.join("stamped.exe"), &out).unwrap();
+        let image = editpe::Image::parse(out).unwrap();
+        let res = image.resource_directory().unwrap();
+        let v = res.get_version_info().unwrap().unwrap();
+        let t = &v.strings[0].strings;
+        assert_eq!(t["ProductName"], "Stock Dashboard");
+        assert_eq!(t["FileVersion"], "1.2.3");
+        assert_eq!(t["LegalCopyright"], "© 2026 Example Ltd");
+        assert!(res.get_main_icon().unwrap().is_some_and(|i| !i.is_empty()));
+        // Not an .exe: as it was.
+        assert_eq!(
+            stamp_exe(&info, b"#!/bin/sh".to_vec()).unwrap(),
+            b"#!/bin/sh"
+        );
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
     fn guids_and_versions() {
         let a = stable_guid("dev.perox.stock-dashboard");
         assert_eq!(a, stable_guid("dev.perox.stock-dashboard"));
@@ -307,6 +448,8 @@ mod tests {
         assert!(s.contains("Manufacturer=\"Example Ltd\""));
         assert!(s.contains("Version=\"1.2.3\""));
         assert!(s.contains(&stable_guid("dev.perox.stock-dashboard")));
+        // A rebuild of the same version replaces the one installed, not beside it.
+        assert!(s.contains(r#"AllowSameVersionUpgrades="yes""#));
         assert!(s.contains("Source=\"C:\\stage\\stock-dashboard.exe\""));
         assert!(!s.contains("ARPPRODUCTICON"));
         let s = wxs(&info, Path::new("a.exe"), Some(Path::new("i.ico")));

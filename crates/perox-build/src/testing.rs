@@ -4,7 +4,7 @@
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde_json::Value;
 
@@ -65,7 +65,7 @@ pub struct Discovery {
 
 /// Builds the tests and lists them. Blocking: call it from a thread.
 pub fn discover(cargo: &Path, root: &Path) -> Result<Discovery, String> {
-    let out = Command::new(cargo)
+    let out = perox_platform::command(cargo)
         .args(["test", "--no-run", "--message-format=json"])
         .current_dir(root)
         .env("CARGO_TERM_COLOR", "never")
@@ -104,7 +104,7 @@ pub fn discover(cargo: &Path, root: &Path) -> Result<Discovery, String> {
 /// instead, so it gets ten seconds and an empty list if it doesn't answer like libtest.
 fn list(exe: &Path, dir: &Path) -> Vec<String> {
     use std::io::Read;
-    let Ok(mut child) = Command::new(exe)
+    let Ok(mut child) = perox_platform::command(exe)
         .args(["--list"])
         .current_dir(dir)
         .stdin(Stdio::null())

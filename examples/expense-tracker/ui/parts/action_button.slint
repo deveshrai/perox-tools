@@ -1,0 +1,47 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ActionButton inherits Rectangle {
+    in property <string> text: "Button";
+    in property <image> icon;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> enabled: true;
+    callback clicked();
+    height: 38px;
+    border-radius: 10px;
+    min-width: 38px;
+    background: root.primary ? (ta.pressed ? #4338ca : ta.has-hover ? #4f46e5 : #4f46e5) : (ta.has-hover ? #f1f2f6 : #ffffff);
+    border-width: root.primary ? 0px : 1px;
+    border-color: #e9ebf2;
+    opacity: root.enabled ? 1 : 0.5;
+    drop-shadow-blur: root.primary ? 10px : 0px;
+    drop-shadow-color: root.primary ? #4f46e540 : transparent;
+    drop-shadow-offset-y: root.primary ? 2px : 0px;
+
+    row := HorizontalLayout {
+        alignment: center;
+        padding-left: 14px;
+        padding-right: 14px;
+        spacing: 8px;
+        glyph := Image {
+            colorize: root.primary ? #ffffff : root.danger ? #e11d48 : #111827;
+            height: 16px;
+            source: root.icon;
+            width: 16px;
+            y: (parent.height - self.height) / 2;
+        }
+        label := Text {
+            color: root.primary ? #ffffff : root.danger ? #e11d48 : #111827;
+            font-size: 13px;
+            font-weight: 600;
+            text: root.text;
+            vertical-alignment: center;
+        }
+    }
+    ta := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: root.enabled ? MouseCursor.pointer : MouseCursor.default;
+        clicked => { root.clicked(); }
+    }
+}

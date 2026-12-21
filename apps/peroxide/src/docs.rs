@@ -63,8 +63,14 @@ pub struct Docs {
 }
 
 impl Docs {
+    /// The open document for `path`, however it's spelled: documents are kept under their
+    /// path with links resolved (Android's /data/user/0 is a link to /data/data).
     pub fn by_path(&self, path: &Path) -> Option<DocId> {
-        self.list.iter().find(|d| d.path == path).map(|d| d.id)
+        if let Some(d) = self.list.iter().find(|d| d.path == path) {
+            return Some(d.id);
+        }
+        let c = perox_build::canonical(path);
+        self.list.iter().find(|d| d.path == c).map(|d| d.id)
     }
 
     pub fn get(&self, id: DocId) -> Option<&OpenDoc> {
@@ -77,6 +83,9 @@ impl Docs {
 
     /// Opens a file (or returns the already-open one). `true` if newly opened.
     pub fn open(&mut self, path: &Path) -> Result<(DocId, bool), String> {
+        // One document per file, under its real path: the same file reached through a
+        // link (Android's /data/user/0 → /data/data) opened a second tab of it.
+        let path = &perox_build::canonical(path);
         if let Some(id) = self.by_path(path) {
             return Ok((id, false));
         }
@@ -161,6 +170,31 @@ impl Docs {
 #[cfg(test)]
 mod save_tests {
     use super::*;
+
+    /// The same file reached through a link (Android's /data/user/0 is a link to
+    /// /data/data) is one document, not a second tab of it.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_reached_through_a_link_is_one_document() {
+        let dir = std::env::temp_dir().join(format!("perox-docs-link-{}", std::process::id()));
+        let real = dir.join("real");
+        std::fs::create_dir_all(&real).unwrap();
+        let link = dir.join("link");
+        let _ = std::fs::remove_file(&link);
+        std::os::unix::fs::symlink(&real, &link).unwrap();
+        std::fs::write(
+            real.join("form.slint"),
+            "export component W inherits Window {}\n",
+        )
+        .unwrap();
+        let mut docs = Docs::default();
+        let (a, new_a) = docs.open(&link.join("form.slint")).unwrap();
+        let (b, new_b) = docs.open(&real.join("form.slint")).unwrap();
+        assert!(new_a && !new_b);
+        assert_eq!(a, b);
+        assert_eq!(docs.by_path(&link.join("form.slint")), Some(a));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn a_change_on_disk_is_never_saved_over_silently() {

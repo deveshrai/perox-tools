@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Weather Dashboard: the sun behind a cloud. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#7cc0ff"/>
+      <stop offset="1" stop-color="#2563eb"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M550 380 L600 380" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M506 486 L541 521" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M400 530 L400 580" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M294 486 L259 521" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M250 380 L200 380" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M294 274 L259 239" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M400 230 L400 180" stroke="#fde047" stroke-width="30" stroke-linecap="round"/><path d="M506 274 L541 239" stroke="#fde047" stroke-width="30" stroke-linecap="round"/>
+  <circle cx="400" cy="380" r="120" fill="#fde047"/>
+  <path d="M330 740 Q240 740 240 660 Q240 580 330 576 Q350 470 470 466 Q570 462 610 540 Q640 520 680 520 Q780 520 790 620 Q850 640 850 690 Q850 740 780 740 Z" fill="#f8fafc"/>
+</svg>

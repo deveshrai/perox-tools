@@ -1,0 +1,32 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Segments inherits Rectangle {
+    in property <[string]> items: ["Bell 80%", "Conical 15°"];
+    in-out property <int> current: 0;
+    callback picked(index: int);
+    height: 30px;
+    border-radius: 8px;
+    background: #0a111d;
+    border-width: 1px;
+    border-color: #1e2a3d;
+
+    row := HorizontalLayout {
+        padding: 2px;
+        spacing: 2px;
+        for item[i] in root.items : pill := Rectangle {
+            border-radius: 6px;
+            horizontal-stretch: 1;
+            background: i == root.current ? #38bdf8 : pill_ta.has-hover ? #ffffff0d : transparent;
+            Text {
+                color: i == root.current ? #04121f : #9fb0c8;
+                font-size: 11px;
+                font-weight: i == root.current ? 700 : 500;
+                horizontal-alignment: center;
+                text: item;
+                vertical-alignment: center;
+            }
+            pill_ta := TouchArea { mouse-cursor: pointer; clicked => { root.current = i; root.picked(i); } }
+        }
+    }
+}

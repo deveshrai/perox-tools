@@ -1,0 +1,53 @@
+export struct SplitItem { n: string, pace: string, climb: string, hr: string, share: float }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component SplitRow inherits Rectangle {
+    in property <SplitItem> split: { n: "1", pace: "5:12 /km", climb: "+18 m", hr: "142", share: 0.7 };
+
+    HorizontalLayout {
+        padding-bottom: 3px;
+        padding-top: 3px;
+        spacing: 8px;
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            text: root.split.n;
+            vertical-alignment: center;
+            width: 26px;
+        }
+        Rectangle {
+            height: 18px;
+            horizontal-stretch: 1;
+            Rectangle {
+                background: #99f6e4;
+                border-radius: 4px;
+                height: parent.height;
+                width: max(4px, parent.width * root.split.share);
+                x: 0;
+            }
+            Text {
+                color: #134e4a;
+                font-size: 12px;
+                font-weight: 600;
+                text: root.split.pace;
+                x: 6px;
+                y: (parent.height - self.height) / 2;
+            }
+        }
+        Text {
+            color: #6b7280;
+            font-size: 12px;
+            horizontal-alignment: right;
+            text: root.split.climb;
+            vertical-alignment: center;
+            width: 54px;
+        }
+        Text {
+            color: #dc2626;
+            font-size: 12px;
+            horizontal-alignment: right;
+            text: root.split.hr;
+            vertical-alignment: center;
+            width: 34px;
+        }
+    }
+}

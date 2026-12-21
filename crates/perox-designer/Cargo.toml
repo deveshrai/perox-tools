@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+perox-platform.workspace = true
 eframe.workspace = true
 i-slint-compiler.workspace = true
 i-slint-core.workspace = true

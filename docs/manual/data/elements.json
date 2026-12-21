@@ -75,6 +75,14 @@
     {
       "choices": [],
       "enum": null,
+      "help": "0 (invisible) to 1",
+      "name": "opacity",
+      "rust": "f32",
+      "type": "float"
+    },
+    {
+      "choices": [],
+      "enum": null,
       "help": "(true) for widgets",
       "name": "enabled",
       "rust": "bool",
@@ -108,6 +116,38 @@
           "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         },
@@ -159,6 +199,38 @@
           "type": "length"
         },
         {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
           "choices": [
             "stretch",
             "start",
@@ -200,10 +272,430 @@
         {
           "choices": [],
           "enum": null,
+          "help": "Gap between columns (overrides spacing)",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between rows (overrides spacing)",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
           "rust": "f32",
           "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "VerticalLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "VerticalLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "HorizontalLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "HorizontalLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between children",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end",
+            "space-between",
+            "space-around"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space goes along the axis",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "GridLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "GridLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between cells",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between columns (overrides spacing)",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between rows (overrides spacing)",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "FlexboxLayout",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "layout",
+      "import": null,
+      "layout": true,
+      "name": "FlexboxLayout",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [
+            "row",
+            "column",
+            "row-reverse",
+            "column-reverse"
+          ],
+          "enum": "FlexboxLayoutDirection",
+          "help": "The way items flow (row: left to right, wrapping downwards)",
+          "name": "flex-direction",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "wrap",
+            "no-wrap",
+            "wrap-reverse"
+          ],
+          "enum": "FlexboxLayoutWrap",
+          "help": "Wrap onto more lines when items don't fit (wrap)",
+          "name": "flex-wrap",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Gap between items and lines",
+          "name": "spacing",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides spacing across",
+          "name": "spacing-horizontal",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides spacing down",
+          "name": "spacing-vertical",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Space inside the edges",
+          "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "space-between",
+            "space-around",
+            "space-evenly"
+          ],
+          "enum": "LayoutAlignment",
+          "help": "Where spare space on a line goes (stretch: items grow by their stretch)",
+          "name": "alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [
+            "stretch",
+            "start",
+            "center",
+            "end"
+          ],
+          "enum": "CrossAxisAlignment",
+          "help": "How items sit within their line",
+          "name": "cross-axis-alignment",
+          "rust": null,
+          "type": "enum"
         }
       ],
       "template_id": ""
@@ -301,14 +793,6 @@
           "name": "clip",
           "rust": "bool",
           "type": "bool"
-        },
-        {
-          "choices": [],
-          "enum": null,
-          "help": "0 (invisible) to 1",
-          "name": "opacity",
-          "rust": "f32",
-          "type": "float"
         }
       ],
       "template_id": ""
@@ -428,6 +912,61 @@
       "template_id": ""
     },
     {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "ListView",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "ListView",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": true,
+      "defaults": [],
+      "element": "Flickable",
+      "events": [],
+      "free": true,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "Flickable",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Width of the scrolled content",
+          "name": "viewport-width",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Height of the scrolled content",
+          "name": "viewport-height",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "(true) Dragging scrolls it",
+          "name": "interactive",
+          "rust": "bool",
+          "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
       "accepts_children": false,
       "defaults": [
         [
@@ -476,6 +1015,14 @@
           "name": "font-weight",
           "rust": "i32",
           "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Extra space between letters",
+          "name": "letter-spacing",
+          "rust": "f32",
+          "type": "length"
         },
         {
           "choices": [],
@@ -531,6 +1078,107 @@
           "name": "overflow",
           "rust": null,
           "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "text",
+          "@markdown(\"Some **bold** and *italic* text\")"
+        ]
+      ],
+      "element": "StyledText",
+      "events": [
+        {
+          "name": "link-clicked",
+          "params": [
+            {
+              "name": "link",
+              "rust": "slint::SharedString",
+              "rust_name": "link",
+              "type": "string"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "StyledText",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Markdown: **bold**, *italic*, `code`, [a link](https://…); from code, a slint::StyledText",
+          "name": "text",
+          "rust": null,
+          "type": "expression"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The colour of text without one of its own",
+          "name": "default-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The size of text without one of its own",
+          "name": "default-font-size",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "default-font-family",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "The colour of links",
+          "name": "link-color",
+          "rust": "slint::Brush",
+          "type": "brush"
+        },
+        {
+          "choices": [
+            "left",
+            "center",
+            "right"
+          ],
+          "enum": "TextHorizontalAlignment",
+          "help": "",
+          "name": "horizontal-alignment",
+          "rust": null,
+          "type": "enum"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Lines at most (0: no limit)",
+          "name": "max-lines",
+          "rust": "i32",
+          "type": "int"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Text can be selected and copied",
+          "name": "selectable",
+          "rust": "bool",
+          "type": "bool"
         }
       ],
       "template_id": ""
@@ -597,6 +1245,14 @@
           "name": "icon",
           "rust": "slint::Image",
           "type": "image"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Tints the icon with the text's colour",
+          "name": "colorize-icon",
+          "rust": "bool",
+          "type": "bool"
         }
       ],
       "template_id": ""
@@ -1255,6 +1911,21 @@
     {
       "accepts_children": false,
       "defaults": [],
+      "element": "AboutSlint",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "AboutSlint",
+      "one_child": false,
+      "props": [],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
       "element": "Spinner",
       "events": [],
       "free": false,
@@ -1314,6 +1985,14 @@
       "name": "StandardListView",
       "one_child": false,
       "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "[{ text: \"a\" }, …]",
+          "name": "model",
+          "rust": null,
+          "type": "[StandardListViewItem]"
+        },
         {
           "choices": [],
           "enum": null,
@@ -1602,6 +2281,26 @@
       "template_id": "canvas"
     },
     {
+      "accepts_children": false,
+      "defaults": [
+        [
+          "image-fit",
+          "fill"
+        ]
+      ],
+      "element": "Image",
+      "events": [],
+      "free": false,
+      "geometry": true,
+      "group": "widget",
+      "import": null,
+      "layout": false,
+      "name": "View3D",
+      "one_child": false,
+      "props": [],
+      "template_id": "viewport"
+    },
+    {
       "accepts_children": true,
       "defaults": [],
       "element": "TouchArea",
@@ -1628,6 +2327,17 @@
               "type": "PointerEvent"
             }
           ]
+        },
+        {
+          "name": "scroll-event",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "PointerScrollEvent"
+            }
+          ]
         }
       ],
       "free": true,
@@ -1650,6 +2360,69 @@
           "name": "mouse-cursor",
           "rust": null,
           "type": "enum"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "FocusScope",
+      "events": [
+        {
+          "name": "key-pressed",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "KeyEvent"
+            }
+          ]
+        },
+        {
+          "name": "key-released",
+          "params": [
+            {
+              "name": "event",
+              "rust": null,
+              "rust_name": "event",
+              "type": "KeyEvent"
+            }
+          ]
+        }
+      ],
+      "free": false,
+      "geometry": true,
+      "group": "container",
+      "import": null,
+      "layout": false,
+      "name": "FocusScope",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Takes keys at all",
+          "name": "enabled",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "A click inside gives it the keys",
+          "name": "focus-on-click",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Tab can give it the keys",
+          "name": "focus-on-tab-navigation",
+          "rust": "bool",
+          "type": "bool"
         }
       ],
       "template_id": ""
@@ -1693,6 +2466,38 @@
           "enum": null,
           "help": "Space inside the edges",
           "name": "padding",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Overrides padding on that side",
+          "name": "padding-left",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-right",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-top",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "padding-bottom",
           "rust": "f32",
           "type": "length"
         },
@@ -1925,6 +2730,126 @@
           "name": "running",
           "rust": "bool",
           "type": "bool"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "DatePickerPopup",
+      "events": [
+        {
+          "name": "accepted",
+          "params": [
+            {
+              "name": "date",
+              "rust": null,
+              "rust_name": "date",
+              "type": "Date"
+            }
+          ]
+        },
+        {
+          "name": "canceled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "non-visual",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "DatePickerPopup",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Above the calendar",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the left",
+          "name": "x",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the top",
+          "name": "y",
+          "rust": "f32",
+          "type": "length"
+        }
+      ],
+      "template_id": ""
+    },
+    {
+      "accepts_children": false,
+      "defaults": [],
+      "element": "TimePickerPopup",
+      "events": [
+        {
+          "name": "accepted",
+          "params": [
+            {
+              "name": "time",
+              "rust": null,
+              "rust_name": "time",
+              "type": "Time"
+            }
+          ]
+        },
+        {
+          "name": "canceled",
+          "params": []
+        }
+      ],
+      "free": false,
+      "geometry": false,
+      "group": "non-visual",
+      "import": "std-widgets.slint",
+      "layout": false,
+      "name": "TimePickerPopup",
+      "one_child": false,
+      "props": [
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Above the clock",
+          "name": "title",
+          "rust": "slint::SharedString",
+          "type": "string"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "",
+          "name": "use-24-hour-format",
+          "rust": "bool",
+          "type": "bool"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the left",
+          "name": "x",
+          "rust": "f32",
+          "type": "length"
+        },
+        {
+          "choices": [],
+          "enum": null,
+          "help": "Where it opens, from the top",
+          "name": "y",
+          "rust": "f32",
+          "type": "length"
         }
       ],
       "template_id": ""

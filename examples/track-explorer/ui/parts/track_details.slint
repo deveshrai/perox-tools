@@ -1,0 +1,42 @@
+import { Stat, StatTile } from "stat_tile.slint";
+import { Zone, ZoneBar } from "zone_bar.slint";
+import { SplitItem, SplitRow } from "split_row.slint";
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component TrackDetails inherits Rectangle {
+    in property <[Stat]> stats: [{ label: "Distance", value: "12.4", unit: "km" }, { label: "Moving time", value: "4:12:30" }, { label: "Climb", value: "964", unit: "m" }, { label: "Avg heart rate", value: "141", unit: "bpm" }];
+    in property <[Zone]> zones: [{ name: "Z1 Easy", range: "below 123", time: "1:02:10", share: 0.25, color: #60a5fa }, { name: "Z2 Steady", range: "123–141", time: "1:44:02", share: 0.41, color: #34d399 }];
+    in property <[SplitItem]> splits: [{ n: "1", pace: "11:02 /km", climb: "+96 m", hr: "138", share: 0.6 }, { n: "2", pace: "14:40 /km", climb: "+142 m", hr: "151", share: 0.8 }];
+    in property <string> split_title: "Splits per kilometre";
+
+    VerticalLayout {
+        alignment: start;
+        spacing: 16px;
+        tiles := FlexboxLayout {
+            spacing: 10px;
+            for s in root.stats : stat_tile1 := StatTile {
+                stat: s;
+                width: (tiles.width - 10px) / 2;
+            }
+        }
+        if root.zones.length > 0 : VerticalLayout {
+            spacing: 10px;
+            Text {
+                color: #111827;
+                font-size: 14px;
+                font-weight: 700;
+                text: "Heart-rate zones";
+            }
+            for z in root.zones : zone_bar1 := ZoneBar { zone: z; }
+        }
+        if root.splits.length > 0 : VerticalLayout {
+            spacing: 4px;
+            Text {
+                color: #111827;
+                font-size: 14px;
+                font-weight: 700;
+                text: root.split_title;
+            }
+            for s in root.splits : split_row1 := SplitRow { split: s; }
+        }
+    }
+}

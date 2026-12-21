@@ -74,6 +74,7 @@ impl MessageBox {
         self
     }
 
+    #[cfg(not(target_os = "android"))]
     fn dialog(&self) -> rfd::MessageDialog {
         let level = match self.level {
             Level::Info => rfd::MessageLevel::Info,
@@ -138,14 +139,69 @@ impl MessageBox {
         if let Some(a) = self.demo_answer() {
             return a;
         }
-        let mut dialog = self.dialog();
-        if let Some(w) = parent {
-            dialog = dialog.set_parent(&w.window_handle());
+        #[cfg(target_os = "android")]
+        {
+            let _ = parent;
+            self.show_android()
         }
-        answer(dialog.show(), &self.buttons)
+        #[cfg(not(target_os = "android"))]
+        {
+            let mut dialog = self.dialog();
+            if let Some(w) = parent {
+                dialog = dialog.set_parent(&w.window_handle());
+            }
+            answer(dialog.show(), &self.buttons)
+        }
+    }
+
+    /// Android's own AlertDialog. Its buttons go positive, negative, neutral: with three,
+    /// the middle answer (No, or "Don't Save") is the neutral one and Cancel the negative,
+    /// as Android apps do. Back, or the app leaving the screen, answers as Cancel (No for
+    /// Yes / No, OK when OK is the only button).
+    #[cfg(target_os = "android")]
+    fn show_android(&self) -> Answer {
+        let s = |v: &str| v.to_owned();
+        let c = |v: &String| Answer::Custom(v.clone());
+        let (labels, answers, dismissed): (Vec<String>, Vec<Answer>, Answer) = match &self.buttons {
+            Buttons::Ok => (vec![s("OK")], vec![Answer::Ok], Answer::Ok),
+            Buttons::OkCancel => (
+                vec![s("OK"), s("Cancel")],
+                vec![Answer::Ok, Answer::Cancel],
+                Answer::Cancel,
+            ),
+            Buttons::YesNo => (
+                vec![s("Yes"), s("No")],
+                vec![Answer::Yes, Answer::No],
+                Answer::No,
+            ),
+            Buttons::YesNoCancel => (
+                vec![s("Yes"), s("Cancel"), s("No")],
+                vec![Answer::Yes, Answer::Cancel, Answer::No],
+                Answer::Cancel,
+            ),
+            Buttons::Custom(l) => match l.as_slice() {
+                [] => (vec![s("OK")], vec![Answer::Ok], Answer::Ok),
+                [a] => (vec![a.clone()], vec![c(a)], c(a)),
+                [a, b] => (vec![a.clone(), b.clone()], vec![c(a), c(b)], c(b)),
+                [a, b, z, ..] => (
+                    vec![a.clone(), z.clone(), b.clone()],
+                    vec![c(a), c(z), c(b)],
+                    c(z),
+                ),
+            },
+        };
+        match crate::android_native::message(&self.title, &self.text, &labels) {
+            Ok(Some(i)) => answers.get(i).cloned().unwrap_or(dismissed),
+            Ok(None) => dismissed,
+            Err(e) => {
+                crate::android::log(&format!("couldn't show a message box: {e}"));
+                dismissed
+            }
+        }
     }
 }
 
+#[cfg(not(target_os = "android"))]
 fn answer(r: rfd::MessageDialogResult, buttons: &Buttons) -> Answer {
     match r {
         rfd::MessageDialogResult::Ok => match buttons {

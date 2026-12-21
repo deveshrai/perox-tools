@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- JS Pad: code between braces. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b303a"/>
+      <stop offset="1" stop-color="#15181e"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M300 236 Q236 236 236 300 V430 Q236 480 196 512 Q236 544 236 594 V724 Q236 788 300 788" fill="none" stroke="#f7df1e" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M724 236 Q788 236 788 300 V430 Q788 480 828 512 Q788 544 788 594 V724 Q788 788 724 788" fill="none" stroke="#f7df1e" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="392" y="360" width="260" height="34" rx="17" fill="#f7df1e"/><rect x="452" y="436" width="200" height="34" rx="17" fill="#8fb4ff"/><rect x="452" y="512" width="150" height="34" rx="17" fill="#e8eeff"/><rect x="452" y="588" width="210" height="34" rx="17" fill="#8fb4ff"/><rect x="392" y="664" width="120" height="34" rx="17" fill="#f7df1e"/>
+</svg>

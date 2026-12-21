@@ -18,3 +18,4 @@ decision. Supersede it with a new one.
 | [0010](0010-icons.md) | Icons: Lucide SVGs, never emoji | Accepted |
 | [0011](0011-slint-for-user-apps.md) | Slint for user apps; `.slint` is the form format | Accepted |
 | [0012](0012-debugger.md) | Debugging through DAP, with lldb-dap | Accepted |
+| [0013](0013-app-properties.md) | App Properties: one place for an app's identity on every platform | Accepted |

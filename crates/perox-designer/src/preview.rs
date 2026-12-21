@@ -63,12 +63,11 @@ fn install_platform() {
 
 /// The widget style apps get on this OS by default (Slint's "native").
 pub fn native_style() -> &'static str {
-    if cfg!(target_os = "macos") || cfg!(target_os = "ios") {
-        "cupertino"
-    } else if cfg!(target_os = "android") {
-        "material"
-    } else {
-        "fluent"
+    use perox_platform::Os;
+    match perox_platform::OS {
+        Os::MacOs | Os::Ios => "cupertino",
+        Os::Android => "material",
+        Os::Windows | Os::Linux | Os::Other => "fluent",
     }
 }
 
@@ -246,7 +245,19 @@ impl Preview {
             .filter(|d| d.level() == slint_interpreter::DiagnosticLevel::Error)
             .map(|d| {
                 let (line, col) = d.line_column();
-                format!("{line}:{col}: {}", d.message())
+                // In another file (a part the form uses): which one, or the line number
+                // points into the wrong file.
+                match d.source_file().filter(|f| *f != path) {
+                    Some(f) => format!(
+                        "{}:{line}:{col}: {}",
+                        f.file_name().map_or_else(
+                            || f.display().to_string(),
+                            |n| n.to_string_lossy().into_owned()
+                        ),
+                        d.message()
+                    ),
+                    None => format!("{line}:{col}: {}", d.message()),
+                }
             })
             .collect();
         let Some(def) = result.component(component) else {
@@ -330,6 +341,12 @@ impl Preview {
     ) -> Option<&TextureHandle> {
         let window = self.window.clone()?;
         slint::platform::update_timers_and_animations();
+        // No bigger than the GPU takes in one texture (8192 on many): a form zoomed in
+        // far, on a scaled screen, is drawn less sharp rather than failing.
+        let most = ctx.input(|i| i.max_texture_side).max(1) as f32;
+        let scale = scale
+            .min(most / size.x.max(1.0))
+            .min(most / size.y.max(1.0));
         let px = (
             (size.x * scale).round().max(1.0) as u32,
             (size.y * scale).round().max(1.0) as u32,

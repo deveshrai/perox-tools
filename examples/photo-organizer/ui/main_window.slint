@@ -1,0 +1,734 @@
+import { Row, GridRow } from "parts/grid_row.slint";
+import { AlbumItem, AlbumTile } from "parts/album_tile.slint";
+import { Info, InfoRow } from "parts/info_row.slint";
+import { Dup, DupRow } from "parts/dup_row.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { ListView, ScrollView, ComboBox, LineEdit } from "std-widgets.slint";
+// An empty window. Design it in PeroxIDE (Design tab): drag widgets in from the palette.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 760px;
+    out property <length> win_w: self.width;
+    out property <length> win_h: self.height;
+    in-out property <int> page: 0;
+    in-out property <string> toast: "";
+    in property <[Row]> rows: [{ header: true, title: "December 2026", note: "6 photos" }, { photos: [{ id: 1, favorite: true }, { id: 2 }, { id: 3 }, { id: 4 }, { id: 5 }] }, { header: true, title: "November 2026", note: "3 photos" }, { photos: [{ id: 6 }, { id: 7 }, { id: 8 }] }];
+    in property <length> thumb_size: 160px;
+    in-out property <length> scroll_y: 0px;
+    in property <string> lib_title: "Library";
+    in property <string> lib_note: "1,284 photos · 2019–2026";
+    in property <bool> scoped: false;
+    in property <string> busy_note: "";
+    in-out property <bool> picking: false;
+    in property <string> picked_note: "Pick photos";
+    in property <int> picked_count: 0;
+    in property <[AlbumItem]> albums: [{ id: 1, name: "Favourites", count: "24 photos", special: true }, { id: 2, name: "Summer in Lisbon", count: "86 photos" }, { id: 3, name: "Kitchen renovation", count: "41 photos" }];
+    in property <string> albums_note: "2 albums and your favourites";
+    in-out property <bool> viewer: false;
+    in property <image> v_image;
+    in property <string> v_title: "IMG_2041.jpg";
+    in property <string> v_sub: "Saturday, June 4, 2024 · 18:22";
+    in property <string> v_place: "12 of 1,284";
+    in property <bool> v_favorite: false;
+    in property <[Info]> v_info: [{ label: "Camera", value: "Fujifilm X-T5" }, { label: "Exposure", value: "1/250 s · f/2.8 · ISO 200 · 33 mm" }, { label: "Size", value: "6240 × 4160 · 8.1 MB" }];
+    in property <bool> v_has_place: true;
+    in-out property <bool> info_open: true;
+    in-out property <bool> info_sheet: false;
+    in-out property <bool> album_sheet: false;
+    in property <[string]> album_names: ["Summer in Lisbon", "Kitchen renovation"];
+    in-out property <int> album_pick: 0;
+    in-out property <string> new_album: "";
+    in property <[Dup]> dups: [];
+    in property <string> dups_note: "Look for photos that are in the library more than once.";
+    in property <bool> dups_busy: false;
+    in property <[string]> folders: ["~/Pictures"];
+    in property <string> folders_note: "1,284 photos in 1 folder";
+    in property <string> cache_note: "Thumbnails: 84 MB";
+    in-out property <bool> delete_armed: false;
+    callback page_changed(index: int);
+    callback photo_clicked(id: int);
+    callback close_viewer();
+    callback next_photo();
+    callback prev_photo();
+    callback toggle_favorite();
+    callback rotate();
+    callback reveal();
+    callback open_external();
+    callback open_map();
+    callback delete_photo();
+    callback add_to_album();
+    callback album_chosen();
+    callback create_album();
+    callback album_clicked(id: int);
+    callback clear_scope();
+    callback start_picking();
+    callback stop_picking();
+    callback picked_to_album();
+    callback picked_delete();
+    callback remove_from_album();
+    callback find_duplicates();
+    callback dup_toggled(id: int);
+    callback delete_duplicates();
+    callback add_folder();
+    callback remove_folder(index: int);
+    callback import_folder();
+    callback rescan();
+    callback clear_cache();
+    callback load_sample();
+    callback tick();
+    title: "Photo Organizer";
+    preferred-width: 1280px;
+    preferred-height: 820px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #ffffff;
+
+    ticker := Timer {
+        interval: 120ms;
+        running: true;
+        triggered => { root.tick(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    nav := AdaptiveNav {
+        pages: ["Library", "Albums", "Duplicates", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Photos";
+        subtitle: root.lib_note;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/images.svg"), @image-url("images/book-image.svg"), @image-url("images/copy.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #f9fafb;
+        sidebar-foreground: #374151;
+        selected-background: #e0e7ff;
+        selected-foreground: #1e3a8a;
+        accent: #2563eb;
+        sidebar-width: 210px;
+        content-background: #ffffff;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : library := VerticalLayout {
+            padding: root.compact ? 12px : 24px;
+            padding-bottom: 0px;
+            spacing: 10px;
+            HorizontalLayout {
+                spacing: 8px;
+                if root.scoped : scope_back := ActionButton {
+                    icon: @image-url("images/arrow-left.svg");
+                    text: "";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.clear_scope(); }
+                }
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #111827;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: root.lib_title;
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.busy_note != "" ? root.busy_note : root.picking ? root.picked_note : root.lib_note;
+                    }
+                }
+                if !root.picking : HorizontalLayout {
+                    spacing: 8px;
+                    pick_btn := ActionButton {
+                        icon: @image-url("images/square-check.svg");
+                        text: root.compact ? "" : "Select";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.start_picking(); }
+                    }
+                    if !root.scoped : import_btn := ActionButton {
+                        icon: @image-url("images/download.svg");
+                        primary: true;
+                        text: root.compact ? "" : "Import";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.import_folder(); }
+                    }
+                }
+                if root.picking : HorizontalLayout {
+                    spacing: 8px;
+                    pick_album := ActionButton {
+                        enabled: root.picked_count > 0;
+                        icon: @image-url("images/plus.svg");
+                        text: root.compact ? "" : "Add to album";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.picked_to_album(); }
+                    }
+                    if root.scoped : pick_remove := ActionButton {
+                        enabled: root.picked_count > 0;
+                        icon: @image-url("images/x.svg");
+                        text: root.compact ? "" : "Take out";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.remove_from_album(); }
+                    }
+                    pick_delete := ActionButton {
+                        danger: true;
+                        enabled: root.picked_count > 0;
+                        icon: @image-url("images/trash-2.svg");
+                        text: root.delete_armed ? "Press again" : root.compact ? "" : "Delete";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.picked_delete(); }
+                    }
+                    pick_done := ActionButton {
+                        primary: true;
+                        text: "Done";
+                        y: (parent.height - self.height) / 2;
+                        clicked => { root.stop_picking(); }
+                    }
+                }
+            }
+            grid := ListView {
+                content-y <=> root.scroll_y;
+                vertical-stretch: 1;
+                for r in root.rows : grid_row1 := GridRow {
+                    data: r;
+                    picking: root.picking;
+                    size: root.thumb_size;
+                    clicked(id) => { root.photo_clicked(id); }
+                }
+            }
+            if root.rows.length == 0 : VerticalLayout {
+                alignment: center;
+                spacing: 12px;
+                vertical-stretch: 1;
+                Text {
+                    color: #6b7280;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    text: root.scoped ? "Nothing here yet: add photos from the library (Select, then Add to album)." : "No photos yet. Add a folder of photos, or try the sample ones.";
+                    wrap: word-wrap;
+                }
+                if !root.scoped : HorizontalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    empty_add := ActionButton {
+                        icon: @image-url("images/folder-plus.svg");
+                        primary: true;
+                        text: "Add a folder";
+                        clicked => { root.add_folder(); }
+                    }
+                    empty_sample := ActionButton {
+                        icon: @image-url("images/sparkles.svg");
+                        text: "Sample photos";
+                        clicked => { root.load_sample(); }
+                    }
+                }
+            }
+        }
+        if nav.current == 1 : albums_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 12px : 24px;
+                spacing: 18px;
+                width: albums_scroll.visible-width;
+                HorizontalLayout {
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #111827;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "Albums";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.albums_note;
+                        }
+                    }
+                }
+                album_grid := FlexboxLayout {
+                    spacing: 18px;
+                    for a in root.albums : album_tile1 := AlbumTile {
+                        album: a;
+                        width: root.compact ? (album_grid.width - 18px) / 2 : 190px;
+                        clicked(id) => { root.album_clicked(id); }
+                    }
+                }
+            }
+        }
+        if nav.current == 2 : dups_page := VerticalLayout {
+            padding: root.compact ? 12px : 24px;
+            spacing: 14px;
+            HorizontalLayout {
+                spacing: 8px;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        color: #111827;
+                        font-size: root.compact ? 22px : 26px;
+                        font-weight: 700;
+                        overflow: elide;
+                        text: "Duplicates";
+                    }
+                    Text {
+                        color: #6b7280;
+                        font-size: 13px;
+                        overflow: elide;
+                        text: root.dups_note;
+                    }
+                }
+                dup_find := ActionButton {
+                    enabled: !root.dups_busy;
+                    icon: @image-url("images/search-check.svg");
+                    text: root.dups_busy ? "Looking…" : "Look for copies";
+                    y: (parent.height - self.height) / 2;
+                    clicked => { root.find_duplicates(); }
+                }
+            }
+            Rectangle {
+                background: #ffffff;
+                border-color: #e5e7eb;
+                border-radius: 12px;
+                border-width: 1px;
+                vertical-stretch: 1;
+                list_view1 := ListView {
+                    for d in root.dups : dup_row1 := DupRow { dup: d; toggled(id) => { root.dup_toggled(id); } }
+                }
+            }
+            if root.dups.length > 0 : HorizontalLayout {
+                alignment: end;
+                dup_delete := ActionButton {
+                    danger: true;
+                    icon: @image-url("images/trash-2.svg");
+                    text: "Move the unticked to the trash";
+                    clicked => { root.delete_duplicates(); }
+                }
+            }
+        }
+        if nav.current == 3 : set_scroll := ScrollView {
+            VerticalLayout {
+                alignment: start;
+                padding: root.compact ? 12px : 24px;
+                spacing: 16px;
+                width: set_scroll.visible-width;
+                HorizontalLayout {
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #111827;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            overflow: elide;
+                            text: "Settings";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.folders_note;
+                        }
+                    }
+                }
+                folders_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Your photo folders";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            text: "The library shows every photo in these folders and the folders inside them: JPEG, PNG, WebP, GIF, TIFF, BMP. Nothing is moved or changed; albums and favourites are kept by the app.";
+                            wrap: word-wrap;
+                        }
+                        VerticalLayout {
+                            spacing: 6px;
+                            for f[i] in root.folders : HorizontalLayout {
+                                spacing: 8px;
+                                Text {
+                                    color: #111827;
+                                    font-size: 13px;
+                                    horizontal-stretch: 1;
+                                    overflow: elide;
+                                    text: f;
+                                    vertical-alignment: center;
+                                }
+                                action_button1 := ActionButton {
+                                    icon: @image-url("images/x.svg");
+                                    text: "";
+                                    clicked => { root.remove-folder(i); }
+                                }
+                            }
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            add_folder_btn := ActionButton {
+                                icon: @image-url("images/folder-plus.svg");
+                                text: "Add a folder";
+                                clicked => { root.add_folder(); }
+                            }
+                            rescan_btn := ActionButton {
+                                icon: @image-url("images/refresh-cw.svg");
+                                text: "Look again";
+                                clicked => { root.rescan(); }
+                            }
+                            import_btn2 := ActionButton {
+                                icon: @image-url("images/download.svg");
+                                text: "Import from a card or folder";
+                                clicked => { root.import_folder(); }
+                            }
+                        }
+                    }
+                }
+                cache_card := Rectangle {
+                    background: #ffffff;
+                    border-color: #e5e7eb;
+                    border-radius: 14px;
+                    border-width: 1px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 18px;
+                        spacing: 12px;
+                        Text {
+                            color: #111827;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Thumbnails";
+                        }
+                        Text {
+                            color: #6b7280;
+                            font-size: 13px;
+                            text: root.cache_note;
+                        }
+                        FlexboxLayout {
+                            spacing: 8px;
+                            cache_btn := ActionButton {
+                                icon: @image-url("images/trash-2.svg");
+                                text: "Clear them";
+                                clicked => { root.clear_cache(); }
+                            }
+                            sample_btn := ActionButton {
+                                icon: @image-url("images/sparkles.svg");
+                                text: "Add sample photos";
+                                clicked => { root.load_sample(); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.viewer : viewer_box := Rectangle {
+        background: #000000;
+        keys := FocusScope {
+            height: parent.height;
+            width: parent.width;
+            key-pressed(event) => { if event.text == Key.LeftArrow { root.prev-photo(); return accept; } if event.text == Key.RightArrow { root.next-photo(); return accept; } if event.text == Key.Escape { root.close-viewer(); return accept; } if event.text == "f" { root.toggle-favorite(); return accept; } if event.text == "i" { if root.compact { root.info-sheet = !root.info-sheet; } else { root.info-open = !root.info-open; } return accept; } return reject; }
+            init => { self.focus(); }
+            HorizontalLayout {
+                height: parent.height;
+                width: parent.width;
+                x: 0;
+                y: 0;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    HorizontalLayout {
+                        height: 56px + root.safe-area-insets.top;
+                        padding: 10px;
+                        padding-top: 10px + root.safe-area-insets.top;
+                        spacing: 8px;
+                        v_close := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/x.svg");
+                            text: "";
+                            clicked => { root.close_viewer(); }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            Text {
+                                color: #ffffff;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                                text: root.v_title;
+                            }
+                            Text {
+                                color: #9ca3af;
+                                font-size: 11px;
+                                overflow: elide;
+                                text: root.v_sub;
+                            }
+                        }
+                        v_fav := ActionButton {
+                            background: root.v_favorite ? #f43f5e : #ffffff1a;
+                            dark: true;
+                            icon: @image-url("images/heart.svg");
+                            text: "";
+                            clicked => { root.toggle_favorite(); }
+                        }
+                        v_rotate := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/rotate-cw.svg");
+                            text: "";
+                            clicked => { root.rotate(); }
+                        }
+                        v_album := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/plus.svg");
+                            text: "";
+                            clicked => { root.add_to_album(); }
+                        }
+                        v_info := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/info.svg");
+                            text: "";
+                            clicked => { if root.compact { root.info-sheet = !root.info-sheet; } else { root.info-open = !root.info-open; } }
+                        }
+                        v_delete := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: "";
+                            clicked => { root.delete_photo(); }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        image1 := Image {
+                            height: parent.height;
+                            image-fit: contain;
+                            source: root.v_image;
+                            width: parent.width;
+                        }
+                        touch_area1 := TouchArea {
+                            width: parent.width / 3;
+                            x: 0;
+                            clicked => { root.prev_photo(); }
+                        }
+                        touch_area2 := TouchArea {
+                            width: parent.width / 3;
+                            x: parent.width * 2 / 3;
+                            clicked => { root.next_photo(); }
+                        }
+                        if !root.compact : Rectangle {
+                            background: #ffffff1a;
+                            border-radius: 20px;
+                            height: 40px;
+                            width: 40px;
+                            x: 12px;
+                            y: (parent.height - self.height) / 2;
+                            image2 := Image {
+                                colorize: #ffffff;
+                                height: 22px;
+                                source: @image-url("images/chevron-left.svg");
+                                width: 22px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                        if !root.compact : Rectangle {
+                            background: #ffffff1a;
+                            border-radius: 20px;
+                            height: 40px;
+                            width: 40px;
+                            x: parent.width - 52px;
+                            y: (parent.height - self.height) / 2;
+                            image3 := Image {
+                                colorize: #ffffff;
+                                height: 22px;
+                                source: @image-url("images/chevron-right.svg");
+                                width: 22px;
+                                x: (parent.width - self.width) / 2;
+                                y: (parent.height - self.height) / 2;
+                            }
+                        }
+                        if root.info_sheet && root.compact : info_sheet_box := Rectangle {
+                            background: #111111f0;
+                            border-radius: 16px;
+                            height: min(self.preferred-height, parent.height * 0.7);
+                            width: parent.width;
+                            x: 0;
+                            y: parent.height - self.height;
+                            touch_area3 := TouchArea { }
+                            VerticalLayout {
+                                alignment: start;
+                                padding: 18px;
+                                spacing: 12px;
+                                HorizontalLayout {
+                                    Text {
+                                        color: #ffffff;
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        horizontal-stretch: 1;
+                                        text: "Details";
+                                        vertical-alignment: center;
+                                    }
+                                    v_sheet_close := ActionButton {
+                                        dark: true;
+                                        icon: @image-url("images/x.svg");
+                                        text: "";
+                                        clicked => { root.info-sheet = false; }
+                                    }
+                                }
+                                for i in root.v_info : info_row1 := InfoRow { info: i; }
+                                FlexboxLayout {
+                                    spacing: 8px;
+                                    if root.v_has_place : v_map2 := ActionButton {
+                                        dark: true;
+                                        icon: @image-url("images/external-link.svg");
+                                        text: "Map";
+                                        clicked => { root.open_map(); }
+                                    }
+                                    v_open2 := ActionButton {
+                                        dark: true;
+                                        icon: @image-url("images/external-link.svg");
+                                        text: "Open in another app";
+                                        clicked => { root.open_external(); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        color: #9ca3af;
+                        font-size: 11px;
+                        height: 28px + root.safe-area-insets.bottom;
+                        horizontal-alignment: center;
+                        text: root.v_place;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.info_open && !root.compact : Rectangle {
+                    background: #111111;
+                    width: 300px;
+                    VerticalLayout {
+                        alignment: start;
+                        padding: 20px;
+                        spacing: 14px;
+                        Text {
+                            color: #ffffff;
+                            font-size: 15px;
+                            font-weight: 700;
+                            text: "Details";
+                        }
+                        for i in root.v_info : info_row2 := InfoRow { info: i; }
+                        HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            if root.v_has_place : v_map := ActionButton {
+                                dark: true;
+                                icon: @image-url("images/external-link.svg");
+                                text: "Map";
+                                clicked => { root.open_map(); }
+                            }
+                            v_reveal := ActionButton {
+                                dark: true;
+                                icon: @image-url("images/folder-open.svg");
+                                text: "Show in folder";
+                                clicked => { root.reveal(); }
+                            }
+                        }
+                        v_open := ActionButton {
+                            dark: true;
+                            icon: @image-url("images/external-link.svg");
+                            text: "Open in another app";
+                            clicked => { root.open_external(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.album_sheet : album_scrim := Rectangle {
+        background: #11182766;
+        touch_area4 := TouchArea { clicked => { root.album-sheet = false; } }
+        Rectangle {
+            background: #ffffff;
+            border-radius: 16px;
+            height: self.preferred-height;
+            width: min(parent.width - 24px, 400px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            touch_area5 := TouchArea { }
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+                Text {
+                    color: #111827;
+                    font-size: 18px;
+                    font-weight: 700;
+                    text: "Add to an album";
+                }
+                if root.album_names.length > 0 : combo_box1 := ComboBox {
+                    current-index <=> root.album_pick;
+                    model: root.album_names;
+                }
+                if root.album_names.length > 0 : album_ok := ActionButton {
+                    primary: true;
+                    text: "Add";
+                    clicked => { root.album_chosen(); }
+                }
+                Rectangle {
+                    background: #e5e7eb;
+                    height: 1px;
+                }
+                Text {
+                    color: #6b7280;
+                    font-size: 12px;
+                    font-weight: 600;
+                    text: "Or a new album";
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    line_edit1 := LineEdit {
+                        horizontal-stretch: 1;
+                        placeholder-text: "Name";
+                        text <=> root.new_album;
+                        accepted(text) => { root.create_album(); }
+                    }
+                    album_new := ActionButton {
+                        icon: @image-url("images/plus.svg");
+                        text: "Make it";
+                        clicked => { root.create_album(); }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #111827;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

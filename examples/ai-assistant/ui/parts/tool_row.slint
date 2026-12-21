@@ -1,0 +1,49 @@
+import { VerticalBox, Switch } from "std-widgets.slint";
+
+export struct ToolInfo { name: string, detail: string, source: string, enabled: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component ToolRow inherits Rectangle {
+    in property <ToolInfo> tool: { name: "calculator", detail: "Works out arithmetic exactly", source: "built in", enabled: true };
+    callback toggled(on: bool);
+    min-height: 48px;
+
+    row := HorizontalLayout {
+        padding-bottom: 4px;
+        padding-top: 4px;
+        spacing: 10px;
+        texts := VerticalLayout {
+            alignment: center;
+            horizontal-stretch: 1;
+            spacing: 2px;
+            name_row := HorizontalLayout {
+                spacing: 6px;
+                Text {
+                    color: #e7e9f0;
+                    font-family: "Menlo";
+                    font-size: 12px;
+                    font-weight: 700;
+                    text: root.tool.name;
+                }
+                Text {
+                    color: #6f7790;
+                    font-size: 10px;
+                    text: root.tool.source;
+                    vertical-alignment: center;
+                }
+            }
+            Text {
+                color: #a9afc2;
+                font-size: 11px;
+                text: root.tool.detail;
+                wrap: word-wrap;
+            }
+        }
+        sw := Switch {
+            checked: root.tool.enabled;
+            height: 22px;
+            y: (parent.height - self.height) / 2;
+            toggled => { root.toggled(self.checked); }
+        }
+    }
+}

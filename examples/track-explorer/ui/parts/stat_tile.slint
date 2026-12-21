@@ -1,0 +1,38 @@
+export struct Stat { label: string, value: string, unit: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component StatTile inherits Rectangle {
+    in property <Stat> stat: { label: "Distance", value: "12.4", unit: "km" };
+    background: #ffffff;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #e5e7eb;
+
+    VerticalLayout {
+        padding: 12px;
+        spacing: 4px;
+        Text {
+            color: #6b7280;
+            font-size: 11px;
+            font-weight: 600;
+            overflow: elide;
+            text: root.stat.label;
+        }
+        HorizontalLayout {
+            alignment: start;
+            spacing: 4px;
+            Text {
+                color: #111827;
+                font-size: 20px;
+                font-weight: 700;
+                text: root.stat.value;
+                vertical-alignment: bottom;
+            }
+            Text {
+                color: #6b7280;
+                font-size: 12px;
+                text: root.stat.unit;
+                vertical-alignment: bottom;
+            }
+        }
+    }
+}

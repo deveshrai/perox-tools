@@ -24,7 +24,88 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Name and version of the running PeroxIDE, and whether a project is open.",
+      "description": "How Run installs apps on Android (`installer` or `adb`), the device it runs them on (null: this one), and the devices with Wireless debugging on found on the network: `connect` ones can be run on once paired, `pairing` ones have their pairing dialog open.",
+      "id": "android.devices",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Android Devices"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Shows the Android Devices window: how Run installs apps (Android's installer or Wireless debugging), which device it runs them on, and pairing with a device's code.",
+      "id": "android.devices_window",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Android Devices…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "How Run installs an app on Android: `installer` (Android's installer screens, the default) or `adb` (Wireless debugging: installed and started directly; pair first). `device`: the Wireless debugging name of the device to run on (from android.devices), or null for this device.",
+      "id": "android.install_with",
+      "params": {
+        "properties": {
+          "device": {
+            "description": "A device's name from android.devices; null: this device",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "enum": [
+              "installer",
+              "adb"
+            ]
+          }
+        },
+        "required": [
+          "method"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Choose How Run Installs Apps"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Pairs PeroxIDE with a device for Wireless debugging, with the six-digit code its \"Pair device with pairing code\" dialog shows; Run then installs over adb (`android.install_with` switches back). `address` (host:port, as the dialog shows it) is needed only when more than one device is waiting to pair.",
+      "id": "android.pair",
+      "params": {
+        "properties": {
+          "address": {
+            "description": "The pairing address the device shows (host:port)",
+            "type": "string"
+          },
+          "code": {
+            "description": "The six digits",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Pair with an Android Device"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Name and version of the running PeroxIDE, whether a project is open, and whether its toolchain is ready (on Android it's unpacked once after installing or updating; until then builds wait).",
       "id": "app.info",
       "params": {
         "properties": {},
@@ -33,6 +114,19 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "About This IDE"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "How this system does the basics the IDE and its apps depend on: the OS (macos, windows, linux, android), the executable suffix, the shell commands run in, how commands are chained, the shortcut modifier (Cmd or Ctrl), whether there are native file dialogs, whether the executable bit and read-only files matter, and whether file names ignore case.",
+      "id": "app.platform",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Platform Facts"
     },
     {
       "access": "execute",
@@ -102,7 +196,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files. Review the result with git.diff.",
+      "description": "Saves all files and runs `cargo clippy --fix`, which applies the lints' machine-applicable suggestions to the files, in a git repository or not. Review the result with git.diff (or Undo in each file).",
       "id": "build.clippy_fix",
       "params": {
         "properties": {},
@@ -111,6 +205,28 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Apply Clippy Fixes"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Saves a copy of a package Package App made (by default the last one; an APK on Android) where you choose: on Android, Android's own picker (Downloads, a cloud drive, a USB stick); elsewhere, the Save dialog. With `to`, copies it there directly.",
+      "id": "build.export",
+      "params": {
+        "properties": {
+          "file": {
+            "description": "The package (default: the first file the last Package App made)",
+            "type": "string"
+          },
+          "to": {
+            "description": "Where to copy it (a file path; an agent's must be in the project). Without it, asks the person where; agents must give it",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Export Package…"
     },
     {
       "access": "execute",
@@ -160,12 +276,12 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
+      "description": "Makes installable packages of the app: a release build (`cargo build --release`), then, by default, what this OS makes: a .app and .dmg on macOS, a .deb (and an AppImage if appimagetool is installed) on Linux, an .msi (if WiX is installed) and a .zip on Windows; `apk` (also on a Mac, with the Android NDK) an Android APK. A console program gets a .zip of the program (and a .deb on Linux, an .msi that puts it on PATH on Windows). Into target/peroxide/package. Name, identifier, publisher and icon come from [package.metadata.peroxide] in Cargo.toml. Signs and notarizes on macOS when PEROX_MACOS_SIGN_IDENTITY / PEROX_MACOS_NOTARY_PROFILE are set.",
       "id": "build.package",
       "params": {
         "properties": {
           "formats": {
-            "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`); default: every one this system can make",
+            "description": "Which packages to make (`app`, `dmg`, `deb`, `appimage`, `msi`, `zip`, `apk`); default: every one this system can make",
             "items": {
               "enum": [
                 "app",
@@ -173,7 +289,8 @@
                 "deb",
                 "appimage",
                 "msi",
-                "zip"
+                "zip",
+                "apk"
               ],
               "type": "string"
             },
@@ -189,6 +306,24 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Package App…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Makes an Android APK of the app (64-bit ARM phones and tablets, Android 11 and later) on a Mac (not yet on Windows or Linux): builds the app's library for aarch64-linux-android with the Android NDK (the newest installed, 30 or later; from ANDROID_NDK_HOME or the SDK's ndk folder), strips it, and packages it signed with this computer's app key, into target/peroxide/package. `build.package` with `formats: [\"apk\"]` does the same.",
+      "id": "build.package_android",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Package for Android (APK)"
     },
     {
       "access": "execute",
@@ -214,7 +349,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.",
+      "description": "Desktop only. Runs the app (`cargo run`) and saves a PNG of its main window once it has settled (`delay_ms`, default 1500), then closes it: what the running app really looks like, data and all. Works with apps whose window is connected with perox-ui's generated `connect`. `out` (inside the project; default target/peroxide/screenshots/app.png); `args` are passed to the program. When build.status shows it finished, the PNG is there.",
       "id": "build.snapshot",
       "params": {
         "properties": {
@@ -257,7 +392,7 @@
     {
       "access": "execute",
       "agents": true,
-      "description": "Stops the running cargo command and the program it started.",
+      "description": "Stops the running cargo command and the program it started, or the console program Run started in the terminal (with Ctrl+C).",
       "id": "build.stop",
       "params": {
         "properties": {},
@@ -279,6 +414,19 @@
       "shortcut": "Ctrl+Shift+T",
       "shortcut_mac": "⇧⌘T",
       "title": "Run Tests"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Removes old builds from the apps' shared build folder (each package's few newest stay), and on Android keeps PeroxIDE with its caches within 8 GB. Runs by itself after every build; returns what it removed and what's taken now.",
+      "id": "build.tidy_cache",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Tidy Build Cache"
     },
     {
       "access": "edit",
@@ -735,6 +883,31 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Puts an icon from PeroxIDE's library (designer.icons) beside the .slint file, as images/<name>.svg in black lines, and returns the `@image-url(...)` expression for `source` or `icon`. Recolour it in the form with `colorize` on an Image.",
+      "id": "designer.add_icon",
+      "params": {
+        "properties": {
+          "name": {
+            "description": "The icon's name, from designer.icons (`wallet`)",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Add Icon"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Adds a .slint component library to the project (library-paths in ui/slint-project.json): a .slint file (import { X } from \"@name\") or a folder (import { X } from \"@name/file.slint\"). Its components appear in the palette and designer.components; the build and the preview find them.",
       "id": "designer.add_library",
       "params": {
@@ -789,12 +962,16 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".",
+      "description": "Adds an element to a component (in the editor, unsaved), importing it from std-widgets.slint if needed. Kinds: VerticalBox HorizontalBox GridBox Rectangle GroupBox TabWidget Tab ScrollView Text Button LineEdit TextEdit CheckBox Switch ComboBox SpinBox Slider ProgressIndicator Spinner StandardListView StandardTableView Path Image TouchArea; Canvas (an Image the Rust code draws into with perox_ui::canvas: declares <id>_image, <id>_width/<id>_height and callback <id>_resized(), wired to redraw on resize); ToolBar (a HorizontalBox named toolbar, for buttons that run actions: see designer.use_action); menus: MenuBar (in a Window, goes first) Menu (title) MenuItem (title, shortcut: \"@keys(Control + O)\", event activated) MenuSeparator ContextMenuArea (its Menu goes first, then the content it covers); non-visual: Timer (interval: \"500ms\", running, event triggered; goes at the top of the root); responsive (the form's sizes, see designer.size): AdaptiveNav (a sidebar on a wide window, a tab bar or menu on a narrow one; copies parts/adaptive_nav.slint into the project and adds a page per name, shown by `if nav.current == i`), ListAndDetails (a list beside its details, one at a time with Back on a narrow window; declares show-details and makes the form responsive if it isn't). Or any component (other std-widgets ones are imported too; the project's own and its libraries' are imported from their files). In a component, kind \"@children\" marks where the elements forms put inside it go. Property values are .slint expressions: \"\\\"Hello\\\"\", \"12px\", \"true\", \"#ff8800\", \"[\\\"a\\\", \\\"b\\\"]\".",
       "id": "designer.add_widget",
       "params": {
         "properties": {
           "component": {
             "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "header": {
+            "description": "Repeat it or show it only sometimes, from the start (as designer.set_header): `for t in root.items`, `if root.show`. Its properties can then use the loop's names (`t.name`), and it can go where only a `for` may (a ListView).",
             "type": "string"
           },
           "id": {
@@ -1046,6 +1223,41 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Declares a struct type in the .slint file: `export struct Row { id: int, name: string }`, the shape of one item of a list or table that the Rust code fills in (as `[Row]` properties), and that the generated Rust gets as a struct. Declaring one that exists replaces its fields. Other forms that use it in a property get it imported (designer.declare_property).",
+      "id": "designer.declare_struct",
+      "params": {
+        "properties": {
+          "fields": {
+            "description": "Its fields as [name, type] pairs: [[\"id\", \"int\"], [\"payee\", \"string\"], [\"color\", \"color\"]]",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "name": {
+            "description": "The type's name, capitalised: `Transaction`",
+            "type": "string"
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Declare Struct"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Makes an element's property readable and writable from Rust: names the element if needed and declares `in-out property <type> <id>_<prop> <=> <id>.<prop>;`, so the generated component gets get_<id>_<prop>() and set_<id>_<prop>(). With expose: false, removes that declaration.",
       "id": "designer.expose",
       "params": {
@@ -1116,6 +1328,30 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Go to Element Handler"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "Searches the icon library that comes with PeroxIDE: all of Lucide (1,539 line icons, ISC licence), by name and by the words each is tagged with (`money` finds `wallet`). designer.add_icon puts one in the app.",
+      "id": "designer.icons",
+      "params": {
+        "properties": {
+          "limit": {
+            "default": 40,
+            "maximum": 2000,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "query": {
+            "description": "Words to look for (`chevron left`, `money`); empty lists them all",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Find Icons"
     },
     {
       "access": "edit",
@@ -1311,6 +1547,83 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Remove Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Renames an element (its id), as the inspector's Name field does: the callbacks its events call and the properties bound to it that carry its old name (`button1_clicked`, `line_edit1_text`, a 3D View's wiring) are renamed with it, in the form and in the project's Rust code (handler methods, get_/set_…). Names you chose, and ones already taken, stay. `name`: the new id (null removes it).",
+      "id": "designer.rename",
+      "params": {
+        "properties": {
+          "component": {
+            "description": "The component in the file (default: its main window)",
+            "type": "string"
+          },
+          "name": {
+            "description": "The new id",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "widget": {
+            "description": "Element id, or a path like #0.1 (# is the component root)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Rename Element"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "After a form's declarations were renamed (callbacks, properties), renames their uses in the project's Rust files: handler methods, on_/invoke_, get_/set_, a 3D View's _view(). Whole names only, outside strings and comments; files are left open with the change unsaved (Undo in each takes it back). The inspector's Name field does this itself.",
+      "id": "designer.rename_in_code",
+      "params": {
+        "properties": {
+          "callbacks": {
+            "description": "[[old, new], …] Slint callback names",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          },
+          "form": {
+            "description": "Component, e.g. MainWindow",
+            "type": "string"
+          },
+          "properties": {
+            "description": "[[old, new], …] Slint property names",
+            "items": {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "form"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Rename in Code"
     },
     {
       "access": "read",
@@ -1610,7 +1923,7 @@
     {
       "access": "edit",
       "agents": true,
-      "description": "Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes.",
+      "description": "Sets an element property to a .slint expression (\"\\\"text\\\"\", \"12px\", \"true\", \"center\", \"root.width / 2\"), or removes it when value is null. Only that value's text changes. On a responsive form (see designer.size), `size` sets it for one window size: `compact` writes `root.compact ? value : wide value`, `wide` changes the wide side and keeps a compact one; null at `compact` drops the compact value.",
       "id": "designer.set_property",
       "params": {
         "properties": {
@@ -1624,6 +1937,14 @@
           },
           "path": {
             "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "size": {
+            "description": "On a responsive form: the window size the value is for (default: every size, as written)",
+            "enum": [
+              "wide",
+              "compact"
+            ],
             "type": "string"
           },
           "value": {
@@ -1646,6 +1967,35 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Set Element Property"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The window size a responsive form is previewed and edited at, as the Wide / Compact buttons in the designer's toolbar. At `compact` the form shows at a phone's width, and property changes made in the designer apply at that size only (written as `root.compact ? compact : wide`); at `wide` they apply to every size unless changed for compact. Without `size`, says which it is. A form is responsive when its root has `out property <bool> compact: self.width < 720px;` (add it with designer.declare_property, or the toolbar's Make responsive).",
+      "id": "designer.size",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          },
+          "size": {
+            "description": "The size to switch to",
+            "enum": [
+              "wide",
+              "compact"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Design for Size"
     },
     {
       "access": "edit",
@@ -1691,7 +2041,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks. Also lists syntax errors and the preview's compile errors.",
+      "description": "A .slint file's components, and the designed one as a tree: each element's kind, id, path (#0.1), properties (as .slint expressions) and callbacks; which element is selected in the designer. Also lists syntax errors and the preview's compile errors.",
       "id": "designer.tree",
       "params": {
         "properties": {
@@ -1786,6 +2136,136 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Copies the selection (text, or the designer's selected elements as .slint) to the clipboard.",
+      "id": "edit.copy",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+C",
+      "shortcut_mac": "⌘C",
+      "title": "Copy"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Cuts the selection (text, or the designer's selected elements) to the clipboard.",
+      "id": "edit.cut",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+X",
+      "shortcut_mac": "⌘X",
+      "title": "Cut"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Deletes the selection: text after the cursor, or the designer's selected elements.",
+      "id": "edit.delete",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Delete",
+      "shortcut_mac": "Delete",
+      "title": "Delete"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "In the form designer, copies the selected elements in place. In the code editor, adds the next occurrence of the selection to the selections.",
+      "id": "edit.duplicate",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+D",
+      "shortcut_mac": "⌘D",
+      "title": "Duplicate"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Opens the code editor's find bar.",
+      "id": "edit.find",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+F",
+      "shortcut_mac": "⌘F",
+      "title": "Find…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Goes to the next match of the find bar's text.",
+      "id": "edit.find_next",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "F3",
+      "shortcut_mac": "F3",
+      "title": "Find Next"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Goes to the previous match of the find bar's text.",
+      "id": "edit.find_previous",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Shift+F3",
+      "shortcut_mac": "⇧F3",
+      "title": "Find Previous"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Indents the selected lines in the code editor.",
+      "id": "edit.indent",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+CloseBracket",
+      "shortcut_mac": "⌘]",
+      "title": "Indent"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Outdents the selected lines in the code editor.",
+      "id": "edit.outdent",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+OpenBracket",
+      "shortcut_mac": "⌘[",
+      "title": "Outdent"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Pastes the clipboard's text: into the code editor or a text field at the cursor, or as elements into the designer's selection.",
+      "id": "edit.paste",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+V",
+      "shortcut_mac": "⌘V",
+      "title": "Paste"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Redoes the last undone edit in a file (default: the active one).",
       "id": "edit.redo",
       "params": {
@@ -1797,9 +2277,48 @@
         },
         "type": "object"
       },
-      "shortcut": null,
-      "shortcut_mac": null,
+      "shortcut": "Ctrl+Shift+Z",
+      "shortcut_mac": "⇧⌘Z",
       "title": "Redo"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Opens the code editor's find bar with replacing.",
+      "id": "edit.replace",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Alt+F",
+      "shortcut_mac": "⌥⌘F",
+      "title": "Replace…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Selects all the text, or in the form designer every element beside the selected one.",
+      "id": "edit.select_all",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+A",
+      "shortcut_mac": "⌘A",
+      "title": "Select All"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Comments out the selected lines in the code editor, or uncomments them.",
+      "id": "edit.toggle_comment",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": "Ctrl+Slash",
+      "shortcut_mac": "⌘/",
+      "title": "Toggle Comment"
     },
     {
       "access": "edit",
@@ -1815,8 +2334,8 @@
         },
         "type": "object"
       },
-      "shortcut": null,
-      "shortcut_mac": null,
+      "shortcut": "Ctrl+Z",
+      "shortcut_mac": "⌘Z",
       "title": "Undo"
     },
     {
@@ -1888,7 +2407,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "What the active editor's completion popup offers right now, best first (empty if closed). Completions arrive a moment after typing.",
+      "description": "What the active editor's completion popup offers right now, best first (empty if closed), and which one is selected (Enter or Tab takes it). Completions arrive a moment after typing.",
       "id": "editor.completions",
       "params": {
         "properties": {
@@ -2160,6 +2679,40 @@
       "shortcut": "Ctrl+W",
       "shortcut_mac": "⌘W",
       "title": "Close Editor"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes a new, empty file in the project (its folder too, if needed) and opens it in the editor. Fails if the file is there already. For a window, dialog or component, use form.new: it writes the form and exports it.",
+      "id": "file.new",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "File path, relative to the project root or absolute.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "path"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New File"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "file.new_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "New File…"
     },
     {
       "access": "read",
@@ -2477,6 +3030,45 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "Fetch"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Sets the name and email git puts on commits, for every project on this device (git config --global user.name and user.email). Commits fail without them.",
+      "id": "git.identity",
+      "params": {
+        "properties": {
+          "email": {
+            "description": "Your email",
+            "type": "string"
+          },
+          "name": {
+            "description": "Your name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set Name and Email for Commits"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Makes the project folder a git repository (branch `main`), so Source Control and the git commands work. Nothing is committed. Refused if the project is in a repository already.",
+      "id": "git.init",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Make a Git Repository"
     },
     {
       "access": "read",
@@ -2948,6 +3540,67 @@
       "title": "List Problems"
     },
     {
+      "access": "execute",
+      "agents": true,
+      "description": "Stops the clone going on and removes the folder it was making.",
+      "id": "project.cancel_clone",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Cancel Cloning"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "Opens a picker for the app's icon (App Properties' Choose…).",
+      "id": "project.choose_icon",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Choose the App's Icon…"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "How the clone project.open_github started is going: `running` with git's last progress line, else how the last one ended (`opened` folder, `error`, or `cancelled`).",
+      "id": "project.clone_status",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Clone Status"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The app's properties, used by every platform's package: name, version, description, publisher, copyright, category, identifier and icon; macOS { bundle_id, minimum_system_version }; Android { package, version_code, permissions }. From Cargo.toml ([package], [package.metadata.peroxide]). From the menu, opens the App Properties page to edit them.",
+      "id": "project.details",
+      "params": {
+        "properties": {
+          "open": {
+            "description": "Also show the App Properties page (what the menu does)",
+            "type": "boolean"
+          },
+          "path": {
+            "description": "The app's folder, in a workspace (default: the project, else the package of the file being edited)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "App Properties…"
+    },
+    {
       "access": "read",
       "agents": true,
       "description": "Files in the project (relative paths), respecting .gitignore and skipping target/.",
@@ -2965,6 +3618,24 @@
       "shortcut": null,
       "shortcut_mac": null,
       "title": "List Project Files"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Writes ui/images/app-icon.svg: the app name's first letter on a colour from the name. Refuses to replace an icon that wasn't made this way. Then set it with project.set_details { icon }.",
+      "id": "project.generate_icon",
+      "params": {
+        "properties": {
+          "path": {
+            "description": "The app's folder (default: as project.details)",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Make the App's Icon from Its Name"
     },
     {
       "access": "read",
@@ -2992,9 +3663,11 @@
           },
           "template": {
             "default": "starter",
-            "description": "The template: `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`",
+            "description": "The template: `empty` (an empty window), `starter`, `document`, `records`, `dashboard`, `drawing`, `folder-report` or `console`",
             "enum": [
+              "empty",
               "starter",
+              "responsive",
               "document",
               "records",
               "dashboard",
@@ -3060,6 +3733,182 @@
       "shortcut": "Ctrl+O",
       "shortcut_mac": "⌘O",
       "title": "Open Project…"
+    },
+    {
+      "access": "execute",
+      "agents": true,
+      "description": "Clones a GitHub repository with the user's own git (its credential helper or SSH keys sign in to private ones; nothing is asked for or stored) into `dest`/<repo>, then opens it as the project, PeroxIDE app or not. `url`: https://github.com/owner/repo (a /tree/<branch>, /commit/<sha> or /releases/tag/<tag> link checks that out), github.com/owner/repo, owner/repo or git@github.com:owner/repo.git. If that folder is already a clone of the repository it's opened as it is. Runs in the background: project.clone_status follows it.",
+      "id": "project.open_github",
+      "params": {
+        "properties": {
+          "dest": {
+            "description": "The folder to clone into (absolute; the repository gets its own folder inside it). Default: where new apps go, else ~/Projects",
+            "type": "string"
+          },
+          "ref": {
+            "description": "A branch, tag or commit to check out (default: the link's, else the repository's default branch)",
+            "type": "string"
+          },
+          "shallow": {
+            "description": "The latest version only, without history (faster); default false",
+            "type": "boolean"
+          },
+          "url": {
+            "description": "The repository link",
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open from GitHub"
+    },
+    {
+      "access": "edit",
+      "agents": false,
+      "description": "",
+      "id": "project.open_github_dialog",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open from GitHub…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Copies a sample app (see project.samples) into your projects folder (Projects in PeroxIDE's storage on Android, Documents/PeroxIDE elsewhere, or PeroxIDE in your home folder when Documents is in OneDrive; or `path`) and opens it. A copy already there is opened as it is.",
+      "id": "project.open_sample",
+      "params": {
+        "properties": {
+          "name": {
+            "description": "The sample, e.g. barista",
+            "type": "string"
+          },
+          "path": {
+            "description": "Where to put the copy (absolute; default: the projects folder/<name>)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open Sample App"
+    },
+    {
+      "access": "read",
+      "agents": true,
+      "description": "The sample apps installed with PeroxIDE (name, title, what it is), which project.open_sample opens. From the menu, shows them to pick from.",
+      "id": "project.samples",
+      "params": {
+        "properties": {},
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Open Sample…"
+    },
+    {
+      "access": "edit",
+      "agents": true,
+      "description": "Changes the app's properties in Cargo.toml, keeping the rest of the file (comments too). Takes any of project.details' fields: display_name, version (three numbers), description, identifier, publisher, copyright, category, icon (a path in the project), macos { bundle_id, minimum_system_version }, android { package, version_code, permissions }. Checked first; nothing is written if any is wrong. The icon also becomes the main form's window icon.",
+      "id": "project.set_details",
+      "params": {
+        "properties": {
+          "android": {
+            "properties": {
+              "package": {
+                "type": "string"
+              },
+              "permissions": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "version_code": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "category": {
+            "enum": [
+              "",
+              "business",
+              "developer-tools",
+              "education",
+              "entertainment",
+              "finance",
+              "games",
+              "graphics-design",
+              "health-fitness",
+              "lifestyle",
+              "music",
+              "news",
+              "photography",
+              "productivity",
+              "reference",
+              "social-networking",
+              "utilities",
+              "video",
+              "weather"
+            ],
+            "type": "string"
+          },
+          "copyright": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "display_name": {
+            "type": "string"
+          },
+          "icon": {
+            "type": "string"
+          },
+          "identifier": {
+            "type": "string"
+          },
+          "macos": {
+            "properties": {
+              "bundle_id": {
+                "type": "string"
+              },
+              "minimum_system_version": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "path": {
+            "description": "The app's folder (default: as project.details)",
+            "type": "string"
+          },
+          "publisher": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Set App Properties"
     },
     {
       "access": "read",
@@ -3353,6 +4202,37 @@
       "title": "Run Tests"
     },
     {
+      "access": "edit",
+      "agents": true,
+      "description": "Collapses a sidebar to a strip at its edge, or opens it again: `explorer` (the project's files), `widgets` (the designer's widgets library) `objects` (the designer's Objects and properties) or `panel` (Problems, Output and the rest, below the editors). `collapsed` true or false; left out, it toggles. Kept in the settings. Returns which are collapsed.",
+      "id": "view.collapse",
+      "params": {
+        "properties": {
+          "collapsed": {
+            "description": "true collapses, false opens; left out toggles",
+            "type": "boolean"
+          },
+          "sidebar": {
+            "description": "`explorer`, `widgets`, `objects` or `panel`",
+            "enum": [
+              "explorer",
+              "widgets",
+              "objects",
+              "panel"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "sidebar"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Collapse Sidebar"
+    },
+    {
       "access": "read",
       "agents": false,
       "description": "",
@@ -3381,7 +4261,7 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor` or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.",
+      "description": "Where something is in the IDE's window: `x`, `y`, `w`, `h` as fractions of the window (from its top left), and the same in points. `what` is a key such as `toolbar.build.run`, `menu.File`, `panel.terminal`, `panel.editor`, `sidebar.panel` (a sidebar's collapse or open button) or `explorer.src/main.rs`; or give `line` (and `column`, `end_column`) for text in the active editor. With neither, lists the keys drawn now.",
       "id": "view.locate",
       "params": {
         "properties": {
@@ -3514,6 +4394,32 @@
     {
       "access": "edit",
       "agents": true,
+      "description": "Sets the IDE's colours: `light`, `dark`, or `system` (as the system is). Kept in the settings. The designer's preview has its own light or dark (designer.app_style).",
+      "id": "view.theme",
+      "params": {
+        "properties": {
+          "theme": {
+            "description": "`system`, `light` or `dark`",
+            "enum": [
+              "system",
+              "light",
+              "dark"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "theme"
+        ],
+        "type": "object"
+      },
+      "shortcut": null,
+      "shortcut_mac": null,
+      "title": "Theme"
+    },
+    {
+      "access": "edit",
+      "agents": true,
       "description": "Turns the opening animation (shown when PeroxIDE starts) off or on.",
       "id": "view.toggle_intro",
       "params": {
@@ -3540,13 +4446,16 @@
     {
       "access": "read",
       "agents": true,
-      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3.",
+      "description": "Scales the whole IDE: 1 is normal, 1.25 a quarter larger (for videos, presentations, or easier reading). Between 0.5 and 3. Kept in the settings (Settings > Appearance > Size); null goes back to 100 %.",
       "id": "view.zoom",
       "params": {
         "properties": {
           "factor": {
-            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger",
-            "type": "number"
+            "description": "The zoom: 1.0 is normal, 1.25 a quarter larger; null for 100 %",
+            "type": [
+              "number",
+              "null"
+            ]
           }
         },
         "required": [

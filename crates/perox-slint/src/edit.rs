@@ -26,6 +26,12 @@ pub enum EditError {
     Root,
     /// The file has a syntax error where the edit would go (an element with no `}`).
     Broken,
+    /// An event wired to an existing callback that takes arguments the event doesn't
+    /// give: (callback, how many it takes, event, how many it gives).
+    Arguments(String, usize, String, usize),
+    /// An event that must answer (`key-pressed` returns `accept` or `reject`) can't be
+    /// wired straight to a callback: its code does the answering.
+    NeedsCode(String),
 }
 
 impl std::fmt::Display for EditError {
@@ -39,6 +45,15 @@ impl std::fmt::Display for EditError {
                 "`{n}` isn't a valid name (letters, digits, - and _; not starting with a digit)"
             ),
             EditError::Root => write!(f, "that isn't possible on the component's root"),
+            EditError::NeedsCode(e) => write!(
+                f,
+                "`{e}` answers whether it handled the key, so it can't call Rust directly: write its code, calling your callbacks from it, e.g. `if event.text == Key.Escape {{ root.close(); return accept; }} return reject;`"
+            ),
+            EditError::Arguments(cb, wants, event, gives) => write!(
+                f,
+                "`{cb}` takes {wants} argument{}, `{event}` gives {gives}: pick another callback, or change `{cb}`'s declaration in Source",
+                if *wants == 1 { "" } else { "s" }
+            ),
             EditError::Broken => write!(
                 f,
                 "the form has a syntax error there (a block that isn't closed): fix it in Source first"
@@ -794,14 +809,79 @@ pub fn move_element(
     {
         return Ok(Vec::new());
     }
-    let block = &src[el.span.clone()];
-    let body = reindent(block, &indent_at(src, el.span.start), "");
+    // A grid cell's row and col mean nothing outside a grid (and don't compile there).
+    let mut moved = src.to_owned();
+    if !matches!(parent.kind.as_str(), "GridLayout" | "GridBox") {
+        for name in ["row", "col", "rowspan", "colspan"] {
+            let edits = remove_property(&moved, comp, from, name)?;
+            moved = apply(&moved, &edits);
+        }
+    }
+    let moved_doc = parse(&moved);
+    let moved_el = element(component(&moved_doc, comp)?, from)?;
+    let block = &moved[moved_el.span.clone()];
+    let body = reindent(block, &indent_at(&moved, moved_el.span.start), "");
     let remove = delete_member(src, el.span.clone());
     let insert = insert_child_edit(src, parent, index.min(parent.children.len()), &body)?;
     if remove.range.start < insert.range.end && insert.range.start < remove.range.end {
         return Err(EditError::IntoItself);
     }
     Ok(vec![remove, insert])
+}
+
+/// Drops names from the `std-widgets.slint` import that nothing else in the file uses
+/// (an element removed was the last), and the import itself when none are left.
+pub fn prune_std_imports(src: &str) -> String {
+    let doc = parse(src);
+    let Some(imp) = doc
+        .imports
+        .iter()
+        .find(|i| i.from.ends_with("std-widgets.slint"))
+    else {
+        return src.to_owned();
+    };
+    let Some(text) = src.get(imp.span.clone()) else {
+        return src.to_owned();
+    };
+    // Renamed imports are used by their new names: left alone.
+    if text.contains(" as ") {
+        return src.to_owned();
+    }
+    let rest = format!("{}{}", &src[..imp.span.start], &src[imp.span.end..]);
+    let word = |c: char| c.is_alphanumeric() || c == '_' || c == '-';
+    let used = |name: &str| {
+        rest.match_indices(name).any(|(at, _)| {
+            let before = rest[..at].chars().next_back();
+            let after = rest[at + name.len()..].chars().next();
+            !before.is_some_and(word) && !after.is_some_and(word)
+        })
+    };
+    let keep: Vec<&str> = imp
+        .names
+        .iter()
+        .map(String::as_str)
+        .filter(|n| used(n))
+        .collect();
+    if keep.len() == imp.names.len() {
+        return src.to_owned();
+    }
+    let mut end = imp.span.end;
+    let replacement = if keep.is_empty() {
+        // The whole line, with its line break.
+        // With the blank line after it, when it was the first thing in the file.
+        let lines = if imp.span.start == 0 { 2 } else { 1 };
+        for _ in 0..lines {
+            if src[end..].starts_with("\r\n") {
+                end += 2;
+            } else if src[end..].starts_with('\n') {
+                end += 1;
+            }
+        }
+        String::new()
+    } else {
+        format!("import {{ {} }} from \"{}\";", keep.join(", "), imp.from)
+    };
+    format!("{}{replacement}{}", &src[..imp.span.start], &src[end..])
 }
 
 /// Makes sure `name` is imported from `from` (`"std-widgets.slint"`).
@@ -842,6 +922,87 @@ pub fn ensure_import(src: &str, name: &str, from: &str) -> Vec<TextEdit> {
     vec![TextEdit {
         range: at..at,
         text,
+    }]
+}
+
+/// Declares `export struct <name> { field: type, … }` (a row of a table, an item of a
+/// list: data the Rust code fills in), after the imports; or, if the file has a struct of
+/// that name, replaces it.
+pub fn declare_struct(src: &str, name: &str, fields: &[(String, String)]) -> Vec<TextEdit> {
+    let body = fields
+        .iter()
+        .map(|(n, t)| format!("{n}: {t}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+    let decl = format!("export struct {name} {{ {body} }}");
+    // An existing one, `export struct Name {` … its closing brace.
+    let found = [
+        format!("export struct {name} "),
+        format!("export struct {name}{{"),
+    ]
+    .iter()
+    .find_map(|p| src.find(p.as_str()));
+    if let Some(start) = found
+        && let Some(open) = src[start..].find('{').map(|o| start + o)
+    {
+        let mut depth = 0;
+        for (i, c) in src[open..].char_indices() {
+            match c {
+                '{' => depth += 1,
+                '}' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        return vec![TextEdit {
+                            range: start..open + i + 1,
+                            text: decl,
+                        }];
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    // After the file's other structs (one may use another, and Slint wants a type
+    // declared before it's used), else after the imports.
+    let last_struct = src
+        .match_indices("export struct ")
+        .filter_map(|(i, _)| {
+            let open = i + src[i..].find('{')?;
+            let mut depth = 0;
+            for (k, c) in src[open..].char_indices() {
+                match c {
+                    '{' => depth += 1,
+                    '}' => {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(open + k + 1);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            None
+        })
+        .max();
+    let doc = parse(src);
+    let at = last_struct
+        .map(|end| (line_end(src, end) + 1).min(src.len()))
+        .or_else(|| {
+            doc.imports
+                .iter()
+                .map(|i| i.span.end)
+                .max()
+                .map(|end| (line_end(src, end) + 1).min(src.len()))
+        })
+        .unwrap_or(0);
+    let lead = if at > 0 && last_struct.is_none() {
+        "\n"
+    } else {
+        ""
+    };
+    vec![TextEdit {
+        range: at..at,
+        text: format!("{lead}{decl}\n"),
     }]
 }
 
@@ -1065,6 +1226,58 @@ pub fn diff(old: &str, new: &str) -> Vec<TextEdit> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn unused_std_widgets_imports_go() {
+        let src = "import { Button, VerticalBox, Palette } from \"std-widgets.slint\";\nexport component C inherits Rectangle {\n    background: Palette.background;\n    Button { }\n}\n";
+        assert_eq!(
+            prune_std_imports(src),
+            src.replace("Button, VerticalBox, Palette", "Button, Palette")
+        );
+        let none = "import { VerticalBox } from \"std-widgets.slint\";\n\nexport component C inherits Rectangle { }\n";
+        assert_eq!(
+            prune_std_imports(none),
+            "export component C inherits Rectangle { }\n"
+        );
+        // A name inside another (HorizontalBox in HorizontalBoxes) isn't a use.
+        let partial = "import { Button } from \"std-widgets.slint\";\nexport component Buttons inherits Rectangle { }\n";
+        assert!(!prune_std_imports(partial).contains("import"));
+        let kept = "import { Button as B } from \"std-widgets.slint\";\nexport component C inherits Rectangle { }\n";
+        assert_eq!(prune_std_imports(kept), kept);
+    }
+
+    #[test]
+    fn structs_are_declared_after_the_imports_or_replaced() {
+        let src = "import { Button } from \"std-widgets.slint\";\n\nexport component W inherits Window {}\n";
+        let fields = vec![
+            ("id".to_owned(), "int".to_owned()),
+            ("name".to_owned(), "string".to_owned()),
+        ];
+        let out = apply(src, &declare_struct(src, "Row", &fields));
+        assert!(
+            out.contains("\n\nexport struct Row { id: int, name: string }\n"),
+            "{out}"
+        );
+        assert!(crate::parse(&out).component("W").is_some());
+        // Again, with other fields: the one there is replaced.
+        let fields2 = vec![("id".to_owned(), "int".to_owned())];
+        let again = apply(&out, &declare_struct(&out, "Row", &fields2));
+        assert_eq!(again.matches("struct Row").count(), 1);
+        assert!(again.contains("export struct Row { id: int }"));
+        // A file without imports.
+        let bare = apply(
+            "export component W {}\n",
+            &declare_struct("export component W {}\n", "P", &fields2),
+        );
+        assert!(bare.starts_with("export struct P { id: int }\n"));
+        // A second struct goes after the first (it may use it).
+        let fields3 = vec![("rows".to_owned(), "[Row]".to_owned())];
+        let two = apply(&out, &declare_struct(&out, "Table", &fields3));
+        assert!(
+            two.find("struct Row").unwrap() < two.find("struct Table").unwrap(),
+            "{two}"
+        );
+    }
+
     const SRC: &str = "import { Button } from \"std-widgets.slint\";\n// header\nexport component Main inherits Window {\n    title: \"Hi\";   // keep me\n    callback go();\n\n    VerticalLayout {\n        a := Text { text: \"A\"; }\n        /* between */\n        b := Text { text: \"B\"; }\n    }\n}\n";
 
     #[test]
@@ -1149,6 +1362,18 @@ mod tests {
         let out = apply(src, &move_element(src, "W", &[0, 0], &[0], 2).unwrap());
         assert!(out.contains("Rectangle { }\n        for name in"), "{out}");
         assert!(crate::parse(&out).errors.is_empty(), "{out}");
+    }
+
+    #[test]
+    fn moving_out_of_a_grid_drops_the_cell() {
+        let src = "export component W inherits Window {\n    GridLayout {\n        a := Text { row: 0; col: 1; text: \"a\"; }\n    }\n    HorizontalLayout { }\n}\n";
+        let out = apply(src, &move_element(src, "W", &[0, 0], &[1], 0).unwrap());
+        assert!(out.contains("a := Text { text: \"a\"; }"), "{out}");
+        let back = apply(&out, &move_element(&out, "W", &[1, 0], &[0], 0).unwrap());
+        assert!(back.contains("a := Text { text: \"a\"; }"), "{back}");
+        let src2 = "export component W inherits Window {\n    GridLayout {\n        a := Text { row: 0; col: 1; }\n        GridLayout { }\n    }\n}\n";
+        let out = apply(src2, &move_element(src2, "W", &[0, 0], &[0, 1], 0).unwrap());
+        assert!(out.contains("row: 0; col: 1;"), "{out}");
     }
 
     #[test]

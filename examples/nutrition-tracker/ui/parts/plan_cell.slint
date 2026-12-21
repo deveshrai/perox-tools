@@ -1,0 +1,32 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component PlanCell inherits Rectangle {
+    in property <string> dish: "Greek yogurt bowl";
+    in property <string> kcal: "320 kcal";
+    callback clicked();
+    min-height: 54px;
+    border-radius: 12px;
+    border-width: 1px;
+    background: ta.has-hover ? #f0fdf4 : root.dish == "" ? #fafbfa : #ffffff;
+    border-color: root.dish == "" ? #e6ebe7 : #bbf7d0;
+
+    ta := TouchArea { mouse-cursor: pointer; clicked => { root.clicked(); } }
+    col := VerticalLayout {
+        alignment: center;
+        padding: 8px;
+        spacing: 2px;
+        Text {
+            color: root.dish == "" ? #9aa8a0 : #14211a;
+            font-size: 12px;
+            font-weight: 600;
+            text: root.dish == "" ? "+ Plan" : root.dish;
+            wrap: word-wrap;
+        }
+        Text {
+            color: #6b7a71;
+            font-size: 11px;
+            text: root.kcal;
+        }
+    }
+}

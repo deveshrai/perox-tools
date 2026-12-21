@@ -1,0 +1,52 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Ring inherits Rectangle {
+    in property <string> arc: "M 50 6 A 44 44 0 1 1 6 50";
+    in property <color> tint: #16a34a;
+    in property <string> value: "1,240";
+    in property <string> caption: "kcal left";
+    min-width: 150px;
+    min-height: 150px;
+
+    path1 := Path {
+        commands: "M 50 6 A 44 44 0 1 1 49.99 6";
+        fill: transparent;
+        height: min(parent.width, parent.height);
+        stroke: #edf2ee;
+        stroke-width: 12px;
+        viewbox-height: 100;
+        viewbox-width: 100;
+        width: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    path2 := Path {
+        commands: root.arc;
+        fill: transparent;
+        height: min(parent.width, parent.height);
+        stroke: root.tint;
+        stroke-width: 12px;
+        viewbox-height: 100;
+        viewbox-width: 100;
+        width: min(parent.width, parent.height);
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+    }
+    mid := VerticalLayout {
+        alignment: center;
+        Text {
+            color: #14211a;
+            font-size: 26px;
+            font-weight: 800;
+            horizontal-alignment: center;
+            text: root.value;
+        }
+        Text {
+            color: #6b7a71;
+            font-size: 12px;
+            horizontal-alignment: center;
+            text: root.caption;
+        }
+    }
+}

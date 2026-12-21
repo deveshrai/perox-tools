@@ -1,0 +1,1694 @@
+import { Bar, BarChart } from "parts/bar_chart.slint";
+import { InvoiceItem, InvoiceRow } from "parts/invoice_row.slint";
+import { Entry, EntryRow } from "parts/entry_row.slint";
+import { Line, LineRow } from "parts/line_row.slint";
+import { ClientItem, ClientRow } from "parts/client_row.slint";
+import { DatePickerPopup, ScrollView, ComboBox, LineEdit, TextEdit, CheckBox } from "std-widgets.slint";
+import { AdaptiveNav } from "parts/adaptive_nav.slint";
+import { ActionButton } from "parts/action_button.slint";
+import { StatTile } from "parts/stat_tile.slint";
+import { Card } from "parts/card.slint";
+import { Chip } from "parts/chip.slint";
+import { Pill } from "parts/pill.slint";
+import { Field } from "parts/field.slint";
+
+export struct InvoiceView { number: string, client: string, client_address: string, client_email: string, issued: string, due: string, status: string, tint: color, subtotal: string, tax_label: string, tax: string, discount: string, total: string, notes: string, paid_on: string, editable: bool, from_name: string, from_address: string }
+
+// Time & Invoices: the navigation (a sidebar, a tab bar on a phone) with five pages, the
+// sheet for editing, and the toast. Made in PeroxIDE's designer: see BUILDING.md.
+export component MainWindow inherits Window {
+    out property <bool> compact: self.width < 800px;
+    in-out property <int> page: 0;
+    in property <string> today: "Monday, December 8";
+    in property <string> business: "Studio Nine";
+    in-out property <string> toast: "";
+    in-out property <bool> timer_running: false;
+    in-out property <int> timer_project: 0;
+    in-out property <string> timer_note: "";
+    in property <string> timer_text: "0:00:00";
+    in property <string> timer_label: "Northwind Traders · Website redesign";
+    in property <[string]> project_names: ["Northwind Traders · Website redesign", "Acme Co · Brand refresh"];
+    in property <string> stat_week: "23.5 h";
+    in property <string> stat_week_note: "of 32 h goal";
+    in property <string> stat_unbilled: "$2,480";
+    in property <string> stat_unbilled_note: "18.5 h not invoiced";
+    in property <string> stat_outstanding: "$6,140";
+    in property <string> stat_outstanding_note: "3 invoices, 1 overdue";
+    in property <string> stat_paid: "$41,920";
+    in property <string> stat_paid_note: "paid this year";
+    in property <[Bar]> bars: [{ label: "Jul", value: 0.45, amount: "$3.1k" }, { label: "Aug", value: 0.7, amount: "$4.8k" }, { label: "Sep", value: 0.55, amount: "$3.8k" }, { label: "Oct", value: 0.9, amount: "$6.2k" }, { label: "Nov", value: 0.62, amount: "$4.3k" }, { label: "Dec", value: 0.3, amount: "$2.1k", current: true }];
+    in property <string> chart_note: "Paid by month, last 6 months";
+    in property <[InvoiceItem]> due_soon: [{ id: 2, number: "INV-2026-012", client: "Acme Co", due: "Nov 30", amount: "$1,900.00", status: "Overdue", tint: #dc2626 }];
+    in property <[Entry]> recent: [{ id: 1, project: "Website redesign", client: "Northwind Traders", color: #6366f1, note: "Homepage layout", duration: "2:15", amount: "$213.75", billable: true }, { id: 2, project: "Brand refresh", client: "Acme Co", color: #f59e0b, note: "Logo concepts", duration: "1:30", amount: "$180.00", billable: true }];
+    in property <string> week_label: "Dec 8 – 14, 2026";
+    in property <string> week_total: "23:30";
+    in property <[Entry]> entries: [{ header: true, day: "TODAY", total: "3:45" }, { id: 1, project: "Website redesign", client: "Northwind Traders", color: #6366f1, note: "Homepage layout", duration: "2:15", amount: "$213.75", billable: true }, { id: 2, project: "Brand refresh", client: "Acme Co", color: #f59e0b, note: "Logo concepts", duration: "1:30", amount: "$180.00", billable: true, billed: true }];
+    in-out property <int> invoice_filter: 0;
+    in property <string> invoice_summary: "3 unpaid · $6,140 outstanding";
+    in property <[InvoiceItem]> invoices: [{ id: 1, number: "INV-2026-014", client: "Northwind Traders", due: "Dec 22", amount: "$3,240.00", status: "Sent", tint: #d97706, selected: true }, { id: 2, number: "INV-2026-013", client: "Acme Co", due: "Nov 30", amount: "$1,900.00", status: "Overdue", tint: #dc2626 }, { id: 3, number: "INV-2026-012", client: "Globex", due: "Nov 20", amount: "$4,410.00", status: "Paid", tint: #059669 }];
+    in-out property <bool> inv_open: false;
+    in-out property <int> inv_selected: 1;
+    in property <InvoiceView> inv: { number: "INV-2026-014", client: "Northwind Traders", client_address: "12 Harbour Street\nSeattle, WA 98101", client_email: "accounts@northwind.example", issued: "Dec 8, 2026", due: "Dec 22, 2026", status: "Sent", tint: #d97706, subtotal: "$3,000.00", tax_label: "Tax (8%)", tax: "$240.00", discount: "", total: "$3,240.00", notes: "Thank you for your business.", from_name: "Studio Nine", from_address: "4 Elm Row, Portland, OR" };
+    in property <[Line]> lines: [{ id: 1, description: "Website redesign: design and build", qty: "24.5", rate: "$95.00", amount: "$2,327.50" }, { id: 2, description: "Hosting setup", qty: "1", rate: "$672.50", amount: "$672.50" }];
+    in property <[ClientItem]> clients: [{ id: 1, name: "Northwind Traders", initials: "NT", color: #0ea5e9, detail: "2 projects · $95/h", amount: "$1,240", selected: true }, { id: 2, name: "Acme Co", initials: "AC", color: #f59e0b, detail: "1 project · $120/h", amount: "$480" }];
+    in property <string> clients_note: "2 clients";
+    in-out property <bool> client_open: false;
+    in-out property <int> client_selected: 1;
+    in-out property <string> c_name: "Northwind Traders";
+    in-out property <string> c_contact: "Dana Reyes";
+    in-out property <string> c_email: "accounts@northwind.example";
+    in-out property <string> c_address: "12 Harbour Street\nSeattle, WA 98101";
+    in-out property <int> c_currency: 0;
+    in-out property <string> c_rate: "95";
+    in-out property <string> c_terms: "14";
+    in-out property <string> c_tax: "8";
+    in property <string> c_hours: "41.5 h";
+    in property <string> c_unbilled: "$1,240";
+    in property <string> c_outstanding: "$3,240";
+    in property <[ClientItem]> client_projects: [{ id: 1, name: "Website redesign", initials: "WR", color: #6366f1, detail: "$95/h · 28.5 of 40 h", amount: "" }];
+    in property <[string]> currencies: ["USD", "EUR", "GBP", "INR", "CAD", "AUD", "JPY", "CHF"];
+    in property <[string]> client_names: ["Northwind Traders", "Acme Co"];
+    in-out property <string> s_name: "Studio Nine";
+    in-out property <string> s_email: "hello@studionine.example";
+    in-out property <string> s_phone: "";
+    in-out property <string> s_address: "4 Elm Row\nPortland, OR 97204";
+    in-out property <string> s_tax_id: "";
+    in-out property <string> s_payment: "Bank transfer to 12-3456-7890123";
+    in-out property <string> s_prefix: "INV-";
+    in-out property <string> s_next: "15";
+    in-out property <string> s_terms: "14";
+    in-out property <string> s_tax: "0";
+    in-out property <string> s_rate: "90";
+    in-out property <int> s_currency: 0;
+    in-out property <string> s_goal: "32";
+    in property <image> logo;
+    in property <bool> has_logo: false;
+    in-out property <bool> delete_armed: false;
+    in-out property <string> sheet: "";
+    in property <string> sheet_title: "";
+    in-out property <string> sheet_error: "";
+    in-out property <string> e_date: "";
+    in-out property <int> e_project: 0;
+    in-out property <string> e_hours: "";
+    in-out property <string> e_note: "";
+    in-out property <bool> e_billable: true;
+    in-out property <bool> e_existing: false;
+    in-out property <string> p_name: "";
+    in-out property <string> p_rate: "";
+    in-out property <string> p_budget: "";
+    in-out property <bool> p_existing: false;
+    in-out property <int> n_client: 0;
+    in-out property <string> n_from: "";
+    in-out property <string> n_to: "";
+    in property <string> n_preview: "";
+    in-out property <string> l_desc: "";
+    in-out property <string> l_qty: "1";
+    in-out property <string> l_rate: "";
+    in-out property <string> d_issued: "";
+    in-out property <string> d_due: "";
+    in-out property <string> d_tax: "";
+    in-out property <string> d_discount: "";
+    in-out property <string> d_notes: "";
+    in-out property <string> date_target: "";
+    callback page_changed(index: int);
+    callback timer_toggle();
+    callback tick();
+    callback prev_week();
+    callback next_week();
+    callback this_week();
+    callback entry_clicked(id: int);
+    callback new_entry();
+    callback save_entry();
+    callback delete_entry();
+    callback date_picked(year: int, month: int, day: int);
+    callback filter_changed(index: int);
+    callback invoice_clicked(id: int);
+    callback new_invoice();
+    callback invoice_client_changed();
+    callback create_invoice();
+    callback mark_sent();
+    callback mark_paid();
+    callback export_pdf();
+    callback print_invoice();
+    callback email_invoice();
+    callback delete_invoice();
+    callback edit_invoice();
+    callback save_invoice();
+    callback add_line();
+    callback save_line();
+    callback remove_line(id: int);
+    callback client_clicked(id: int);
+    callback new_client();
+    callback save_client();
+    callback delete_client();
+    callback new_project();
+    callback project_clicked(id: int);
+    callback save_project();
+    callback archive_project();
+    callback save_settings();
+    callback choose_logo();
+    callback remove_logo();
+    callback export_csv();
+    callback backup();
+    callback load_sample();
+    callback delete_all();
+    title: "Time & Invoices";
+    preferred-width: 1200px;
+    preferred-height: 800px;
+    icon: @image-url("images/app-icon.svg");
+    min-width: 360px;
+    min-height: 560px;
+    background: #f4f5fa;
+
+    ticker := Timer {
+        interval: 1s;
+        running: root.timer_running;
+        triggered => { root.tick(); }
+    }
+    toast_timer := Timer {
+        interval: 3s;
+        running: root.toast != "";
+        triggered => { root.toast = ""; }
+    }
+    picker := DatePickerPopup {
+        title: "Date";
+        x: (parent.width - 360px) / 2;
+        y: 80px;
+        accepted(date) => { root.date_picked(date.year, date.month, date.day); picker.close(); }
+        canceled => { picker.close(); }
+    }
+    nav := AdaptiveNav {
+        pages: ["Dashboard", "Time", "Invoices", "Clients", "Settings"];
+        compact: root.compact;
+        inset-top: root.safe-area-insets.top;
+        inset-bottom: root.safe-area-insets.bottom;
+        title: "Time & Invoices";
+        subtitle: root.business;
+        logo: @image-url("images/app-icon.svg");
+        icons: [@image-url("images/layout-dashboard.svg"), @image-url("images/timer.svg"), @image-url("images/file-text.svg"), @image-url("images/users.svg"), @image-url("images/settings.svg")];
+        current <=> root.page;
+        sidebar-background: #0f172a;
+        sidebar-foreground: #cbd5e1;
+        selected-background: #4f46e5;
+        selected-foreground: #ffffff;
+        accent: #4f46e5;
+        sidebar-width: 232px;
+        page-changed(index) => { root.page_changed(index); }
+        if nav.current == 0 : dash_scroll := ScrollView {
+            dash := VerticalLayout {
+                alignment: start;
+                min-height: dash_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 14px : 20px;
+                width: dash_scroll.visible-width;
+                dash_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Dashboard";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.today;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            dash_new_invoice := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                primary: true;
+                                text: "New invoice";
+                                clicked => { root.new_invoice(); }
+                            }
+                        }
+                    }
+                }
+                if root.timer_running : dash_timer := Rectangle {
+                    background: #4f46e5;
+                    border-radius: 14px;
+                    HorizontalLayout {
+                        padding: 14px;
+                        padding-left: 18px;
+                        spacing: 14px;
+                        image1 := Image {
+                            colorize: #ffffff;
+                            height: 20px;
+                            source: @image-url("images/clock.svg");
+                            width: 20px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            Text {
+                                color: #c7d2fe;
+                                font-size: 11px;
+                                font-weight: 600;
+                                text: "Tracking now";
+                            }
+                            Text {
+                                color: #ffffff;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                                text: root.timer_label;
+                            }
+                        }
+                        Text {
+                            color: #ffffff;
+                            font-size: 22px;
+                            font-weight: 700;
+                            text: root.timer_text;
+                            vertical-alignment: center;
+                        }
+                        dash_timer_stop := ActionButton {
+                            icon: @image-url("images/square.svg");
+                            text: "Stop";
+                            clicked => { root.timer_toggle(); }
+                        }
+                    }
+                }
+                tiles := GridLayout {
+                    spacing: root.compact ? 10px : 16px;
+                    t_week := StatTile {
+                        col: root.compact ? 0 : 0;
+                        icon: @image-url("images/clock.svg");
+                        label: "This week";
+                        note: root.stat_week_note;
+                        row: root.compact ? 0 : 0;
+                        tint: #4f46e5;
+                        value: root.stat_week;
+                    }
+                    t_unbilled := StatTile {
+                        col: root.compact ? 1 : 1;
+                        icon: @image-url("images/wallet.svg");
+                        label: "Unbilled";
+                        note: root.stat_unbilled_note;
+                        row: root.compact ? 0 : 0;
+                        tint: #0891b2;
+                        value: root.stat_unbilled;
+                    }
+                    t_outstanding := StatTile {
+                        col: root.compact ? 0 : 2;
+                        icon: @image-url("images/receipt.svg");
+                        label: "Outstanding";
+                        note: root.stat_outstanding_note;
+                        row: root.compact ? 1 : 0;
+                        tint: #d97706;
+                        value: root.stat_outstanding;
+                    }
+                    t_paid := StatTile {
+                        col: root.compact ? 1 : 3;
+                        icon: @image-url("images/circle-check.svg");
+                        label: "Paid";
+                        note: root.stat_paid_note;
+                        row: root.compact ? 1 : 0;
+                        tint: #059669;
+                        value: root.stat_paid;
+                    }
+                }
+                dash_row := GridLayout {
+                    spacing: root.compact ? 14px : 20px;
+                    chart_card := Card {
+                        col: 0;
+                        colspan: root.compact ? 2 : 1;
+                        horizontal-stretch: 2;
+                        row: 0;
+                        subtitle: root.chart_note;
+                        title: "Earnings";
+                        bar_chart1 := BarChart {
+                            bars: root.bars;
+                            height: 200px;
+                        }
+                    }
+                    due_card := Card {
+                        action: "All invoices";
+                        col: root.compact ? 0 : 1;
+                        colspan: root.compact ? 2 : 1;
+                        horizontal-stretch: 1;
+                        row: root.compact ? 1 : 0;
+                        title: "Waiting for payment";
+                        action-clicked => { root.page = 2; root.page_changed(2); }
+                        for item in root.due_soon : invoice_row1 := InvoiceRow { item: item; clicked(id) => { root.page = 2; root.page_changed(2); root.invoice_clicked(id); } }
+                        if root.due_soon.length == 0 : Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            text: "Nothing waiting: every invoice is paid.";
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+                recent_card := Card {
+                    action: "Timesheet";
+                    title: "Recent time";
+                    action-clicked => { root.page = 1; root.page_changed(1); }
+                    for e in root.recent : entry_row1 := EntryRow {
+                        compact: root.compact;
+                        entry: e;
+                        clicked(id) => { root.entry_clicked(id); }
+                    }
+                    if root.recent.length == 0 : Text {
+                        color: #64748b;
+                        font-size: 13px;
+                        text: "No time yet. Start the timer on the Time page.";
+                    }
+                }
+            }
+        }
+        if nav.current == 1 : time_scroll := ScrollView {
+            time := VerticalLayout {
+                alignment: start;
+                min-height: time_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 14px : 20px;
+                width: time_scroll.visible-width;
+                time_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Time";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.week_label;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            add_entry := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                text: "Add time";
+                                clicked => { root.new_entry(); }
+                            }
+                        }
+                    }
+                }
+                if root.timer_running : time_timer := Rectangle {
+                    background: #4f46e5;
+                    border-radius: 14px;
+                    HorizontalLayout {
+                        padding: 14px;
+                        padding-left: 18px;
+                        spacing: 14px;
+                        image2 := Image {
+                            colorize: #ffffff;
+                            height: 20px;
+                            source: @image-url("images/clock.svg");
+                            width: 20px;
+                            y: (parent.height - self.height) / 2;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            Text {
+                                color: #c7d2fe;
+                                font-size: 11px;
+                                font-weight: 600;
+                                text: "Tracking now";
+                            }
+                            Text {
+                                color: #ffffff;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                                text: root.timer_label;
+                            }
+                        }
+                        Text {
+                            color: #ffffff;
+                            font-size: 22px;
+                            font-weight: 700;
+                            text: root.timer_text;
+                            vertical-alignment: center;
+                        }
+                        time_timer_stop := ActionButton {
+                            icon: @image-url("images/square.svg");
+                            text: "Stop";
+                            clicked => { root.timer_toggle(); }
+                        }
+                    }
+                }
+                if !root.timer_running : timer_card := Card {
+                    subtitle: "Pick the project, say what you're doing, start.";
+                    title: "Timer";
+                    timer_row := FlexboxLayout {
+                        spacing: 12px;
+                        timer_project_box := ComboBox {
+                            current-index <=> root.timer_project;
+                            min-width: 240px;
+                            model: root.project_names;
+                        }
+                        timer_note_edit := LineEdit {
+                            horizontal-stretch: 1;
+                            min-width: 240px;
+                            placeholder-text: "What are you working on?";
+                            text <=> root.timer_note;
+                        }
+                        start := ActionButton {
+                            icon: @image-url("images/play.svg");
+                            primary: true;
+                            text: "Start timer";
+                            clicked => { root.timer_toggle(); }
+                        }
+                    }
+                }
+                week_bar := HorizontalLayout {
+                    spacing: 8px;
+                    prev_week_btn := ActionButton {
+                        icon: @image-url("images/chevron-left.svg");
+                        text: "";
+                        width: 40px;
+                        clicked => { root.prev_week(); }
+                    }
+                    this_week_btn := ActionButton { text: "This week"; clicked => { root.this_week(); } }
+                    next_week_btn := ActionButton {
+                        icon: @image-url("images/chevron-right.svg");
+                        text: "";
+                        width: 40px;
+                        clicked => { root.next_week(); }
+                    }
+                    Rectangle { horizontal-stretch: 1; }
+                    Text {
+                        color: #0f172a;
+                        font-size: 15px;
+                        font-weight: 700;
+                        text: "Total  " + root.week_total;
+                        vertical-alignment: center;
+                    }
+                }
+                entries_card := Card {
+                    pad: root.compact ? 10px : 14px;
+                    for e in root.entries : entry_row2 := EntryRow {
+                        compact: root.compact;
+                        entry: e;
+                        clicked(id) => { root.entry_clicked(id); }
+                    }
+                    if root.entries.length == 0 : Text {
+                        color: #64748b;
+                        font-size: 13px;
+                        horizontal-alignment: center;
+                        text: "No time this week. Start the timer, or Add time.";
+                    }
+                }
+            }
+        }
+        if nav.current == 2 : inv_page_scroll := ScrollView {
+            inv_page := VerticalLayout {
+                alignment: start;
+                min-height: inv_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 14px : 20px;
+                width: inv_page_scroll.visible-width;
+                inv_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Invoices";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.invoice_summary;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            new_invoice_btn := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                primary: true;
+                                text: "New invoice";
+                                clicked => { root.new_invoice(); }
+                            }
+                        }
+                    }
+                }
+                inv_split := HorizontalLayout {
+                    spacing: 20px;
+                    if !root.compact || !root.inv_open : inv_list := VerticalLayout {
+                        alignment: start;
+                        max-width: root.compact ? 100000px : 400px;
+                        min-width: root.compact ? 0px : 320px;
+                        spacing: 12px;
+                        filters := HorizontalLayout {
+                            alignment: start;
+                            spacing: 8px;
+                            for f[i] in ["All", "Drafts", "Unpaid", "Paid"] : chip1 := Chip {
+                                selected: root.invoice_filter == i;
+                                text: f;
+                                clicked => { root.invoice_filter = i; root.filter_changed(i); }
+                            }
+                        }
+                        inv_list_card := Card {
+                            pad: 8px;
+                            for item in root.invoices : invoice_row2 := InvoiceRow { item: item; clicked(id) => { root.invoice_clicked(id); } }
+                            if root.invoices.length == 0 : Text {
+                                color: #64748b;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                text: "No invoices here yet.";
+                            }
+                        }
+                    }
+                    if !root.compact || root.inv_open : inv_detail := VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        spacing: 12px;
+                        if root.compact : HorizontalLayout {
+                            alignment: start;
+                            inv_back := ActionButton {
+                                icon: @image-url("images/arrow-left.svg");
+                                text: "Invoices";
+                                clicked => { root.inv_open = false; }
+                            }
+                        }
+                        if root.inv_selected < 0 : card1 := Card {
+                            subtitle: "Pick one from the list, or make a New invoice from the time you've tracked.";
+                            title: "No invoice picked";
+                        }
+                        if root.inv_selected >= 0 : inv_actions := FlexboxLayout {
+                            spacing: 8px;
+                            if root.inv.status == "Draft" : send_btn := ActionButton {
+                                icon: @image-url("images/send.svg");
+                                primary: true;
+                                text: "Mark as sent";
+                                clicked => { root.mark_sent(); }
+                            }
+                            if root.inv.status == "Sent" || root.inv.status == "Overdue" : paid_btn := ActionButton {
+                                icon: @image-url("images/check.svg");
+                                primary: true;
+                                text: "Mark as paid";
+                                clicked => { root.mark_paid(); }
+                            }
+                            pdf_btn := ActionButton {
+                                icon: @image-url("images/download.svg");
+                                text: "Save PDF";
+                                clicked => { root.export_pdf(); }
+                            }
+                            print_btn := ActionButton {
+                                icon: @image-url("images/printer.svg");
+                                text: "Print";
+                                clicked => { root.print_invoice(); }
+                            }
+                            email_btn := ActionButton {
+                                icon: @image-url("images/mail.svg");
+                                text: "Email";
+                                clicked => { root.email_invoice(); }
+                            }
+                            if root.inv.editable : edit_btn := ActionButton {
+                                icon: @image-url("images/pencil.svg");
+                                text: "Edit";
+                                clicked => { root.edit_invoice(); }
+                            }
+                            delete_inv_btn := ActionButton {
+                                danger: true;
+                                icon: @image-url("images/trash-2.svg");
+                                text: "Delete";
+                                clicked => { root.delete_invoice(); }
+                            }
+                        }
+                        if root.inv_selected >= 0 : VerticalLayout {
+                            paper := Card {
+                                pad: root.compact ? 18px : 32px;
+                                paper_head := HorizontalLayout {
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        horizontal-stretch: 1;
+                                        spacing: 4px;
+                                        if root.has_logo : HorizontalLayout {
+                                            alignment: start;
+                                            image3 := Image {
+                                                height: 40px;
+                                                image-fit: contain;
+                                                source: root.logo;
+                                                width: 160px;
+                                            }
+                                        }
+                                        Text {
+                                            color: #0f172a;
+                                            font-size: 16px;
+                                            font-weight: 700;
+                                            text: root.inv.from_name;
+                                        }
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 12px;
+                                            text: root.inv.from_address;
+                                            wrap: word-wrap;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text {
+                                            color: #4f46e5;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            letter-spacing: 1.5px;
+                                            text: "INVOICE";
+                                        }
+                                        Text {
+                                            color: #0f172a;
+                                            font-size: 18px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            text: root.inv.number;
+                                        }
+                                        HorizontalLayout {
+                                            alignment: end;
+                                            pill1 := Pill {
+                                                text: root.inv.status;
+                                                tint: root.inv.tint;
+                                            }
+                                        }
+                                    }
+                                }
+                                paper_meta := GridLayout {
+                                    spacing: 16px;
+                                    VerticalLayout {
+                                        col: 0;
+                                        colspan: root.compact ? 2 : 1;
+                                        row: 0;
+                                        spacing: 3px;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            text: "BILL TO";
+                                        }
+                                        Text {
+                                            color: #0f172a;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            text: root.inv.client;
+                                        }
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 12px;
+                                            text: root.inv.client_address;
+                                            wrap: word-wrap;
+                                        }
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 12px;
+                                            text: root.inv.client_email;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        col: root.compact ? 0 : 1;
+                                        row: root.compact ? 1 : 0;
+                                        spacing: 3px;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            text: "ISSUED";
+                                        }
+                                        Text {
+                                            color: #0f172a;
+                                            font-size: 13px;
+                                            text: root.inv.issued;
+                                        }
+                                    }
+                                    VerticalLayout {
+                                        col: root.compact ? 1 : 2;
+                                        row: root.compact ? 1 : 0;
+                                        spacing: 3px;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            text: "DUE";
+                                        }
+                                        Text {
+                                            color: #0f172a;
+                                            font-size: 13px;
+                                            text: root.inv.due;
+                                        }
+                                    }
+                                }
+                                paper_lines := VerticalLayout {
+                                    HorizontalLayout {
+                                        padding-bottom: 6px;
+                                        spacing: 12px;
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-stretch: 1;
+                                            text: "DESCRIPTION";
+                                        }
+                                        if !root.compact : Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            text: "QTY";
+                                            width: 56px;
+                                        }
+                                        if !root.compact : Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            text: "RATE";
+                                            width: 84px;
+                                        }
+                                        Text {
+                                            color: #64748b;
+                                            font-size: 11px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            text: "AMOUNT";
+                                            width: 96px;
+                                        }
+                                        if root.inv.editable : Rectangle { width: 28px; }
+                                    }
+                                    Rectangle {
+                                        background: #0f172a;
+                                        height: 1px;
+                                    }
+                                    for l in root.lines : line_row1 := LineRow {
+                                        compact: root.compact;
+                                        editable: root.inv.editable;
+                                        line: l;
+                                        remove(id) => { root.remove_line(id); }
+                                    }
+                                    if root.inv.editable : HorizontalLayout {
+                                        alignment: start;
+                                        padding-top: 10px;
+                                        add_line_btn := ActionButton {
+                                            icon: @image-url("images/plus.svg");
+                                            text: "Add a line";
+                                            clicked => { root.add_line(); }
+                                        }
+                                    }
+                                }
+                                paper_totals := HorizontalLayout {
+                                    Rectangle { horizontal-stretch: 1; }
+                                    GridLayout {
+                                        min-width: 240px;
+                                        spacing-horizontal: 24px;
+                                        spacing-vertical: 6px;
+                                        Text {
+                                            col: 0;
+                                            color: #64748b;
+                                            font-size: 13px;
+                                            row: 0;
+                                            text: "Subtotal";
+                                        }
+                                        Text {
+                                            col: 1;
+                                            color: #0f172a;
+                                            font-size: 13px;
+                                            horizontal-alignment: right;
+                                            row: 0;
+                                            text: root.inv.subtotal;
+                                        }
+                                        Text {
+                                            col: 0;
+                                            color: #64748b;
+                                            font-size: 13px;
+                                            row: 1;
+                                            text: root.inv.tax_label;
+                                        }
+                                        Text {
+                                            col: 1;
+                                            color: #0f172a;
+                                            font-size: 13px;
+                                            horizontal-alignment: right;
+                                            row: 1;
+                                            text: root.inv.tax;
+                                        }
+                                        Text {
+                                            col: 0;
+                                            color: #64748b;
+                                            font-size: 13px;
+                                            row: 2;
+                                            text: "Discount";
+                                        }
+                                        Text {
+                                            col: 1;
+                                            color: #0f172a;
+                                            font-size: 13px;
+                                            horizontal-alignment: right;
+                                            row: 2;
+                                            text: root.inv.discount == "" ? "–" : root.inv.discount;
+                                        }
+                                        Rectangle {
+                                            background: #e6e8f0;
+                                            col: 0;
+                                            colspan: 2;
+                                            height: 1px;
+                                            row: 3;
+                                        }
+                                        Text {
+                                            col: 0;
+                                            color: #0f172a;
+                                            font-size: 15px;
+                                            font-weight: 700;
+                                            row: 4;
+                                            text: "Total";
+                                        }
+                                        Text {
+                                            col: 1;
+                                            color: #0f172a;
+                                            font-size: 18px;
+                                            font-weight: 700;
+                                            horizontal-alignment: right;
+                                            row: 4;
+                                            text: root.inv.total;
+                                        }
+                                    }
+                                }
+                                if root.inv.paid_on != "" : Text {
+                                    color: #059669;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    text: "Paid on " + root.inv.paid_on;
+                                }
+                                if root.inv.notes != "" : Text {
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    text: root.inv.notes;
+                                    wrap: word-wrap;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 3 : cl_page_scroll := ScrollView {
+            cl_page := VerticalLayout {
+                alignment: start;
+                min-height: cl_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 14px : 20px;
+                width: cl_page_scroll.visible-width;
+                cl_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Clients";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: root.clients_note;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            new_client_btn := ActionButton {
+                                icon: @image-url("images/plus.svg");
+                                primary: true;
+                                text: "New client";
+                                clicked => { root.new_client(); }
+                            }
+                        }
+                    }
+                }
+                cl_split := HorizontalLayout {
+                    spacing: 20px;
+                    if !root.compact || !root.client_open : cl_list := VerticalLayout {
+                        alignment: start;
+                        max-width: root.compact ? 100000px : 360px;
+                        min-width: root.compact ? 0px : 300px;
+                        cl_list_card := Card {
+                            pad: 8px;
+                            for item in root.clients : client_row1 := ClientRow { item: item; clicked(id) => { root.client_clicked(id); } }
+                            if root.clients.length == 0 : Text {
+                                color: #64748b;
+                                font-size: 13px;
+                                horizontal-alignment: center;
+                                text: "No clients yet: add your first.";
+                            }
+                        }
+                    }
+                    if !root.compact || root.client_open : cl_detail := VerticalLayout {
+                        alignment: start;
+                        horizontal-stretch: 1;
+                        spacing: 14px;
+                        if root.compact : HorizontalLayout {
+                            alignment: start;
+                            cl_back := ActionButton {
+                                icon: @image-url("images/arrow-left.svg");
+                                text: "Clients";
+                                clicked => { root.client_open = false; }
+                            }
+                        }
+                        if root.client_selected > 0 : cl_stats := Card {
+                            HorizontalLayout {
+                                spacing: 16px;
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        text: "Hours this month";
+                                    }
+                                    Text {
+                                        color: #0f172a;
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                        text: root.c_hours;
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        text: "Unbilled";
+                                    }
+                                    Text {
+                                        color: #0f172a;
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                        text: root.c_unbilled;
+                                    }
+                                }
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    spacing: 2px;
+                                    Text {
+                                        color: #64748b;
+                                        font-size: 11px;
+                                        font-weight: 600;
+                                        text: "Outstanding";
+                                    }
+                                    Text {
+                                        color: #0f172a;
+                                        font-size: 18px;
+                                        font-weight: 700;
+                                        text: root.c_outstanding;
+                                    }
+                                }
+                            }
+                        }
+                        cl_form := Card {
+                            title: root.client_selected > 0 ? "Details" : "New client";
+                            cl_grid := GridLayout {
+                                spacing: 14px;
+                                field1 := Field {
+                                    col: root.compact ? 0 : 0;
+                                    label: "Name";
+                                    row: root.compact ? 0 : 0;
+                                    c_name_edit := LineEdit {
+                                        placeholder-text: "Company or person";
+                                        text <=> root.c_name;
+                                    }
+                                }
+                                field2 := Field {
+                                    col: root.compact ? 0 : 1;
+                                    label: "Contact";
+                                    row: root.compact ? 1 : 0;
+                                    c_contact_edit := LineEdit {
+                                        placeholder-text: "Who invoices go to";
+                                        text <=> root.c_contact;
+                                    }
+                                }
+                                field3 := Field {
+                                    col: root.compact ? 0 : 0;
+                                    label: "Email";
+                                    row: root.compact ? 2 : 1;
+                                    c_email_edit := LineEdit {
+                                        input-type: text;
+                                        placeholder-text: "accounts@…";
+                                        text <=> root.c_email;
+                                    }
+                                }
+                                field4 := Field {
+                                    col: root.compact ? 0 : 1;
+                                    label: "Currency";
+                                    row: root.compact ? 3 : 1;
+                                    c_currency_box := ComboBox {
+                                        current-index <=> root.c_currency;
+                                        model: root.currencies;
+                                    }
+                                }
+                                field5 := Field {
+                                    col: root.compact ? 0 : 0;
+                                    label: "Hourly rate";
+                                    row: root.compact ? 4 : 2;
+                                    c_rate_edit := LineEdit {
+                                        placeholder-text: "95";
+                                        text <=> root.c_rate;
+                                    }
+                                }
+                                field6 := Field {
+                                    col: root.compact ? 0 : 1;
+                                    label: "Payment terms (days)";
+                                    row: root.compact ? 5 : 2;
+                                    c_terms_edit := LineEdit {
+                                        placeholder-text: "14";
+                                        text <=> root.c_terms;
+                                    }
+                                }
+                                field7 := Field {
+                                    col: root.compact ? 0 : 0;
+                                    label: "Tax %";
+                                    row: root.compact ? 6 : 3;
+                                    c_tax_edit := LineEdit {
+                                        placeholder-text: "0";
+                                        text <=> root.c_tax;
+                                    }
+                                }
+                                field8 := Field {
+                                    col: 0;
+                                    colspan: root.compact ? 1 : 2;
+                                    label: "Address";
+                                    row: root.compact ? 7 : 4;
+                                    c_address_edit := TextEdit {
+                                        height: 72px;
+                                        text <=> root.c_address;
+                                    }
+                                }
+                            }
+                            HorizontalLayout {
+                                alignment: end;
+                                spacing: 8px;
+                                if root.client_selected > 0 : delete_client_btn := ActionButton {
+                                    danger: true;
+                                    icon: @image-url("images/trash-2.svg");
+                                    text: "Delete";
+                                    clicked => { root.delete_client(); }
+                                }
+                                save_client_btn := ActionButton {
+                                    icon: @image-url("images/check.svg");
+                                    primary: true;
+                                    text: "Save";
+                                    clicked => { root.save_client(); }
+                                }
+                            }
+                        }
+                        if root.client_selected > 0 : cl_projects := Card {
+                            action: "Add project";
+                            pad: 12px;
+                            title: "Projects";
+                            action-clicked => { root.new_project(); }
+                            for item in root.client_projects : client_row2 := ClientRow { item: item; clicked(id) => { root.project_clicked(id); } }
+                            if root.client_projects.length == 0 : Text {
+                                color: #64748b;
+                                font-size: 13px;
+                                text: "No projects yet. Time is tracked against a project.";
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if nav.current == 4 : set_page_scroll := ScrollView {
+            set_page := VerticalLayout {
+                alignment: start;
+                min-height: set_page_scroll.visible-height;
+                padding: root.compact ? 14px : 28px;
+                padding-top: root.compact ? 14px : 26px;
+                spacing: root.compact ? 14px : 20px;
+                width: set_page_scroll.visible-width;
+                set_page_head := HorizontalLayout {
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            color: #0f172a;
+                            font-size: root.compact ? 22px : 26px;
+                            font-weight: 700;
+                            text: "Settings";
+                        }
+                        Text {
+                            color: #64748b;
+                            font-size: 13px;
+                            overflow: elide;
+                            text: "Your business, invoices and data";
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            save_settings_btn := ActionButton {
+                                icon: @image-url("images/check.svg");
+                                primary: true;
+                                text: "Save";
+                                clicked => { root.save_settings(); }
+                            }
+                        }
+                    }
+                }
+                biz_card := Card {
+                    subtitle: "On every invoice";
+                    title: "Your business";
+                    HorizontalLayout {
+                        alignment: start;
+                        spacing: 14px;
+                        logo_box := Rectangle {
+                            background: #f1f5f9;
+                            border-color: #e6e8f0;
+                            border-radius: 12px;
+                            border-width: 1px;
+                            height: 64px;
+                            width: 64px;
+                            if root.has_logo : image4 := Image {
+                                height: 52px;
+                                image-fit: contain;
+                                source: root.logo;
+                                width: 52px;
+                                x: 6px;
+                                y: 6px;
+                            }
+                            if !root.has_logo : image5 := Image {
+                                colorize: #94a3b8;
+                                height: 24px;
+                                source: @image-url("images/image.svg");
+                                width: 24px;
+                                x: 20px;
+                                y: 20px;
+                            }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 6px;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                logo_btn := ActionButton { text: "Choose logo"; clicked => { root.choose_logo(); } }
+                                if root.has_logo : logo_remove_btn := ActionButton { text: "Remove"; clicked => { root.remove_logo(); } }
+                            }
+                            Text {
+                                color: #64748b;
+                                font-size: 12px;
+                                text: "PNG or JPEG, shown at the top of invoices";
+                            }
+                        }
+                    }
+                    biz_grid := GridLayout {
+                        spacing: 14px;
+                        field9 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Business name";
+                            row: root.compact ? 0 : 0;
+                            s_name_edit := LineEdit {
+                                placeholder-text: "Your name or company";
+                                text <=> root.s_name;
+                            }
+                        }
+                        field10 := Field {
+                            col: root.compact ? 0 : 1;
+                            label: "Email";
+                            row: root.compact ? 1 : 0;
+                            s_email_edit := LineEdit {
+                                placeholder-text: "you@…";
+                                text <=> root.s_email;
+                            }
+                        }
+                        field11 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Phone";
+                            row: root.compact ? 2 : 1;
+                            s_phone_edit := LineEdit {
+                                placeholder-text: "";
+                                text <=> root.s_phone;
+                            }
+                        }
+                        field12 := Field {
+                            col: root.compact ? 0 : 1;
+                            label: "Tax or VAT number";
+                            row: root.compact ? 3 : 1;
+                            s_tax_id_edit := LineEdit {
+                                placeholder-text: "";
+                                text <=> root.s_tax_id;
+                            }
+                        }
+                    }
+                    field13 := Field {
+                        label: "Address";
+                        s_address_edit := TextEdit {
+                            height: 72px;
+                            text <=> root.s_address;
+                        }
+                    }
+                    field14 := Field {
+                        label: "Payment details (bank, PayPal…)";
+                        s_payment_edit := TextEdit {
+                            height: 72px;
+                            text <=> root.s_payment;
+                        }
+                    }
+                }
+                inv_set_card := Card {
+                    title: "Invoices and time";
+                    inv_grid := GridLayout {
+                        spacing: 14px;
+                        field15 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Number prefix";
+                            row: root.compact ? 0 : 0;
+                            s_prefix_edit := LineEdit {
+                                placeholder-text: "INV-";
+                                text <=> root.s_prefix;
+                            }
+                        }
+                        field16 := Field {
+                            col: root.compact ? 0 : 1;
+                            label: "Next number";
+                            row: root.compact ? 1 : 0;
+                            s_next_edit := LineEdit {
+                                placeholder-text: "1";
+                                text <=> root.s_next;
+                            }
+                        }
+                        field17 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Payment terms (days)";
+                            row: root.compact ? 2 : 1;
+                            s_terms_edit := LineEdit {
+                                placeholder-text: "14";
+                                text <=> root.s_terms;
+                            }
+                        }
+                        field18 := Field {
+                            col: root.compact ? 0 : 1;
+                            label: "Default tax %";
+                            row: root.compact ? 3 : 1;
+                            s_tax_edit := LineEdit {
+                                placeholder-text: "0";
+                                text <=> root.s_tax;
+                            }
+                        }
+                        field19 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Default hourly rate";
+                            row: root.compact ? 4 : 2;
+                            s_rate_edit := LineEdit {
+                                placeholder-text: "90";
+                                text <=> root.s_rate;
+                            }
+                        }
+                        field20 := Field {
+                            col: root.compact ? 0 : 1;
+                            label: "Weekly goal (hours)";
+                            row: root.compact ? 5 : 2;
+                            s_goal_edit := LineEdit {
+                                placeholder-text: "32";
+                                text <=> root.s_goal;
+                            }
+                        }
+                        field21 := Field {
+                            col: root.compact ? 0 : 0;
+                            label: "Currency";
+                            row: root.compact ? 6 : 3;
+                            s_currency_box := ComboBox {
+                                current-index <=> root.s_currency;
+                                model: root.currencies;
+                            }
+                        }
+                    }
+                }
+                data_card := Card {
+                    subtitle: "Kept on this device, in a SQLite database";
+                    title: "Your data";
+                    FlexboxLayout {
+                        spacing: 8px;
+                        export_btn := ActionButton {
+                            icon: @image-url("images/download.svg");
+                            text: "Export CSV";
+                            clicked => { root.export_csv(); }
+                        }
+                        backup_btn := ActionButton {
+                            icon: @image-url("images/database.svg");
+                            text: "Back up database";
+                            clicked => { root.backup(); }
+                        }
+                        sample_btn := ActionButton {
+                            icon: @image-url("images/briefcase.svg");
+                            text: "Load sample data";
+                            clicked => { root.load_sample(); }
+                        }
+                        delete_all_btn := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: root.delete_armed ? "Press again to delete everything" : "Delete all data";
+                            clicked => { root.delete_all(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.sheet != "" : scrim := Rectangle {
+        background: #0f172a80;
+        scrim_area := TouchArea { clicked => { root.sheet = ""; root.sheet_error = ""; } }
+        panel := Rectangle {
+            background: #ffffff;
+            border-radius: 16px;
+            height: self.preferred-height;
+            width: min(520px, parent.width - 24px);
+            x: (parent.width - self.width) / 2;
+            y: root.compact ? parent.height - self.height - 12px - root.safe-area-insets.bottom : (parent.height - self.height) / 2;
+            touch_area1 := TouchArea { }
+            panel_col := VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        color: #0f172a;
+                        font-size: 18px;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        text: root.sheet_title;
+                        vertical-alignment: center;
+                    }
+                    sheet_close := ActionButton {
+                        icon: @image-url("images/x.svg");
+                        text: "";
+                        width: 36px;
+                        clicked => { root.sheet = ""; root.sheet_error = ""; }
+                    }
+                }
+                if root.sheet_error != "" : Text {
+                    color: #dc2626;
+                    font-size: 13px;
+                    text: root.sheet_error;
+                    wrap: word-wrap;
+                }
+                if root.sheet == "entry" : sheet_entry := VerticalLayout {
+                    spacing: 12px;
+                    field22 := Field {
+                        label: "Project";
+                        e_project_box := ComboBox {
+                            current-index <=> root.e_project;
+                            model: root.project_names;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field23 := Field {
+                            horizontal-stretch: 2;
+                            label: "Date";
+                            HorizontalLayout {
+                                spacing: 6px;
+                                e_date_edit := LineEdit {
+                                    placeholder-text: "2026-12-08";
+                                    text <=> root.e_date;
+                                }
+                                e_date_btn := ActionButton {
+                                    icon: @image-url("images/clock.svg");
+                                    text: "";
+                                    width: 40px;
+                                    clicked => { root.date_target = "entry"; picker.show(); }
+                                }
+                            }
+                        }
+                        field24 := Field {
+                            horizontal-stretch: 1;
+                            label: "Hours (1:30 or 1.5)";
+                            e_hours_edit := LineEdit {
+                                placeholder-text: "1:30";
+                                text <=> root.e_hours;
+                            }
+                        }
+                    }
+                    field25 := Field {
+                        label: "Description";
+                        e_note_edit := LineEdit {
+                            placeholder-text: "What you did";
+                            text <=> root.e_note;
+                        }
+                    }
+                    e_billable_box := CheckBox {
+                        checked <=> root.e_billable;
+                        text: "Billable";
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        if root.e_existing : e_delete := ActionButton {
+                            danger: true;
+                            icon: @image-url("images/trash-2.svg");
+                            text: "Delete";
+                            clicked => { root.delete_entry(); }
+                        }
+                        e_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_entry(); }
+                        }
+                    }
+                }
+                if root.sheet == "project" : sheet_project := VerticalLayout {
+                    spacing: 12px;
+                    field26 := Field {
+                        label: "Project name";
+                        p_name_edit := LineEdit {
+                            placeholder-text: "Website redesign";
+                            text <=> root.p_name;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field27 := Field {
+                            label: "Hourly rate (empty: the client's)";
+                            p_rate_edit := LineEdit {
+                                placeholder-text: "";
+                                text <=> root.p_rate;
+                            }
+                        }
+                        field28 := Field {
+                            label: "Budget (hours)";
+                            p_budget_edit := LineEdit {
+                                placeholder-text: "";
+                                text <=> root.p_budget;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        if root.p_existing : p_archive := ActionButton { text: "Archive"; clicked => { root.archive_project(); } }
+                        p_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_project(); }
+                        }
+                    }
+                }
+                if root.sheet == "invoice" : sheet_invoice := VerticalLayout {
+                    spacing: 12px;
+                    field29 := Field {
+                        label: "Client";
+                        n_client_box := ComboBox {
+                            current-index <=> root.n_client;
+                            model: root.client_names;
+                            selected(current-value) => { root.invoice_client_changed(); }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field30 := Field {
+                            label: "Time from";
+                            n_from_edit := LineEdit {
+                                placeholder-text: "2026-11-01";
+                                text <=> root.n_from;
+                                edited(text) => { root.invoice_client_changed(); }
+                            }
+                        }
+                        field31 := Field {
+                            label: "to";
+                            n_to_edit := LineEdit {
+                                placeholder-text: "2026-11-30";
+                                text <=> root.n_to;
+                                edited(text) => { root.invoice_client_changed(); }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        background: #f1f5f9;
+                        border-radius: 10px;
+                        VerticalLayout {
+                            padding: 12px;
+                            Text {
+                                color: #0f172a;
+                                font-size: 13px;
+                                text: root.n_preview;
+                                wrap: word-wrap;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        n_create := ActionButton {
+                            icon: @image-url("images/file-text.svg");
+                            primary: true;
+                            text: "Create draft";
+                            clicked => { root.create_invoice(); }
+                        }
+                    }
+                }
+                if root.sheet == "line" : sheet_line := VerticalLayout {
+                    spacing: 12px;
+                    field32 := Field {
+                        label: "Description";
+                        l_desc_edit := LineEdit {
+                            placeholder-text: "Design work";
+                            text <=> root.l_desc;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field33 := Field {
+                            label: "Quantity";
+                            l_qty_edit := LineEdit {
+                                placeholder-text: "1";
+                                text <=> root.l_qty;
+                            }
+                        }
+                        field34 := Field {
+                            label: "Price";
+                            l_rate_edit := LineEdit {
+                                placeholder-text: "0.00";
+                                text <=> root.l_rate;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        l_save := ActionButton {
+                            icon: @image-url("images/plus.svg");
+                            primary: true;
+                            text: "Add line";
+                            clicked => { root.save_line(); }
+                        }
+                    }
+                }
+                if root.sheet == "details" : sheet_details := VerticalLayout {
+                    spacing: 12px;
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field35 := Field {
+                            label: "Issued";
+                            d_issued_edit := LineEdit {
+                                placeholder-text: "2026-12-08";
+                                text <=> root.d_issued;
+                            }
+                        }
+                        field36 := Field {
+                            label: "Due";
+                            d_due_edit := LineEdit {
+                                placeholder-text: "2026-12-22";
+                                text <=> root.d_due;
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 12px;
+                        field37 := Field {
+                            label: "Tax %";
+                            d_tax_edit := LineEdit {
+                                placeholder-text: "0";
+                                text <=> root.d_tax;
+                            }
+                        }
+                        field38 := Field {
+                            label: "Discount";
+                            d_discount_edit := LineEdit {
+                                placeholder-text: "0.00";
+                                text <=> root.d_discount;
+                            }
+                        }
+                    }
+                    field39 := Field {
+                        label: "Notes";
+                        d_notes_edit := TextEdit {
+                            height: 72px;
+                            text <=> root.d_notes;
+                        }
+                    }
+                    HorizontalLayout {
+                        alignment: end;
+                        spacing: 8px;
+                        d_save := ActionButton {
+                            icon: @image-url("images/check.svg");
+                            primary: true;
+                            text: "Save";
+                            clicked => { root.save_invoice(); }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if root.toast != "" : toast_box := Rectangle {
+        background: #0f172a;
+        border-radius: 10px;
+        height: 44px;
+        width: min(self.preferred-width, parent.width - 32px);
+        x: (parent.width - self.width) / 2;
+        y: parent.height - self.height - (root.compact ? 80px : 24px) - root.safe-area-insets.bottom;
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            Text {
+                color: #ffffff;
+                font-size: 13px;
+                overflow: elide;
+                text: root.toast;
+                vertical-alignment: center;
+            }
+        }
+    }
+}

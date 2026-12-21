@@ -1,0 +1,70 @@
+import { VerticalBox, LineEdit, ComboBox } from "std-widgets.slint";
+
+export struct Ingredient { name: string, amount: string, unit: int, kcal: string, macros: string, gi: string, known: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component IngredientRow inherits Rectangle {
+    in property <Ingredient> item: { name: "Sourdough bread", amount: "1", unit: 6, kcal: "136", macros: "P 5 · C 26 · F 1", gi: "GI 54", known: true };
+    in property <[string]> units: ["g", "ml", "oz", "cup", "tbsp", "tsp", "slice", "piece", "serving"];
+    callback edited(name: string, amount: string, unit: int);
+    callback removed();
+    height: 52px;
+    border-radius: 12px;
+    background: root.item.known ? #ffffff : #fff7ed;
+    border-width: 1px;
+    border-color: #e6ebe7;
+
+    row := HorizontalLayout {
+        padding: 6px;
+        padding-left: 10px;
+        spacing: 8px;
+        name_edit := LineEdit {
+            horizontal-stretch: 1;
+            text: root.item.name;
+            accepted => { root.edited(name_edit.text, amount_edit.text, unit_box.current-index); }
+        }
+        amount_edit := LineEdit {
+            input-type: decimal;
+            text: root.item.amount;
+            width: 70px;
+            accepted => { root.edited(name_edit.text, amount_edit.text, unit_box.current-index); }
+        }
+        unit_box := ComboBox {
+            current-index: root.item.unit;
+            model: root.units;
+            width: 96px;
+            selected => { root.edited(name_edit.text, amount_edit.text, unit_box.current-index); }
+        }
+        nums := VerticalLayout {
+            alignment: center;
+            width: 150px;
+            Text {
+                color: #14211a;
+                font-size: 12px;
+                font-weight: 700;
+                horizontal-alignment: right;
+                text: root.item.kcal + " kcal  " + root.item.gi;
+            }
+            Text {
+                color: #6b7a71;
+                font-size: 11px;
+                horizontal-alignment: right;
+                text: root.item.macros;
+            }
+        }
+        del := Rectangle {
+            border-radius: 8px;
+            height: 28px;
+            width: 28px;
+            y: (parent.height - self.height) / 2;
+            background: del_ta.has-hover ? #fee2e2 : transparent;
+            image1 := Image {
+                colorize: #6b7a71;
+                height: 14px;
+                source: @image-url("images/trash-2.svg");
+                width: 14px;
+            }
+            del_ta := TouchArea { mouse-cursor: pointer; clicked => { root.removed(); } }
+        }
+    }
+}

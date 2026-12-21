@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <!-- Barista: a cup of cappuccino with steam. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b3d26"/>
+      <stop offset="1" stop-color="#2e180f"/>
+    </linearGradient>
+  </defs>
+  <rect x="64" y="64" width="896" height="896" rx="200" fill="url(#bg)"/>
+
+  <path d="M392 236 q-40 60 0 120 q40 60 0 120" fill="none" stroke="#fbf3e8" stroke-opacity=".55" stroke-width="30" stroke-linecap="round"/>
+  <path d="M512 206 q-40 60 0 120 q40 60 0 120" fill="none" stroke="#fbf3e8" stroke-opacity=".55" stroke-width="30" stroke-linecap="round"/>
+  <path d="M632 236 q-40 60 0 120 q40 60 0 120" fill="none" stroke="#fbf3e8" stroke-opacity=".55" stroke-width="30" stroke-linecap="round"/>
+  <path d="M724 560 h40 a76 76 0 0 1 0 152 h-56" fill="none" stroke="#fbf3e8" stroke-width="40"/>
+  <path d="M284 520 H740 L700 772 Q692 812 652 812 H372 Q332 812 324 772 Z" fill="#fbf3e8"/>
+  <path d="M300 540 H724 L712 612 H312 Z" fill="#c9b09a"/>
+  <rect x="236" y="828" width="552" height="36" rx="18" fill="#fbf3e8" fill-opacity=".8"/>
+</svg>

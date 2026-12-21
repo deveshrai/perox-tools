@@ -29,6 +29,11 @@ pub struct AppState {
     pub perf: crate::perf::Perf,
     pub show_settings: bool,
     pub show_palette: bool,
+    /// File › Open from GitHub's dialog is showing.
+    pub show_clone_dialog: bool,
+    /// A repository being cloned (github.rs), and how the last clone ended.
+    pub cloning: Option<crate::github::Cloning>,
+    pub cloned: Option<crate::github::Outcome>,
     /// Open the palette in this mode on the next frame.
     pub palette_request: Option<crate::palette::Mode>,
     pub reset_layout: bool,
@@ -48,6 +53,7 @@ pub struct AppState {
     pub watcher: Option<crate::watcher::Watcher>,
     pub terminal: Option<perox_terminal::Terminal>,
     pub git: crate::git::Git,
+    pub devices: crate::devices::Devices,
     /// The Source Control panel's commit message.
     pub commit_message: String,
     /// (document version, git refresh count) the gutter marks were computed for.
@@ -64,6 +70,15 @@ pub struct AppState {
     pub recency: Recency,
     pub layout_requests: Vec<LayoutRequest>,
     pub open_dialog_requested: bool,
+    /// File › Open Sample…: the window listing the samples.
+    pub samples_window: bool,
+    /// Export Package: ask where to save this file (desktops; Android has ExportActivity).
+    pub export_requested: Option<std::path::PathBuf>,
+    /// The App Details window: the app's folder, the details being edited, and why the
+    /// last save didn't happen.
+    pub properties: Option<crate::app_properties::Page>,
+    /// App Properties' Choose… was pressed: the app opens its picker.
+    pub icon_pick_requested: bool,
     pub new_dialog_requested: bool,
     /// Tools › Set Up: what building needs, and whether it's there.
     pub setup: crate::setup_ui::Setup,
@@ -75,8 +90,12 @@ pub struct AppState {
     pub terminal_cwd: Option<std::path::PathBuf>,
     /// File > New Window… / New Dialog…: ask where to save it.
     pub new_form_requested: Option<crate::templates::FormKind>,
+    /// File > New File…: ask where to save it.
+    pub new_file_requested: bool,
     /// New Inherited Form…: the forms to pick a base from, while the picker is open.
     pub inherit_picker: Option<Vec<(String, std::path::PathBuf)>>,
+    /// An Edit menu item to carry out on the next frame (see edit.rs).
+    pub edit_request: Option<&'static str>,
     pub ctx: egui::Context,
 }
 
@@ -109,7 +128,9 @@ impl AppState {
             show_new_app: None,
             terminal_cwd: None,
             new_form_requested: None,
+            new_file_requested: false,
             inherit_picker: None,
+            edit_request: None,
             ctx,
             settings,
             mcp,
@@ -119,6 +140,9 @@ impl AppState {
             show_about: false,
             show_settings: false,
             show_palette: false,
+            show_clone_dialog: false,
+            cloning: None,
+            cloned: None,
             palette_request: None,
             reset_layout: false,
             files: Vec::new(),
@@ -127,9 +151,14 @@ impl AppState {
             rename: None,
             save_conflict: None,
             agent_awake: None,
+            properties: None,
+            icon_pick_requested: false,
+            samples_window: false,
+            export_requested: None,
             watcher: None,
             terminal: None,
             git: Default::default(),
+            devices: Default::default(),
             commit_message: String::new(),
             marks_for: Default::default(),
             git_generation: 0,
@@ -174,40 +203,52 @@ impl AppState {
             return;
         };
         for path in &changes.files {
-            let Some(id) = self.docs.by_path(path) else {
-                continue;
-            };
-            let Ok(disk) = std::fs::read_to_string(path) else {
-                continue;
-            };
-            let Some(doc) = self.docs.get_mut(id) else {
-                continue;
-            };
-            if doc.editor.core.text() == disk {
-                // Our own save, or no real change: what's on disk is what's shown.
-                doc.on_disk = crate::docs::content_hash(disk.as_bytes());
-                continue;
-            }
-            let name = path
-                .file_name()
-                .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
-            if doc.is_dirty() {
-                self.status = format!(
-                    "{name} changed on disk; your unsaved edits are kept. Save to overwrite."
-                );
-                continue;
-            }
-            doc.editor.set_text(&disk);
-            doc.editor.core.doc.mark_saved();
-            doc.on_disk = crate::docs::content_hash(disk.as_bytes());
-            let edits = doc.editor.take_lsp_edits();
-            self.lsp.did_change(id, &self.docs, &edits);
-            self.status = format!("Reloaded {name} (changed on disk)");
+            self.take_disk_change(path);
         }
         if changes.structure {
             self.refresh_tree();
         }
         self.git.refresh(&self.ctx);
+    }
+
+    /// Brings an open file up to date with the disk when another program changed it:
+    /// reloads it, unless it has unsaved edits here (those are kept, and the status
+    /// says so). Returns true when another program's change was left out for them.
+    pub fn take_disk_change(&mut self, path: &std::path::Path) -> bool {
+        let Some(id) = self.docs.by_path(path) else {
+            return false;
+        };
+        let Ok(disk) = std::fs::read_to_string(path) else {
+            return false;
+        };
+        let Some(doc) = self.docs.get_mut(id) else {
+            return false;
+        };
+        if doc.editor.core.text() == disk {
+            // Our own save, or no real change: what's on disk is what's shown.
+            doc.on_disk = crate::docs::content_hash(disk.as_bytes());
+            return false;
+        }
+        if crate::docs::content_hash(disk.as_bytes()) == doc.on_disk {
+            // The same as when it was read or saved here (another program only
+            // looked at it, or touched it): not a change.
+            return false;
+        }
+        let name = path
+            .file_name()
+            .map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+        if doc.is_dirty() {
+            self.status =
+                format!("{name} changed on disk; your unsaved edits are kept. Save to overwrite.");
+            return true;
+        }
+        doc.editor.set_text(&disk);
+        doc.editor.core.doc.mark_saved();
+        doc.on_disk = crate::docs::content_hash(disk.as_bytes());
+        let edits = doc.editor.take_lsp_edits();
+        self.lsp.did_change(id, &self.docs, &edits);
+        self.status = format!("Reloaded {name} (changed on disk)");
+        false
     }
 
     /// Takes finished git refreshes and keeps every open file's gutter marks current.
@@ -287,17 +328,46 @@ impl Activity {
 
 type Handler = fn(&mut AppState, &Invocation) -> Result<Value, CommandError>;
 
+/// "ready", or why the toolchain can't be used yet (Android unpacks it after an update).
+fn toolchain_state() -> String {
+    #[cfg(target_os = "android")]
+    if let Some(why) = crate::android::bundle_not_ready() {
+        return why;
+    }
+    "ready".into()
+}
+
 pub fn register(bus: &mut CommandBus<AppState>) {
-    let commands: [(CommandSpec, Handler); 17] = [
+    let commands: [(CommandSpec, Handler); 18] = [
         (
             CommandSpec::new("app.info", "About This IDE", Access::Read)
-                .description("Name and version of the running PeroxIDE, and whether a project is open."),
+                .description("Name and version of the running PeroxIDE, whether a project is open, and whether its toolchain is ready (on Android it's unpacked once after installing or updating; until then builds wait)."),
             |s, _| {
                 Ok(json!({
                     "name": "PeroxIDE",
-                    "version": env!("CARGO_PKG_VERSION"),
-                    "project": s.project.as_ref().map(|p| p.root.display().to_string())
+                    "version": env!("PEROX_VERSION"),
+                    "project": s.project.as_ref().map(|p| p.root.display().to_string()),
+                    "toolchain": toolchain_state(),
                 }))
+            },
+        ),
+        (
+            CommandSpec::new("app.platform", "Platform Facts", Access::Read)
+                .description("How this system does the basics the IDE and its apps depend on: the OS (macos, windows, linux, android), the executable suffix, the shell commands run in, how commands are chained, the shortcut modifier (Cmd or Ctrl), whether there are native file dialogs, whether the executable bit and read-only files matter, and whether file names ignore case.")
+                .params(json!({ "type": "object", "properties": {} })),
+            |_, _| {
+                let facts: serde_json::Map<String, Value> = perox_platform::facts()
+                    .into_iter()
+                    .map(|(k, v)| {
+                        let v = match v.as_str() {
+                            "true" => Value::Bool(true),
+                            "false" => Value::Bool(false),
+                            _ => Value::String(v),
+                        };
+                        (k.to_owned(), v)
+                    })
+                    .collect();
+                Ok(Value::Object(facts))
             },
         ),
         (
@@ -542,6 +612,7 @@ mod tests {
             [
                 "activity.recent",
                 "app.info",
+                "app.platform",
                 "status.show_message",
                 "view.screenshot"
             ]

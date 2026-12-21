@@ -1,0 +1,33 @@
+[package]
+name = "shape-studio"
+description = "Walkthrough app: shapes in a 3D view, STL/OBJ/PLY in, STL out. Built step by step in docs/manual/walkthroughs/viewer.md."
+version = "0.1.0"
+edition.workspace = true
+license = "MIT OR Apache-2.0"
+publish = false
+
+[package.metadata.peroxide]
+display-name = "Shape Studio"
+
+[dependencies]
+perox-ui.workspace = true
+slint = { version = "=1.19.0" }
+
+[build-dependencies]
+perox-slint = { workspace = true, features = ["build"] }
+
+[lints]
+workspace = true
+
+# The same app on Android: also a library, which Android starts.
+[lib]
+name = "shape_studio"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "shape-studio"
+path = "src/main.rs"
+
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "=1.19.0", features = ["backend-android-activity-06"] }

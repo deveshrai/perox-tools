@@ -7,6 +7,7 @@
 
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::time::Duration;
 
@@ -20,6 +21,56 @@ use crate::settings::{ConnectFrom, McpSettings};
 /// How long an agent's call may wait for the IDE before it is told so.
 const CALL_TIMEOUT: Duration = Duration::from_secs(120);
 
+/// Frames drawn so far: counted at the start of each, so a call can tell whether the
+/// UI thread is running at all. It isn't before the first frame (while the IDE starts),
+/// while the screen is locked or the window is hidden, or on Android while another app
+/// is in front.
+pub static FRAMES: AtomicU64 = AtomicU64::new(0);
+
+/// Set while a frame runs: a call that waits on a long frame waits for it, rather than
+/// being told the IDE isn't drawing.
+pub static IN_FRAME: AtomicBool = AtomicBool::new(false);
+
+/// Marks a frame as running until it's dropped.
+pub struct FrameGuard;
+
+impl FrameGuard {
+    pub fn start() -> Self {
+        FRAMES.fetch_add(1, Ordering::Relaxed);
+        IN_FRAME.store(true, Ordering::Relaxed);
+        FrameGuard
+    }
+}
+
+impl Drop for FrameGuard {
+    fn drop(&mut self) {
+        IN_FRAME.store(false, Ordering::Relaxed);
+    }
+}
+
+/// How long a call waits for a frame to begin before it's told the IDE isn't drawing.
+const NOT_DRAWING_AFTER: Duration = Duration::from_secs(5);
+
+/// Why a call that saw no frame begin in [`NOT_DRAWING_AFTER`] can't run, or `None` when
+/// frames are running (or one is, slowly) and it should keep waiting.
+fn not_drawing(frames_before: u64, frames_now: u64, in_frame: bool) -> Option<&'static str> {
+    if frames_now != frames_before || in_frame {
+        return None;
+    }
+    Some(if frames_now == 0 {
+        "PeroxIDE is still starting, so it can't run commands yet. Nothing was done; \
+         try again in a few seconds."
+    } else if perox_platform::NO_FRAMES_IN_BACKGROUND {
+        "PeroxIDE isn't on screen (another app is in front, such as Android's installer \
+         asking to install an app), so it can't run commands. Nothing was done. \
+         Ask the user to finish there and come back to PeroxIDE, then try again."
+    } else {
+        "PeroxIDE isn't drawing its window (the screen is locked, or the window is \
+         minimized or hidden), so it can't run commands. Nothing was done. Ask the user \
+         to unlock the screen or show the window, then try again."
+    })
+}
+
 /// One agent call waiting for the UI thread.
 #[derive(Debug)]
 pub struct Call {
@@ -27,6 +78,9 @@ pub struct Call {
     pub args: Value,
     pub origin: Origin,
     pub reply: Sender<Result<Value, CommandError>>,
+    /// Set when the caller gave up before it ran: then it isn't run at all, so a call
+    /// reported as failed never takes effect later.
+    pub abandoned: Arc<AtomicBool>,
 }
 
 struct Bridge {
@@ -46,16 +100,33 @@ impl Host for Bridge {
 
     fn execute(&self, id: &str, args: Value, origin: Origin) -> Result<Value, CommandError> {
         let (reply, answer) = mpsc::channel();
+        let abandoned = Arc::new(AtomicBool::new(false));
         let call = Call {
             id: id.to_owned(),
             args,
             origin,
             reply,
+            abandoned: abandoned.clone(),
         };
+        let frames = FRAMES.load(Ordering::Relaxed);
         self.calls
             .send(call)
             .map_err(|_| CommandError::Failed("PeroxIDE is shutting down".into()))?;
         self.ctx.request_repaint();
+        match answer.recv_timeout(NOT_DRAWING_AFTER) {
+            Ok(r) => return r,
+            Err(_) => {
+                let now = FRAMES.load(Ordering::Relaxed);
+                if let Some(why) = not_drawing(frames, now, IN_FRAME.load(Ordering::Relaxed)) {
+                    abandoned.store(true, Ordering::Relaxed);
+                    // It may have run just now, between the two checks.
+                    if let Ok(r) = answer.try_recv() {
+                        return r;
+                    }
+                    return Err(CommandError::Failed(why.into()));
+                }
+            }
+        }
         answer.recv_timeout(CALL_TIMEOUT).map_err(|_| {
             CommandError::Failed(
                 "PeroxIDE did not answer within 2 minutes: it may be busy or showing a dialog. \
@@ -162,4 +233,21 @@ fn lan_ip() -> Option<IpAddr> {
     socket.connect((Ipv4Addr::new(1, 1, 1, 1), 80)).ok()?;
     let ip = socket.local_addr().ok()?.ip();
     (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
+}
+
+#[cfg(test)]
+mod frame_tests {
+    use super::not_drawing;
+
+    #[test]
+    fn a_call_waits_only_while_frames_run() {
+        assert_eq!(not_drawing(3, 4, false), None);
+        assert_eq!(not_drawing(3, 3, true), None, "a slow frame is waited for");
+        assert!(not_drawing(0, 0, false).unwrap().contains("still starting"));
+        assert!(
+            not_drawing(5, 5, false)
+                .unwrap()
+                .contains("Nothing was done")
+        );
+    }
 }

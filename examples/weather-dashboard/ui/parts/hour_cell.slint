@@ -1,0 +1,47 @@
+import { VerticalBox } from "std-widgets.slint";
+import { WeatherIcon } from "weather_icon.slint";
+
+export struct Hour { time: string, temp: string, kind: int, rain: string, now: bool }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component HourCell inherits Rectangle {
+    in property <Hour> hour: { time: "Now", temp: "13°", kind: 1, rain: "", now: true };
+    min-width: 52px;
+    border-radius: 14px;
+    background: root.hour.now ? #ffffff1a : transparent;
+
+    col := VerticalLayout {
+        alignment: center;
+        padding-bottom: 6px;
+        padding-top: 6px;
+        spacing: 6px;
+        Text {
+            color: root.hour.now ? #f8fafc : #cbd5e1;
+            font-size: 12px;
+            font-weight: root.hour.now ? 700 : 500;
+            horizontal-alignment: center;
+            text: root.hour.time;
+        }
+        ico_row := HorizontalLayout {
+            alignment: center;
+            weather_icon1 := WeatherIcon {
+                height: 24px;
+                kind: root.hour.kind;
+                width: 24px;
+            }
+        }
+        Text {
+            color: #f8fafc;
+            font-size: 15px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            text: root.hour.temp;
+        }
+        Text {
+            color: #7dd3fc;
+            font-size: 11px;
+            horizontal-alignment: center;
+            text: root.hour.rain;
+        }
+    }
+}

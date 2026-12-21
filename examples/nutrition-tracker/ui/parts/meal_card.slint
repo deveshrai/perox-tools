@@ -1,0 +1,71 @@
+import { VerticalBox } from "std-widgets.slint";
+import { Entry, EntryRow } from "entry_row.slint";
+
+export struct Meal { slot: int, name: string, kcal: string, gl: string, items: [Entry] }
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component MealCard inherits Rectangle {
+    in property <Meal> meal: { slot: 0, name: "Breakfast", kcal: "412 kcal", gl: "GL 9", items: [{ id: 0, name: "Scrambled eggs", amount: "2 eggs · 120 g", kcal: "196", macros: "P 13 · C 2 · F 15", gl: "GL 0", gl_level: 0 }, { id: 1, name: "Sourdough toast", amount: "1 slice · 50 g", kcal: "136", macros: "P 5 · C 26 · F 1", gl: "GL 12", gl_level: 1 }] };
+    callback add_clicked();
+    callback item_removed(id: int);
+    callback item_clicked(id: int);
+    background: #ffffff;
+    border-radius: 18px;
+    border-width: 1px;
+    border-color: #e6ebe7;
+
+    col := VerticalLayout {
+        padding: 14px;
+        spacing: 6px;
+        head := HorizontalLayout {
+            height: 32px;
+            spacing: 10px;
+            badge := Rectangle {
+                background: #dcfce7;
+                border-radius: 9px;
+                height: 30px;
+                width: 30px;
+                image1 := Image {
+                    colorize: #16a34a;
+                    height: 16px;
+                    source: root.meal.slot == 0 ? @image-url("images/sunrise.svg") : root.meal.slot == 1 ? @image-url("images/sun.svg") : root.meal.slot == 2 ? @image-url("images/moon.svg") : @image-url("images/cookie.svg");
+                    width: 16px;
+                }
+            }
+            titles := VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 1;
+                Text {
+                    color: #14211a;
+                    font-size: 14px;
+                    font-weight: 700;
+                    text: root.meal.name;
+                }
+                Text {
+                    color: #6b7a71;
+                    font-size: 11px;
+                    text: root.meal.kcal + "  ·  " + root.meal.gl;
+                }
+            }
+            add := Rectangle {
+                border-radius: 9px;
+                height: 30px;
+                width: 30px;
+                background: add_ta.has-hover ? #dcfce7 : #f4f7f5;
+                image2 := Image {
+                    colorize: #16a34a;
+                    height: 16px;
+                    source: @image-url("images/plus.svg");
+                    width: 16px;
+                }
+                add_ta := TouchArea { mouse-cursor: pointer; clicked => { root.add_clicked(); } }
+            }
+        }
+        for it in root.meal.items : item := EntryRow { entry: it; removed => { root.item_removed(it.id); } clicked => { root.item_clicked(it.id); } }
+        if root.meal.items.length == 0 : empty := Text {
+            color: #9aa8a0;
+            font-size: 12px;
+            text: "Nothing yet";
+        }
+    }
+}

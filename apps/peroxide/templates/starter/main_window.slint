@@ -16,6 +16,11 @@ export component MainWindow inherits Window {
     callback about_clicked();
 
     VerticalBox {
+        // Clear of a tablet's or phone's status and navigation bars (none on desktops).
+        padding-top: self.padding + root.safe-area-insets.top;
+        padding-bottom: self.padding + root.safe-area-insets.bottom;
+        padding-left: self.padding + root.safe-area-insets.left;
+        padding-right: self.padding + root.safe-area-insets.right;
         alignment: start;
         Text { text: "What's your name?"; }
         HorizontalBox {

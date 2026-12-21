@@ -107,7 +107,7 @@ pub fn install(s: &mut AppState) -> Result<Vec<String>, String> {
         }
     }
     if !lines.is_empty() {
-        let sep = if cfg!(windows) { "; " } else { " && " };
+        let sep = perox_platform::AND_THEN;
         let line = lines.join(sep);
         crate::ide::type_in_terminal(s, &line).map_err(|e| e.to_string())?;
     }

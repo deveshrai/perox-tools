@@ -1,0 +1,23 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component Section inherits Rectangle {
+    in property <string> title: "SECTION";
+    background: #0f1726;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: #1e2a3d;
+
+    col := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        Text {
+            color: #2dd4bf;
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            text: root.title;
+        }
+        @children
+    }
+}

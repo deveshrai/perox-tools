@@ -1,0 +1,16 @@
+import { VerticalBox } from "std-widgets.slint";
+
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component WeatherIcon inherits Rectangle {
+    in property <int> kind: 0;
+    width: 32px;
+    height: 32px;
+    background: transparent;
+
+    glyph := Image {
+        colorize: root.kind == 0 ? #fbbf24 : (root.kind == 1 ? #e2e8f0 : (root.kind == 2 ? #fcd34d : (root.kind == 3 ? #cbd5e1 : (root.kind == 4 ? #cbd5e1 : (root.kind == 5 ? #94a3b8 : (root.kind == 6 ? #7dd3fc : (root.kind == 7 ? #38bdf8 : (root.kind == 8 ? #e0f2fe : (root.kind == 9 ? #c4b5fd : (root.kind == 10 ? #a5f3fc : (#a5b4fc)))))))))));
+        height: parent.height;
+        source: root.kind == 0 ? @image-url("images/sun.svg") : (root.kind == 1 ? @image-url("images/moon.svg") : (root.kind == 2 ? @image-url("images/cloud-sun.svg") : (root.kind == 3 ? @image-url("images/cloud-moon.svg") : (root.kind == 4 ? @image-url("images/cloud.svg") : (root.kind == 5 ? @image-url("images/cloud-fog.svg") : (root.kind == 6 ? @image-url("images/cloud-drizzle.svg") : (root.kind == 7 ? @image-url("images/cloud-rain.svg") : (root.kind == 8 ? @image-url("images/cloud-snow.svg") : (root.kind == 9 ? @image-url("images/cloud-lightning.svg") : (root.kind == 10 ? @image-url("images/cloud-hail.svg") : (@image-url("images/wind.svg"))))))))))));
+        width: parent.width;
+    }
+}

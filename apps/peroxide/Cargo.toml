@@ -1,6 +1,6 @@
 [package]
 name = "peroxide"
-description = "PeroxIDE: the IDE application shell."
+description = "A Rust IDE with a form designer: design an app's windows, write its code in Rust, then build and package it for the desktop and Android."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,17 +13,33 @@ publish.workspace = true
 display-name = "PeroxIDE"
 identifier = "dev.perox.peroxide"
 publisher = "PeroxIDE contributors"
+category = "developer-tools"
 icon = "../../assets/brand/icon-1024.png"
 # What installs with the IDE, put together by toolchain-set/bundle: the runtime SDK new
 # apps depend on, the Toolchain Set's Rust, and the crates new apps build with.
 before-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "../../target/bundle"]
+# After packaging, the package as installed must make a new app and build it offline
+# (perox-bundle --smoke): a package that can't isn't made.
+after-package = ["cargo", "run", "--release", "-p", "perox-bundle", "--", "--smoke"]
 
 [package.metadata.peroxide.resources]
 sdk = "../../target/bundle/sdk"
 toolchain = "../../target/bundle/toolchain"
 crates = "../../target/bundle/crates"
+samples = "../../target/bundle/samples"
+
+# Android loads the IDE as a library (NativeActivity calls android_main).
+[lib]
+name = "peroxide"
+path = "src/main.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "peroxide"
+path = "src/main.rs"
 
 [dependencies]
+perox-platform.workspace = true
 perox-icons.workspace = true
 perox-terminal.workspace = true
 perox-core.workspace = true
@@ -37,6 +53,7 @@ perox-designer.workspace = true
 perox-ui = { workspace = true, features = ["sqlite"] }
 perox-slint.workspace = true
 perox-package.workspace = true
+perox-adb.workspace = true
 perox-brand.workspace = true
 rfd.workspace = true
 egui_extras.workspace = true
@@ -49,11 +66,16 @@ directories.workspace = true
 chrono.workspace = true
 notify.workspace = true
 similar.workspace = true
+# App Details: editing Cargo.toml in place (app_details.rs).
+toml_edit = "=0.25.19"
 
 # SIGTERM (logging out, shutting down, `kill`) quits cleanly: the running program
 # is stopped, not left behind (see app.rs).
 [target.'cfg(unix)'.dependencies]
 signal-hook = "0.4"
+
+[dev-dependencies]
+toml = "=1.2.1"
 
 [lints]
 workspace = true
@@ -64,3 +86,32 @@ winit = "=0.30.13"
 # Keeping the IDE from App Nap while it records (recorder.rs).
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSProcessInfo", "NSString", "NSObject"] }
+
+# Android (local port, not pushed): NativeActivity, no Java of our own.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+# The Edit menu's Paste reads the clipboard (eframe's copy of it isn't public).
+arboard = { version = "3.7", default-features = false }
+eframe = { workspace = true, features = ["accesskit", "wayland", "x11", "web_screen_reader"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+eframe = { workspace = true, features = ["android-native-activity"] }
+android_logger = "0.15"
+winit = "=0.30.13"
+log = "0.4"
+jni = "=0.22.4"
+zip = { version = "=9.6.1", default-features = false, features = ["deflate"] }
+
+[package.metadata.android]
+manifest_override = "android/AndroidManifest.xml"
+package = "dev.perox.peroxide"
+apk_name = "PeroxIDE"
+build_targets = ["aarch64-linux-android"]
+strip = "strip"
+
+[package.metadata.android.sdk]
+min_sdk_version = 30
+target_sdk_version = 35
+
+[package.metadata.android.signing.release]
+path = "/Users/devesh/.android/debug.keystore"
+keystore_password = "android"

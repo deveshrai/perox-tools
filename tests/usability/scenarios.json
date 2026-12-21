@@ -1,0 +1,10 @@
+{
+  "_doc": "Window: {display, x, y, w, h} in points within the display's usable area (no menu bar or dock); a number up to 1.0 is a fraction of it; \"max\" is all of it. collapse: sidebars to collapse with their buttons (explorer, widgets, objects, panel). theme: system, light or dark. zoom: the interface size (1.0 normal). pace: test or video.",
+  "default": {"window": {"x": 0.04, "y": 0.04, "w": 0.92, "h": 0.92}, "theme": "dark"},
+  "laptop": {"window": {"x": 20, "y": 20, "w": 1280, "h": 760}, "theme": "dark"},
+  "small": {"window": {"x": 40, "y": 40, "w": 1024, "h": 680}, "theme": "light"},
+  "max": {"window": "max", "theme": "dark"},
+  "focus": {"window": {"x": 20, "y": 20, "w": 1280, "h": 760}, "theme": "dark", "collapse": ["explorer", "panel"]},
+  "zoomed": {"window": {"x": 0.04, "y": 0.04, "w": 0.92, "h": 0.92}, "theme": "dark", "zoom": 1.25},
+  "video": {"window": {"x": 0, "y": 0, "w": 1440, "h": 810}, "theme": "dark", "pace": "video"}
+}

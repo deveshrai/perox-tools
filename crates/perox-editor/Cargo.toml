@@ -9,6 +9,7 @@ repository.workspace = true
 publish.workspace = true
 
 [dependencies]
+perox-platform.workspace = true
 perox-icons.workspace = true
 regex.workspace = true
 eframe.workspace = true

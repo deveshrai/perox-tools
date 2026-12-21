@@ -1,0 +1,127 @@
+export struct Block { kind: int, text: styled-text, code: string, done: bool, line: int, depth: int, mark: string }
+// A reusable part: drop it on any form from the designer's palette (This project).
+export component MdBlock inherits Rectangle {
+    in property <Block> block: { kind: 5, text: @markdown("Write the **launch** post"), line: 4, mark: "" };
+    in property <length> size: 15px;
+    callback link(target: string);
+    callback toggle(line: int);
+
+    flow := VerticalLayout {
+        padding-bottom: 4px;
+        padding-top: root.block.kind == 1 ? 18px : root.block.kind == 2 ? 14px : root.block.kind == 3 ? 10px : 4px;
+        if root.block.kind == 0 : VerticalLayout {
+            styled_text1 := StyledText {
+                default-color: #1c1917;
+                default-font-size: root.size;
+                link-color: #d97706;
+                selectable: true;
+                text: root.block.text;
+                link-clicked(link) => { root.link(link); }
+            }
+        }
+        if root.block.kind >= 1 && root.block.kind <= 3 : VerticalLayout {
+            spacing: 6px;
+            styled_text2 := StyledText {
+                default-color: #1c1917;
+                default-font-size: root.size * (root.block.kind == 1 ? 1.7 : root.block.kind == 2 ? 1.35 : 1.15);
+                link-color: #d97706;
+                selectable: true;
+                text: root.block.text;
+                link-clicked(link) => { root.link(link); }
+            }
+            if root.block.kind == 1 : Rectangle {
+                background: #e7e5e4;
+                height: 1px;
+            }
+        }
+        if root.block.kind == 4 : HorizontalLayout {
+            padding-left: root.block.depth * 20px;
+            spacing: 6px;
+            Text {
+                color: #d97706;
+                font-size: root.size;
+                horizontal-alignment: right;
+                text: root.block.mark;
+                width: 18px;
+            }
+            styled_text3 := StyledText {
+                default-color: #1c1917;
+                default-font-size: root.size;
+                link-color: #d97706;
+                selectable: true;
+                text: root.block.text;
+                link-clicked(link) => { root.link(link); }
+            }
+        }
+        if root.block.kind == 5 : HorizontalLayout {
+            padding-left: root.block.depth * 20px;
+            spacing: 10px;
+            check := Rectangle {
+                background: root.block.done ? #d97706 : #ffffff;
+                border-color: #a8a29e;
+                border-radius: 5px;
+                border-width: root.block.done ? 0px : 1.5px;
+                height: 18px;
+                width: 18px;
+                y: 2px;
+                if root.block.done : Text {
+                    color: #ffffff;
+                    font-size: 12px;
+                    font-weight: 700;
+                    text: "✓";
+                    x: (parent.width - self.width) / 2;
+                    y: (parent.height - self.height) / 2;
+                }
+                touch_area1 := TouchArea { mouse-cursor: pointer; clicked => { root.toggle(root.block.line); } }
+            }
+            styled_text4 := StyledText {
+                default-color: root.block.done ? #78716c : #1c1917;
+                default-font-size: root.size;
+                link-color: #d97706;
+                selectable: true;
+                text: root.block.text;
+                link-clicked(link) => { root.link(link); }
+            }
+        }
+        if root.block.kind == 6 : Rectangle {
+            background: #f5f5f4;
+            border-color: #e7e5e4;
+            border-radius: 8px;
+            border-width: 1px;
+            VerticalLayout {
+                padding: 12px;
+                Text {
+                    color: #44403c;
+                    font-family: "monospace";
+                    font-size: root.size * 0.86;
+                    text: root.block.code;
+                    wrap: word-wrap;
+                }
+            }
+        }
+        if root.block.kind == 7 : HorizontalLayout {
+            spacing: 12px;
+            Rectangle {
+                background: #fcd34d;
+                border-radius: 2px;
+                width: 3px;
+            }
+            styled_text5 := StyledText {
+                default-color: #57534e;
+                default-font-size: root.size;
+                link-color: #d97706;
+                selectable: true;
+                text: root.block.text;
+                link-clicked(link) => { root.link(link); }
+            }
+        }
+        if root.block.kind == 8 : VerticalLayout {
+            padding-bottom: 8px;
+            padding-top: 8px;
+            Rectangle {
+                background: #e7e5e4;
+                height: 1px;
+            }
+        }
+    }
+}
