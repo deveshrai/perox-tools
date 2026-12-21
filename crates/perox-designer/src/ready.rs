@@ -325,8 +325,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let parts = dir.join("ui/parts");
         std::fs::create_dir_all(&parts).unwrap();
-        // An old copy: the current one without what it added.
+        // An old copy: the current one without what it added. (A Windows checkout may have
+        // CRLF line endings.)
         let old = NAV_SOURCE
+            .replace("\r\n", "\n")
             .replace("    /// Behind the pages, and the lines between the navigation and them (a dark app sets\n    /// both).\n    in property <brush> content-background: Palette.background;\n    in property <color> divider-color: Palette.border;\n", "")
             .replace("background: root.content-background;", "background: Palette.background;")
             .replace("background: root.divider-color;", "background: Palette.border;");
