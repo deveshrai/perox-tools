@@ -63,5 +63,10 @@ rayon = "=1.12.0"
 crossbeam-channel = "=0.5.17"
 parking_lot = "=0.12.5"   # same as egui, tokio, wgpu
 
+# The workspace's eframe has no default features (for Android); a desktop app's window
+# needs Wayland and X11 on Linux, as the IDE's does.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+eframe = { workspace = true, features = ["accesskit", "wayland", "x11"] }
+
 [lints]
 workspace = true
