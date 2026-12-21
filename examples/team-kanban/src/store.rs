@@ -3,8 +3,8 @@
 //! devices: saving merges with what's on disk first, and [`Store::poll`] notices files
 //! other devices changed.
 
+use std::hash::{DefaultHasher, Hash, Hasher};
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
 
@@ -62,8 +62,11 @@ pub fn write_atomic(path: &Path, data: &[u8]) -> std::io::Result<()> {
 pub struct Loaded {
     pub board: Board,
     pub path: PathBuf,
-    /// The file's modification time when last read or written.
-    pub seen: Option<SystemTime>,
+    /// What the file held when last read or written (a fingerprint of it). Not its
+    /// modification time: two devices' saves can land in the same tick of the file
+    /// system's clock (a second, on some shared and synced folders), and the second would
+    /// go unnoticed.
+    pub seen: Option<u64>,
 }
 
 pub struct Store {
@@ -71,8 +74,14 @@ pub struct Store {
     pub boards: Vec<Loaded>,
 }
 
-fn mtime(p: &Path) -> Option<SystemTime> {
-    std::fs::metadata(p).and_then(|m| m.modified()).ok()
+fn fingerprint(bytes: &[u8]) -> u64 {
+    let mut h = DefaultHasher::new();
+    bytes.hash(&mut h);
+    h.finish()
+}
+
+fn file_fingerprint(p: &Path) -> Option<u64> {
+    std::fs::read(p).ok().map(|b| fingerprint(&b))
 }
 
 fn read(p: &Path) -> Option<Board> {
@@ -151,7 +160,7 @@ impl Store {
         let loaded = Loaded {
             board: merged.clone(),
             path: path.clone(),
-            seen: mtime(&path),
+            seen: Some(fingerprint(text.as_bytes())),
         };
         match self.boards.iter_mut().find(|b| b.board.id == board.id) {
             Some(b) => *b = loaded,
@@ -177,7 +186,7 @@ impl Store {
         let mut ch = Changes::default();
         let files = self.files();
         for path in &files {
-            let t = mtime(path);
+            let t = file_fingerprint(path);
             match self.boards.iter_mut().find(|b| &b.path == path) {
                 Some(b) if b.seen == t => {}
                 Some(b) => {
@@ -271,15 +280,20 @@ mod tests {
             stamp: Stamp::new("devB"),
             ..Default::default()
         });
-        a.save(&on_a).unwrap();
+        let saved_a = a.save(&on_a).unwrap();
+        let path = a.path_for(&saved_a);
+        let a_time = std::fs::metadata(&path).unwrap().modified().unwrap();
         let merged = b.save(&on_b).unwrap();
         assert_eq!(merged.cards_in(&col).len(), 2, "B's save kept A's card");
-        // A picks up B's card.
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        let ch = a.poll();
-        assert!(
-            ch.changed.contains(&board.id) || a.get(&board.id).unwrap().cards_in(&col).len() == 2
-        );
+        // A picks up B's card, also when B's save has the same modification time as A's
+        // (both in one tick of the file system's clock).
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(a_time)
+            .unwrap();
+        assert_eq!(a.poll().changed, vec![board.id.clone()]);
         assert_eq!(a.get(&board.id).unwrap().cards_in(&col).len(), 2);
         // A deletes the board; B sees it go.
         a.delete(&board.id).unwrap();
