@@ -299,6 +299,8 @@ mod tests {
         assert!(!is_system_program(OsStr::new("no-such-program-anywhere")));
     }
 
+    // Wayland is Linux; "/run/user/…" isn't an absolute path on Windows.
+    #[cfg(unix)]
     #[test]
     fn a_missing_wayland_socket_falls_back_to_x11() {
         use std::ffi::OsStr;
