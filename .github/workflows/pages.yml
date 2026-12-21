@@ -25,7 +25,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # rustup reads rust-toolchain.toml and installs the pinned toolchain.
       - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
@@ -43,8 +43,8 @@ jobs:
           for i in pencil-ruler code bug-play flask-conical git-branch layout-dashboard terminal zap cloud-download; do
             cp "crates/perox-icons/icons/dark/$i.svg" _site/img/
           done
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
       - id: deploy
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5
