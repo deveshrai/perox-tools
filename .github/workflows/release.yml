@@ -31,7 +31,7 @@ jobs:
             name: windows-x64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Linux libraries
         if: runner.os == 'Linux'
         run: |
@@ -94,7 +94,7 @@ jobs:
               if [ "$MSI_OK" = "true" ]; then cp "$P"/*.msi "dist/PeroxIDE-$V-windows-x64.msi"; fi ;;
           esac
           ls -la dist
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: peroxide-${{ matrix.name }}
           path: dist/*
@@ -105,7 +105,7 @@ jobs:
     if: startsWith(github.ref, 'refs/tags/')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           path: dist
           merge-multiple: true
