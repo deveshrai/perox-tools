@@ -365,7 +365,17 @@ mod tests {
         held.lock().unwrap();
         assert_eq!(prune_stale(&root), Trimmed::default());
         drop(held);
-        assert_eq!(prune_stale(&root).folders, 2);
+        // A process another test starts at this moment inherits the lock's handle until
+        // it execs, so the lock can stay held for an instant: try for a while.
+        let mut folders = 0;
+        for _ in 0..100 {
+            folders += prune_stale(&root).folders;
+            if folders >= 2 {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(folders, 2);
         let _ = fs::remove_dir_all(&root);
     }
 }
