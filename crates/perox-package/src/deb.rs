@@ -70,7 +70,7 @@ pub fn control(info: &AppInfo, installed_kb: u64) -> String {
             .to_owned()
     };
     format!(
-        "Package: {}\nVersion: {}\nArchitecture: {}\nMaintainer: {maintainer}\nInstalled-Size: {installed_kb}\nSection: misc\nPriority: optional\nDepends: libc6, libfontconfig1, libxkbcommon0\nRecommends: libxkbcommon-x11-0, libwayland-client0, libgl1\nDescription: {summary}\n",
+        "Package: {}\nVersion: {}\nArchitecture: {}\nMaintainer: {maintainer}\nInstalled-Size: {installed_kb}\nSection: misc\nPriority: optional\nDepends: libc6, libfontconfig1, libxkbcommon0, libasound2\nRecommends: libxkbcommon-x11-0, libwayland-client0, libgl1\nDescription: {summary}\n",
         package_name(&info.name),
         info.version,
         deb_arch(),
